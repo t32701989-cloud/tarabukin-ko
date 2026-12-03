@@ -24,10 +24,10 @@ const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 // lives: сколько попыток даётся на задание. Если потратить все,
 // операция начинается заново с первого задания.
 export const LEVELS = [
-  { id: 'guess', lives: 3, title: 'Перехват',
-    desc: 'Враг вышел в эфир на секретной частоте от 1 до 100 МГц. Выбери частоту и нажми «Сканировать», и ты узнаешь, выше нужная частота или ниже. Поймай сигнал не больше чем за 8 сканирований.' },
-  { id: 'cipher', lives: 3, title: 'Дешифровка',
-    desc: 'Перехваченное сообщение зашифровано: каждая буква сдвинута по алфавиту на одно и то же число. Крути сдвиг стрелками, пока текст не станет читаемой фразой, и нажми «Подтвердить». Можно ошибиться 2 раза.' },
+  { id: 'odd', lives: 3, title: 'Поиск двойника',
+    desc: 'Среди одинаковых символов прячется двойник: он чуть-чуть отличается от остальных. Найди и нажми его за несколько секунд. Всего 5 раундов, поле растёт с 4×4 до 6×6, а отличие с каждым раундом всё незаметнее. Ошибка или опоздание проваливают попытку.' },
+  { id: 'stroop', lives: 3, title: 'Детектор лжи',
+    desc: 'Слова врут! На экране появляется название цвета, написанное другим цветом. Нажимай кнопку с цветом НАДПИСИ, а не с тем, что написано. Нужно ответить на 15 слов за 25 секунд, одна ошибка проваливает попытку.' },
   { id: 'math', lives: 3, title: 'Расчёт',
     desc: 'Нужно быстро рассчитать координаты. Реши 10 примеров на сложение, вычитание и умножение за 45 секунд. Одна ошибка, и попытка провалена.' },
   { id: 'simon', lives: 2, title: 'Код доступа',
@@ -37,52 +37,90 @@ export const LEVELS = [
   { id: 'slide', lives: 2, title: 'Схема',
     desc: 'Схема пульта разобрана. Двигай блоки на пустое место и расставь их по порядку от 1 до 8, чтобы пустая клетка оказалась в правом нижнем углу. На всё 3 минуты.' },
   { id: 'bulls', lives: 1, title: 'Сейф',
-    desc: 'Код сейфа состоит из 4 разных цифр. Вводи варианты, и после каждого увидишь подсказку: ● означает, что цифра стоит на своём месте, ○ означает, что цифра есть в коде, но в другом месте. Открой сейф не больше чем за 10 попыток.' },
+    desc: 'Код сейфа состоит из 4 разных цифр. Вводи варианты, и после каждого увидишь подсказку: ● означает, что цифра стоит на своём месте, ○ означает, что цифра есть в коде, но в другом месте. На открытие сейфа есть 10 вариантов.' },
   { id: 'lights', lives: 1, title: 'Сигнализация',
     desc: 'На поле 5×5 горят красные датчики. Нажатие на клетку переключает её и соседние клетки сверху, снизу, слева и справа: горящие гаснут, погасшие загораются. Отключи все датчики. Кнопка «Сброс» возвращает поле в начальное состояние.' },
   { id: 'mines', lives: 1, title: 'Минное поле',
     desc: 'Финал. На поле 10×10 спрятано 16 мин. Цифра в открытой клетке показывает, сколько мин вокруг неё. Открой все безопасные клетки, а подозрительные помечай флажками. Первый ход всегда безопасный.' },
 ];
 
-// ---------- 1. Угадай число ----------
-const guess = {
-  start() {
-    return { state: { n: rnd(100) + 1, left: 8 }, pub: { max: 100, left: 8 } };
+// ---------- 1. Поиск двойника ----------
+const ODD_PAIRS = [
+  [['🙂', '🙃'], ['O', 'Q'], ['🔒', '🔓'], ['E', 'F'], ['☀️', '🌙']],           // легко
+  [['М', 'Н'], ['Ш', 'Щ'], ['8', 'B'], ['b', 'd'], ['П', 'Л'], ['6', '9']],      // средне
+  [['З', '3'], ['О', '0'], ['p', 'q'], ['Ё', 'Е'], ['Ь', 'Ъ'], ['C', 'G']],      // сложно
+];
+const ODD_ROUNDS = [
+  { cols: 4, tier: 0, sec: 6 },
+  { cols: 5, tier: 0, sec: 6 },
+  { cols: 5, tier: 1, sec: 5 },
+  { cols: 6, tier: 1, sec: 5 },
+  { cols: 6, tier: 2, sec: 5 },
+];
+const oddRound = (r) => {
+  const cfg = ODD_ROUNDS[r];
+  const pairList = ODD_PAIRS[cfg.tier];
+  const pair = pairList[rnd(pairList.length)];
+  const flip = rnd(2);
+  const base = pair[flip], other = pair[1 - flip];
+  const n = cfg.cols * cfg.cols;
+  const odd = rnd(n);
+  const grid = Array.from({ length: n }, (_, k) => (k === odd ? other : base));
+  return { odd, pub: { round: r, rounds: ODD_ROUNDS.length, cols: cfg.cols, sec: cfg.sec, grid } };
+};
+const odd = {
+  start(now) {
+    const { odd: o, pub } = oddRound(0);
+    return { state: { round: 0, odd: o, t: now }, pub };
   },
-  act(s, input) {
-    const n = input?.n;
-    if (!isInt(n, 1, 100)) bad('Введите число от 1 до 100');
-    s.left--;
-    if (n === s.n) return { state: s, res: { hint: 'win', left: s.left }, solved: true };
-    const res = { hint: n < s.n ? 'up' : 'down', left: s.left };
-    if (s.left <= 0) return { state: s, res: { ...res, answer: s.n }, failed: `Сигнал потерян. Частота была ${s.n} МГц` };
-    return { state: s, res };
+  act(s, input, now) {
+    const cfg = ODD_ROUNDS[s.round];
+    if (input?.timeout || now - s.t > cfg.sec * 1000 + 1500) return { state: s, res: { odd: s.odd }, failed: 'Время вышло' };
+    const i = input?.i;
+    if (!isInt(i, 0, cfg.cols * cfg.cols - 1)) bad('Неверная клетка');
+    if (i !== s.odd) return { state: s, res: { odd: s.odd }, failed: 'Это был не двойник' };
+    if (s.round === ODD_ROUNDS.length - 1) return { state: s, res: { ok: true }, solved: true };
+    s.round++;
+    const next = oddRound(s.round);
+    s.odd = next.odd;
+    s.t = now;
+    return { state: s, res: { ok: true, next: next.pub } };
   },
 };
 
-// ---------- 2. Дешифровка (шифр Цезаря) ----------
-export const ALPHABET = 'АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ';
-const PHRASES = [
-  'АГЕНТ ВЫШЕЛ НА СВЯЗЬ', 'ВСТРЕЧА В ПОЛНОЧЬ У МОСТА', 'КЛЮЧ СПРЯТАН ПОД КАМНЕМ', 'ГРУЗ ПРИБУДЕТ НА РАССВЕТЕ',
-  'ПАРОЛЬ СМЕНИЛСЯ ВЧЕРА', 'ЦЕЛЬ НАХОДИТСЯ В ПОРТУ', 'ЖДИ СИГНАЛА С БАШНИ', 'КУРЬЕР ОПАЗДЫВАЕТ НА ЧАС',
+// ---------- 2. Детектор лжи (тест Струпа) ----------
+export const STROOP_COLORS = [
+  { name: 'КРАСНЫЙ', hex: '#ef4444' },
+  { name: 'СИНИЙ', hex: '#3b82f6' },
+  { name: 'ЗЕЛЁНЫЙ', hex: '#22c55e' },
+  { name: 'ЖЁЛТЫЙ', hex: '#facc15' },
+  { name: 'ФИОЛЕТОВЫЙ', hex: '#a855f7' },
 ];
-const caesar = (text, shift) => [...text].map((ch) => {
-  const k = ALPHABET.indexOf(ch);
-  return k < 0 ? ch : ALPHABET[(k + shift + ALPHABET.length) % ALPHABET.length];
-}).join('');
-const cipher = {
-  start() {
-    const shift = rnd(ALPHABET.length - 3) + 2; // 2..31
-    const text = PHRASES[rnd(PHRASES.length)];
-    return { state: { shift, left: 3 }, pub: { cipher: caesar(text, shift), alphabet: ALPHABET, left: 3 } };
+const STROOP_N = 15, STROOP_SEC = 25;
+const stroop = {
+  start(now) {
+    const items = [];
+    for (let k = 0; k < STROOP_N; k++) {
+      const word = rnd(STROOP_COLORS.length);
+      // Чаще всего слово и цвет не совпадают, но иногда совпадают, чтобы не расслаблялся.
+      let color = rnd(STROOP_COLORS.length);
+      if (rnd(5) !== 0) while (color === word) color = rnd(STROOP_COLORS.length);
+      items.push([word, color]);
+    }
+    return {
+      state: { answers: items.map((x) => x[1]), t0: now },
+      pub: { items, colors: STROOP_COLORS, seconds: STROOP_SEC },
+    };
   },
-  act(s, input) {
-    const shift = input?.shift;
-    if (!isInt(shift, 0, ALPHABET.length - 1)) bad('Неверный сдвиг');
-    s.left--;
-    if (shift === s.shift) return { state: s, res: { ok: true, left: s.left }, solved: true };
-    if (s.left <= 0) return { state: s, res: { ok: false, left: 0 }, failed: 'Сообщение осталось нерасшифрованным' };
-    return { state: s, res: { ok: false, left: s.left } };
+  act(s, input, now) {
+    if (input?.timeout || now - s.t0 > (STROOP_SEC + 2) * 1000) return { state: s, res: {}, failed: 'Время вышло' };
+    const ans = input?.answers;
+    if (!Array.isArray(ans) || !ans.length || ans.length > STROOP_N) bad('Неверные ответы');
+    const wrong = ans.findIndex((v, k) => v !== s.answers[k]);
+    if (wrong >= 0) return { state: s, res: { wrong }, failed: 'Детектор поймал ошибку' };
+    if (ans.length < STROOP_N) bad('Нужно ответить на все слова');
+    if (now - s.t0 < STROOP_N * 250) return { state: s, res: {}, failed: 'Слишком быстро' };
+    return { state: s, res: { ok: true }, solved: true };
   },
 };
 
@@ -318,4 +356,4 @@ const mines = {
   },
 };
 
-export const GAMES = { guess, cipher, math, simon, pairs, bulls, slide, lights, mines };
+export const GAMES = { odd, stroop, math, simon, pairs, bulls, slide, lights, mines };

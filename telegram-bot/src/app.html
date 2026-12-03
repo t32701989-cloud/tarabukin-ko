@@ -79,6 +79,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .pairs .cell.open::after,.pairs .cell.done::after{content:""}
 .pairs .cell.open{border-color:var(--gold);box-shadow:0 0 16px #d4a93a40}
 .pairs .cell.done{border-color:#d4a93a55;opacity:.55}
+.odd .cell{color:var(--gold);font-family:ui-monospace,Menlo,monospace;font-weight:700}
+.odd .cell.good{border-color:var(--green);box-shadow:0 0 18px #3ccf7480}
+.odd .cell.bad{border-color:var(--red);background:#e5484d30}
 .slide .cell{color:var(--gold);font-size:30px;font-family:ui-monospace,Menlo,monospace}
 .slide .cell.empty{background:transparent;border-style:dashed}
 .lights .cell::after{content:"";width:34%;height:34%;border-radius:50%;background:#2a2a2a}
@@ -277,67 +280,89 @@ function keypad(el, onKey, okLabel = 'OK') {
 }
 
 const GAMES = {
-  // 1. Перехват: подбор частоты
-  guess(el, p, ctx) {
-    let lo = 1, hi = p.max, val = 50, left = p.left, busy = false;
-    el.innerHTML = `
-      <div class="panel" style="margin-top:14px">
-        <div class="display"><span id="v">50</span><span style="font-size:18px;color:var(--muted)"> МГц</span></div>
-        <div class="range"><i id="rg"></i></div>
-        <div class="scale"><span id="lo">1</span><span id="hi">100</span></div>
-        <input type="range" id="sl" min="1" max="${p.max}" value="50">
-        <div class="row"><button class="kbtn" data-d="-5">−5</button><button class="kbtn" data-d="-1">−1</button>
-          <button class="kbtn" data-d="1">+1</button><button class="kbtn" data-d="5">+5</button></div>
-      </div>
-      <div class="hint" id="hint">Ищи сигнал</div>
-      <div id="pp">${pips(p.left, left)}</div>
-      <div style="margin-top:14px"><button class="btn" id="scan">Сканировать</button></div>`;
+  // 1. Поиск двойника
+  odd(el, p, ctx) {
+    let cur = p, done = false;
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Раунд <b id="rd">1</b> / ${p.rounds}</span><span class="tag"><b id="tm"></b> сек</span></div>
+      <div class="timebar" id="tb"><i id="ti" style="width:100%"></i></div><div id="og"></div>`;
+    let end = 0, tv = null;
     const draw = () => {
-      $('#v', el).textContent = val; $('#sl', el).value = val;
-      $('#lo', el).textContent = lo; $('#hi', el).textContent = hi;
-      const rg = $('#rg', el); rg.style.left = ((lo - 1) / (p.max - 1) * 100) + '%'; rg.style.width = ((hi - lo) / (p.max - 1) * 100) + '%';
+      $('#rd', el).textContent = cur.round + 1;
+      const box = $('#og', el); box.innerHTML = '';
+      const cells = grid(box, cur.grid.length, 'odd', cur.cols, 400);
+      const fs = cur.cols <= 4 ? 34 : cur.cols === 5 ? 28 : 23;
+      cells.forEach((c, i) => {
+        c.textContent = cur.grid[i]; c.style.fontSize = fs + 'px';
+        c.onclick = async () => {
+          if (done) return;
+          done = true; vib('tap');
+          const r = await ctx.act({ i });
+          if (!r) { done = false; return; }
+          if (r.failed) { clearInterval(tv); c.classList.add('bad'); if (r.res.odd !== undefined) cells[r.res.odd].classList.add('good'); return; }
+          c.classList.add('good');
+          if (r.solved) { clearInterval(tv); return; }
+          cur = r.res.next;
+          setTimeout(() => { done = false; draw(); startTimer(); }, 350);
+        };
+      });
     };
-    $('#sl', el).oninput = (e) => { val = +e.target.value; draw(); };
-    el.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => { vib('tap'); val = Math.min(p.max, Math.max(1, val + +b.dataset.d)); draw(); });
-    $('#scan', el).onclick = async () => {
-      if (busy) return; busy = true;
-      const r = await ctx.act({ n: val }); busy = false;
-      if (!r) return;
-      const x = r.res, hint = $('#hint', el);
-      left = x.left; $('#pp', el).innerHTML = pips(p.left, left);
-      if (x.hint === 'win') { hint.className = 'hint ok'; hint.textContent = 'Сигнал пойман'; $('#scan', el).disabled = true; }
-      else {
-        if (x.hint === 'up') lo = Math.max(lo, val + 1); else hi = Math.min(hi, val - 1);
-        hint.className = 'hint up'; hint.textContent = x.hint === 'up' ? 'Частота выше ▲' : 'Частота ниже ▼';
-        if (x.answer) { hint.className = 'hint bad'; hint.textContent = `Сигнал был на ${x.answer} МГц`; }
-        val = Math.round((lo + hi) / 2) || val; draw();
-      }
+    const startTimer = () => {
+      clearInterval(tv);
+      end = Date.now() + cur.sec * 1000;
+      const tick = () => {
+        const ms = Math.max(0, end - Date.now());
+        $('#tm', el).textContent = (ms / 1000).toFixed(1);
+        $('#ti', el).style.width = (ms / (cur.sec * 10)) + '%';
+        $('#tb', el).classList.toggle('low', ms < 2000);
+        if (ms <= 0 && !done) { done = true; clearInterval(tv); ctx.act({ timeout: true }); }
+      };
+      tv = setInterval(tick, 100); cleanup.push(() => clearInterval(tv)); tick();
     };
-    draw();
+    draw(); startTimer();
   },
 
-  // 2. Дешифровка: шифр Цезаря
-  cipher(el, p, ctx) {
-    const A = p.alphabet, N = A.length;
-    let d = 0, busy = false;
-    const dec = (t, k) => [...t].map((c) => { const i = A.indexOf(c); return i < 0 ? c : A[(i - k + N) % N]; }).join('');
-    el.innerHTML = `
-      <div class="panel" style="margin-top:14px"><div class="cap" style="margin-bottom:8px">Перехвачено</div><div class="cipher enc">${h(p.cipher)}</div></div>
-      <div class="shift"><button class="kbtn" id="m">◀</button><div style="text-align:center"><div class="cap">Сдвиг</div><div class="v" id="d">0</div></div><button class="kbtn" id="p">▶</button></div>
-      <div class="panel"><div class="cap" style="margin-bottom:8px">Расшифровка</div><div class="cipher dec" id="out"></div></div>
-      <div id="pp">${pips(p.left, p.left)}</div>
-      <div style="margin-top:12px"><button class="btn" id="ok">Подтвердить</button></div>`;
-    const draw = () => { $('#d', el).textContent = d; $('#out', el).textContent = dec(p.cipher, d); };
-    $('#m', el).onclick = () => { vib('tap'); d = (d - 1 + N) % N; draw(); };
-    $('#p', el).onclick = () => { vib('tap'); d = (d + 1) % N; draw(); };
-    $('#ok', el).onclick = async () => {
-      if (busy) return; busy = true;
-      const r = await ctx.act({ shift: d }); busy = false;
-      if (!r) return;
-      $('#pp', el).innerHTML = pips(p.left, r.res.left);
-      if (!r.res.ok && !r.failed) ctx.err('Текст всё ещё не читается');
+  // 2. Детектор лжи: тест Струпа
+  stroop(el, p, ctx) {
+    const answers = []; let k = 0, sent = false;
+    const end = Date.now() + p.seconds * 1000;
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Слово <b id="pos">1</b> / ${p.items.length}</span><span class="tag"><b id="tm">${p.seconds}</b> сек</span></div>
+      <div class="timebar" id="tb"><i id="ti" style="width:100%"></i></div>
+      <div class="panel" style="padding:34px 10px"><div id="w" style="text-align:center;font-size:36px;font-weight:900;letter-spacing:.06em"></div></div>
+      <div class="cap center" style="margin:14px 0 4px">Жми цвет надписи</div>
+      <div class="keypad" id="cb" style="grid-template-columns:1fr 1fr"></div>`;
+    const cb = $('#cb', el);
+    p.colors.forEach((c, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'kbtn'; btn.style.fontSize = '15px'; btn.style.letterSpacing = '.08em';
+      btn.innerHTML = `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${c.hex};margin-right:8px;vertical-align:-2px"></span>${c.name}`;
+      if (i === p.colors.length - 1 && p.colors.length % 2) btn.style.gridColumn = 'span 2';
+      btn.onclick = () => pick(i);
+      cb.appendChild(btn);
+    });
+    const show = () => {
+      const [w, c] = p.items[k];
+      const el2 = $('#w', el); el2.textContent = p.colors[w].name; el2.style.color = p.colors[c].hex;
+      $('#pos', el).textContent = k + 1;
     };
-    draw();
+    const submit = async (extra) => { if (sent) return; sent = true; await ctx.act(extra || { answers }); };
+    const pick = (i) => {
+      if (sent) return;
+      vib('tap');
+      answers.push(i);
+      if (i !== p.items[k][1]) { $('#w', el).classList.add('shake'); return submit(); }
+      k++;
+      if (k >= p.items.length) return submit();
+      show();
+    };
+    const tick = () => {
+      const ms = Math.max(0, end - Date.now());
+      $('#tm', el).textContent = Math.ceil(ms / 1000);
+      $('#ti', el).style.width = (ms / (p.seconds * 10)) + '%';
+      $('#tb', el).classList.toggle('low', ms < 7000);
+      if (ms <= 0) submit({ timeout: true });
+    };
+    const t = setInterval(tick, 200); cleanup.push(() => clearInterval(t));
+    show(); tick();
   },
 
   // 3. Расчёт: математический спринт

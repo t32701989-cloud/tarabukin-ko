@@ -17,9 +17,13 @@ const throwsBad = (f) => assert.throws(f, BadInput);
 
 assert.equal(LEVELS.length, Object.keys(GAMES).length);
 
-run('guess', (s, p, act) => { let lo = 1, hi = 100, o; do { const m = (lo + hi) >> 1; o = act({ n: m }); if (o.res.hint === 'up') lo = m + 1; else hi = m - 1; } while (!o.solved && !o.failed); return o; });
-run('cipher', (s, p, act) => { const wrong = (s.shift + 1) % 32; let o = act({ shift: wrong }); assert.ok(!o.solved && !o.failed); return act({ shift: s.shift }); });
-{ const { state } = GAMES.cipher.start(); let o; for (let k = 0; k < 3; k++) o = GAMES.cipher.act(state, { shift: (state.shift + 1) % 32 }); assert.ok(o.failed); }
+run('odd', (s, p, act) => { let o; for (;;) { o = act({ i: s.odd }, 1000); if (o.solved || o.failed) return o; s = o.state; } });
+{ const { state } = GAMES.odd.start(now); assert.ok(GAMES.odd.act(state, { i: (state.odd + 1) % 16 }, now + 100).failed, 'odd wrong'); }
+{ const { state } = GAMES.odd.start(now); assert.ok(GAMES.odd.act(state, { i: state.odd }, now + 9000).failed, 'odd late'); }
+{ const { state, pub } = GAMES.odd.start(now); assert.equal(pub.grid.filter((x) => x === pub.grid[state.odd]).length, 1, 'one odd'); }
+run('stroop', (s, p, act) => act({ answers: p.items.map((x) => x[1]) }, 10000));
+{ const { state, pub } = GAMES.stroop.start(now); const a = pub.items.map((x) => x[1]); a[3] = (a[3] + 1) % 5; assert.ok(GAMES.stroop.act(state, { answers: a.slice(0, 4) }, now + 5000).failed, 'stroop wrong'); }
+{ const { state, pub } = GAMES.stroop.start(now); assert.ok(GAMES.stroop.act(state, { answers: pub.items.map((x) => x[1]) }, now + 30000).failed, 'stroop late'); }
 run('math', (s, p, act) => act({ answers: s.answers }, 20000));
 run('simon', (s, p, act) => { let seq = p.seq, o; for (;;) { o = act({ seq }, 6000); if (o.solved || o.failed) return o; seq = o.res.seq; } });
 { const { state, pub } = GAMES.simon.start(now); const o = GAMES.simon.act(state, { seq: pub.seq.map((c) => (c + 1) % 9) }, now + 5000); assert.ok(o.failed, 'simon wrong'); }
@@ -69,7 +73,6 @@ run('mines', (s, p, act) => {
 { let { state, pub } = GAMES.simon.start(now); assert.ok(GAMES.simon.act(state, { seq: pub.seq }, now + 100).failed, 'too fast'); }
 assert.ok(LEVELS.every((l) => [1, 2, 3].includes(l.lives)), 'lives');
 { let { state } = GAMES.bulls.start(); throwsBad(() => GAMES.bulls.act(state, { g: '1123' })); }
-{ let { state } = GAMES.guess.start(); throwsBad(() => GAMES.guess.act(state, { n: 0 })); }
 { let { state } = GAMES.mines.start(); let o = GAMES.mines.act(state, { i: 0 }); const m = o.state.mines.indexOf(1); assert.ok(GAMES.mines.act(o.state, { i: m }).failed); }
 { let { state } = GAMES.pairs.start(); let o; for (let k = 0; k < 20; k++) { const pos = {}; state.cards.forEach((c, i) => (pos[c] ||= []).push(i));
     const [a] = Object.values(pos).find(([x]) => !state.matched[x]); const b = state.cards.findIndex((c, i) => c !== state.cards[a] && !state.matched[i]);
