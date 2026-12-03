@@ -97,6 +97,19 @@ export class GameDB extends DurableObject {
       return true;
     };
 
+    // Пропуск уровня: только для организатора.
+    if (route === 'skip') {
+      if (!unlimited) return fail(403, { error: 'Недоступно' });
+      this.sql.exec('DELETE FROM sessions WHERE user_id = ?', u.id);
+      const next = level + 1;
+      if (next >= LEVELS.length) {
+        this.sql.exec('UPDATE users SET level = 0, used = 0 WHERE id = ?', u.id);
+        return ok({ solved: true, final: { test: true } });
+      }
+      this.sql.exec('UPDATE users SET level = ?, used = 0 WHERE id = ?', next, u.id);
+      return ok({ solved: true });
+    }
+
     if (route === 'start') {
       // Каждый старт тратит попытку: выйти из игры, чтобы переиграть, нельзя.
       if (!unlimited) {

@@ -183,13 +183,16 @@ function intro(i) {
     <div class="desc" style="margin:8px 0 30px">${S.unlimited ? 'Режим организатора: попытки не кончаются, в розыгрыше ты не участвуешь.' : L.lives - (S.used || 0) <= 1
       ? 'Последняя попытка: при провале операция начнётся с первого задания.'
       : 'Выход из задания тоже тратит попытку.'}</div>
-    <div class="stack"><button class="btn" id="go">Старт</button></div>`, 'center');
+    <div class="stack"><button class="btn" id="go">Старт</button>${skipBtn()}</div>`, 'center');
   $('#go').onclick = () => play(i);
+  bindSkip(i);
 }
 
 async function play(i) {
   const L = S.levels[i];
-  render(i, `<div class="cap gold">${h(L.title)}</div><div id="game"></div><div class="err" id="err"></div>`);
+  render(i, `<div class="cap gold">${h(L.title)}</div><div id="game"></div><div class="err" id="err"></div>
+    <div style="margin-top:auto;padding-top:16px">${skipBtn()}</div>`);
+  bindSkip(i);
   let pub;
   try { const st = await call('start', { level: i }); pub = st.pub; S.used = st.used; }
   catch (e) { if (e.reset) return resetScreen(); $('#err').textContent = e.message; return; }
@@ -222,6 +225,18 @@ function solved(i, r) {
     <div class="sub">Осталось уровней: ${n - S.level}</div>
     <div class="stack"><button class="btn" id="go">Далее</button></div>`, 'center');
   $('#go').onclick = () => intro(S.level);
+}
+
+// Кнопка «Пропустить уровень» видна только организатору.
+const skipBtn = () => (S.unlimited ? '<button class="btn ghost" id="skip">⏭ Пропустить уровень</button>' : '');
+function bindSkip(i) {
+  const b = $('#skip');
+  if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await call('skip', { level: i }); vib('success'); solved(i, r); }
+    catch (e) { b.disabled = false; const er = $('#err'); if (er) er.textContent = e.message; }
+  };
 }
 
 function lifeRow(total, left) {
