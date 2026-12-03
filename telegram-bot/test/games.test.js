@@ -18,6 +18,8 @@ const throwsBad = (f) => assert.throws(f, BadInput);
 assert.equal(LEVELS.length, Object.keys(GAMES).length);
 
 run('guess', (s, p, act) => { let lo = 1, hi = 100, o; do { const m = (lo + hi) >> 1; o = act({ n: m }); if (o.res.hint === 'up') lo = m + 1; else hi = m - 1; } while (!o.solved && !o.failed); return o; });
+run('cipher', (s, p, act) => { const wrong = (s.shift + 1) % 32; let o = act({ shift: wrong }); assert.ok(!o.solved && !o.failed); return act({ shift: s.shift }); });
+{ const { state } = GAMES.cipher.start(); let o; for (let k = 0; k < 3; k++) o = GAMES.cipher.act(state, { shift: (state.shift + 1) % 32 }); assert.ok(o.failed); }
 run('math', (s, p, act) => act({ answers: s.answers }, 20000));
 run('simon', (s, p, act) => act({ seq: p.seq }, 6000));
 run('pairs', (s, p, act) => {

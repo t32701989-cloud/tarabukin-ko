@@ -3,73 +3,124 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Мини-игры</title>
+<title>Операция</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{
-  --bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);
-  --hint:var(--tg-theme-hint-color,#888);--btn:var(--tg-theme-button-color,#2a8bf2);
-  --btn-text:var(--tg-theme-button-text-color,#fff);--card:var(--tg-theme-secondary-bg-color,#f1f2f5);
-  --ok:#2fb455;--bad:#e5484d;
+  --bg:#0a0a0a;--panel:#131313;--line:#222;--text:#ece8df;--muted:#8d8980;
+  --gold:#d4a93a;--gold-dim:#d4a93a33;--red:#e5484d;--green:#3ccf74;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);user-select:none}
-#app{max-width:480px;margin:0 auto;padding:16px 16px 40px}
-h1{font-size:22px;margin:4px 0 4px}
-h2{font-size:19px;margin:0 0 6px}
-.muted{color:var(--hint);font-size:14px}
-.banner{background:var(--card);border-radius:12px;padding:12px 14px;margin:14px 0;font-size:14px}
-.list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
-.lvl{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:12px;padding:12px 14px;border:2px solid transparent}
-.lvl.cur{border-color:var(--btn);cursor:pointer}
-.lvl.lock{opacity:.5}
-.lvl .num{width:30px;height:30px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
-.lvl .t{flex:1;font-weight:600}
-button{font:inherit;border:0;border-radius:10px;padding:11px 16px;background:var(--btn);color:var(--btn-text);font-weight:600;cursor:pointer}
-button.sec{background:var(--card);color:var(--text)}
-button:disabled{opacity:.5}
-input{font:inherit;font-size:20px;padding:10px 12px;border-radius:10px;border:2px solid var(--card);background:var(--bg);color:var(--text);width:100%;text-align:center}
-.row{display:flex;gap:8px;margin:12px 0}
-.row>input{flex:1}
-.top{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
-.big{font-size:22px;font-weight:700;text-align:center;margin:16px 0 6px}
-.log{display:flex;flex-direction:column;gap:6px;margin-top:10px}
-.log div{background:var(--card);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between}
-.grid{display:grid;gap:6px;margin:14px auto;touch-action:manipulation}
-.cell{aspect-ratio:1;border-radius:10px;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;cursor:pointer;transition:background .12s,transform .12s}
-.simon .cell.on{background:var(--btn);transform:scale(.94)}
-.pairs .cell{font-size:30px}
-.pairs .cell.open{background:var(--bg);border:2px solid var(--btn)}
-.pairs .cell.done{background:var(--ok);opacity:.7}
-.slide .cell{background:var(--btn);color:var(--btn-text);font-size:30px}
-.slide .cell.empty{background:transparent}
-.lights .cell.on{background:#ffcc33;box-shadow:0 0 12px #ffcc3399}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+#app{min-height:100%;display:flex;flex-direction:column;max-width:480px;margin:0 auto}
+.bar{display:flex;align-items:center;gap:14px;padding:16px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.dots{display:flex;gap:6px;flex:none}
+.dot{width:8px;height:8px;border-radius:50%;background:#1b1b1b}
+.dot.done{background:var(--gold);box-shadow:0 0 8px var(--gold-dim)}
+.dot.cur{background:transparent;border:2px solid var(--gold)}
+.bar .ttl{flex:1;text-align:right;letter-spacing:.16em;font-size:12px;color:#bdb8ae;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.screen{flex:1;display:flex;flex-direction:column;padding:22px 20px 28px}
+.center{justify-content:center;align-items:center;text-align:center}
+.cap{letter-spacing:.24em;text-transform:uppercase;font-size:12px;color:var(--muted)}
+.cap.gold{color:var(--gold)}
+h1{font-size:30px;letter-spacing:.12em;text-transform:uppercase;margin:12px 0 8px;font-weight:800}
+h2{font-size:22px;letter-spacing:.1em;text-transform:uppercase;margin:6px 0 8px;font-weight:800}
+.desc{color:var(--muted);font-size:14px;line-height:1.5;margin-bottom:8px}
+.btn{display:block;width:100%;border:0;border-radius:18px;padding:20px;font:inherit;font-weight:800;font-size:18px;letter-spacing:.2em;text-transform:uppercase;cursor:pointer;
+  background:var(--gold);color:#111;box-shadow:0 0 28px #d4a93a40}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.4;box-shadow:none}
+.btn.ghost{background:transparent;color:var(--muted);box-shadow:none;border:1px solid var(--line);font-size:14px;padding:15px;margin-top:10px}
+.btn.sm{padding:14px;font-size:14px;border-radius:14px}
+.ring{width:96px;height:96px;border-radius:50%;border:3px solid var(--gold);display:flex;align-items:center;justify-content:center;font-size:46px;color:var(--gold);
+  background:#d4a93a14;box-shadow:0 0 50px #d4a93a30, inset 0 0 20px #d4a93a20;margin:26px auto 22px}
+.ring.red{border-color:var(--red);color:var(--red);background:#e5484d14;box-shadow:0 0 50px #e5484d30}
+.sub{color:#b9b4aa;letter-spacing:.06em;font-size:16px;margin-bottom:40px}
+.stack{width:100%;margin-top:auto}
+.spacer{flex:1}
+.err{color:var(--red);text-align:center;min-height:20px;font-size:14px;margin-top:10px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.display{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:44px;font-weight:700;text-align:center;color:var(--gold);letter-spacing:.06em;text-shadow:0 0 18px #d4a93a55}
+.hint{text-align:center;letter-spacing:.2em;text-transform:uppercase;font-size:13px;min-height:20px;margin:10px 0}
+.hint.up{color:var(--gold)}.hint.bad{color:var(--red)}.hint.ok{color:var(--green)}
+.pips{display:flex;gap:6px;justify-content:center;margin:8px 0}
+.pip{width:8px;height:8px;border-radius:2px;background:var(--gold)}
+.pip.used{background:#262626}
+.range{position:relative;height:8px;background:#1b1b1b;border-radius:4px;margin:18px 0 6px}
+.range i{position:absolute;top:0;bottom:0;background:var(--gold-dim);border-radius:4px}
+.range b{position:absolute;top:-5px;width:3px;height:18px;background:var(--gold);border-radius:2px}
+.scale{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+input[type=range]{width:100%;-webkit-appearance:none;appearance:none;background:transparent;margin:18px 0 4px}
+input[type=range]::-webkit-slider-runnable-track{height:6px;background:#222;border-radius:3px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--gold);margin-top:-11px;box-shadow:0 0 14px #d4a93a80}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{flex:1}
+.kbtn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:14px;font:inherit;font-size:22px;font-weight:600;padding:14px 0;cursor:pointer}
+.kbtn:active{background:#1d1d1d;border-color:var(--gold)}
+.kbtn.gold{background:var(--gold);color:#111;border-color:var(--gold);font-size:16px;letter-spacing:.15em;font-weight:800}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.timebar{height:4px;background:#1b1b1b;border-radius:2px;overflow:hidden;margin:6px 0 18px}
+.timebar i{display:block;height:100%;background:var(--gold);transition:width .25s linear}
+.timebar.low i{background:var(--red)}
+.slots{display:flex;gap:10px;justify-content:center;margin:10px 0}
+.slot{width:54px;height:66px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:700;color:var(--gold);font-family:ui-monospace,Menlo,monospace}
+.slot.cur{border-color:var(--gold)}
+.log{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+.log div{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-family:ui-monospace,Menlo,monospace;font-size:16px}
+.log .res{letter-spacing:.2em;color:var(--gold)}
+.grid{display:grid;gap:8px;margin:16px auto 0;width:100%;touch-action:manipulation}
+.cell{aspect-ratio:1;border-radius:12px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;cursor:pointer;transition:all .15s}
+.simon .cell{font-size:26px;color:#5b5850;font-family:ui-monospace,Menlo,monospace}
+.simon .cell.on{background:var(--gold);color:#111;border-color:var(--gold);box-shadow:0 0 26px #d4a93a90;transform:scale(.95)}
+.pairs .cell{font-size:30px;color:transparent}
+.pairs .cell::after{content:"?";color:#3a3833;font-size:22px}
+.pairs .cell.open,.pairs .cell.done{color:inherit}
+.pairs .cell.open::after,.pairs .cell.done::after{content:""}
+.pairs .cell.open{border-color:var(--gold);box-shadow:0 0 16px #d4a93a40}
+.pairs .cell.done{border-color:#d4a93a55;opacity:.55}
+.slide .cell{color:var(--gold);font-size:30px;font-family:ui-monospace,Menlo,monospace}
+.slide .cell.empty{background:transparent;border-style:dashed}
+.lights .cell::after{content:"";width:34%;height:34%;border-radius:50%;background:#2a2a2a}
+.lights .cell.on{border-color:#e5484d88}
+.lights .cell.on::after{background:var(--red);box-shadow:0 0 16px var(--red),0 0 4px #fff8}
 .mines{gap:3px}
-.mines .cell{border-radius:5px;font-size:15px}
-.mines .cell.open{background:transparent;border:1px solid var(--card);cursor:default}
-.mines .cell.boom{background:var(--bad)}
-.c1{color:#2a7de1}.c2{color:#2fb455}.c3{color:#e5484d}.c4{color:#7c3aed}.c5{color:#b45309}.c6{color:#0891b2}.c7,.c8{color:#555}
-.timer{font-weight:700;font-variant-numeric:tabular-nums}
-.overlay{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:24px;z-index:10}
-.modal{background:var(--bg);border-radius:16px;padding:22px;text-align:center;max-width:360px;width:100%}
-.modal .em{font-size:52px}
-.modal p{color:var(--hint)}
-.modal button{width:100%;margin-top:6px}
-.err{color:var(--bad);text-align:center;min-height:20px;font-size:14px}
-.center{text-align:center}
+.mines .cell{border-radius:6px;font-size:15px;font-family:ui-monospace,Menlo,monospace}
+.mines .cell.open{background:transparent;border-color:#181818;cursor:default}
+.mines .cell.boom{background:var(--red)}
+.c1{color:#6aa8ff}.c2{color:var(--green)}.c3{color:var(--red)}.c4{color:#b48cff}.c5{color:#ff9f43}.c6{color:#3ad1e0}.c7,.c8{color:#ccc}
+.cipher{font-family:ui-monospace,Menlo,monospace;font-size:20px;line-height:1.6;letter-spacing:.14em;text-align:center;word-break:break-word}
+.cipher.enc{color:var(--muted)}
+.cipher.dec{color:var(--gold);text-shadow:0 0 14px #d4a93a40;min-height:64px}
+.shift{display:flex;align-items:center;justify-content:space-between;margin:16px 0}
+.shift .v{font-size:34px;font-weight:800;color:var(--gold);font-family:ui-monospace,Menlo,monospace}
+.shift .kbtn{width:64px;flex:none}
+.tag{display:inline-flex;gap:6px;align-items:center;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.tag b{color:var(--gold);font-size:15px;letter-spacing:0}
+.topline{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.toggle{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:12px;padding:9px 14px;font:inherit;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.toggle.on{border-color:var(--gold);color:var(--gold)}
+.fade{animation:fade .35s ease}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.shake{animation:shake .35s}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 </style>
 </head>
 <body>
-<div id="app"><p class="muted center">Загрузка…</p></div>
+<div id="app"></div>
 <script>
 const tg = window.Telegram && window.Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); }
+if (tg) {
+  tg.ready(); tg.expand();
+  try { tg.setHeaderColor('#0a0a0a'); tg.setBackgroundColor('#0a0a0a'); } catch (e) {}
+}
 const app = document.getElementById('app');
 const h = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $ = (sel, root = app) => root.querySelector(sel);
-const haptic = (t) => { try { tg.HapticFeedback.notificationOccurred(t); } catch (e) {} };
-let S = null; // состояние с сервера
+const vib = (t) => { try { t === 'tap' ? tg.HapticFeedback.impactOccurred('light') : tg.HapticFeedback.notificationOccurred(t); } catch (e) {} };
+let S = null;
 let cleanup = [];
+const clearTimers = () => { cleanup.forEach((f) => f()); cleanup = []; };
 
 async function call(path, body) {
   const r = await fetch('/api/' + path, {
@@ -82,236 +133,277 @@ async function call(path, body) {
   return j;
 }
 
-function clearTimers() { cleanup.forEach((f) => f()); cleanup = []; }
-function backButton(on) {
-  if (!tg) return;
-  tg.BackButton.offClick(home);
-  if (on) { tg.BackButton.onClick(home); tg.BackButton.show(); } else tg.BackButton.hide();
+function bar(i) {
+  const n = S.levels.length;
+  const dots = S.levels.map((_, k) => `<div class="dot ${k < S.level ? 'done' : k === i ? 'cur' : ''}"></div>`).join('');
+  const ttl = i < n ? `${h(S.levels[i].title)}&nbsp;&nbsp;${i + 1}/${n}` : 'ЗАВЕРШЕНО';
+  return `<div class="bar"><div class="dots">${dots}</div><div class="ttl">${ttl}</div></div>`;
+}
+function render(i, inner, cls = '') {
+  clearTimers();
+  app.innerHTML = bar(i) + `<div class="screen fade ${cls}">${inner}</div>`;
 }
 
 async function home() {
-  clearTimers(); backButton(false); closeModal();
   try { S = await call('state'); }
-  catch (e) { app.innerHTML = `<div class="big">😕</div><p class="center">${h(e.message)}</p>`; return; }
+  catch (e) { render(-1, `<div class="ring red">!</div><div class="sub">${h(e.message)}</div>`, 'center'); return; }
   const n = S.levels.length;
-  let banner = '';
-  if (S.finished) banner = S.iAmWinner ? '🏆 Ты победитель! Организатор свяжется с тобой.' : '🎉 Ты прошёл все уровни!';
-  else if (S.prizeTaken) banner = '🏆 Приз уже забрал первый победитель, но пройти игру всё ещё можно.';
-  else banner = `🏆 Первый, кто пройдёт все ${n} уровней, получит приз!`;
-  app.innerHTML = `
-    <h1>Привет, ${h(S.name || 'игрок')}!</h1>
-    <div class="muted">Пройдено ${Math.min(S.level, n)} из ${n}</div>
-    <div class="banner">${banner}</div>
-    <div class="list">${S.levels.map((l, i) => {
-      const st = i < S.level ? 'done' : i === S.level ? 'cur' : 'lock';
-      const icon = st === 'done' ? '✅' : st === 'cur' ? '▶️' : '🔒';
-      return `<div class="lvl ${st}" data-i="${i}"><div class="num">${i + 1}</div><div class="t">${h(l.title)}</div><div>${icon}</div></div>`;
-    }).join('')}</div>`;
-  const cur = $('.lvl.cur');
-  if (cur) cur.onclick = () => openLevel(S.level);
+  if (S.finished) return finalScreen({ first: S.iAmWinner });
+  const started = S.level > 0;
+  render(S.level, `
+    <div class="cap gold">Секретная операция</div>
+    <h1>${n} заданий</h1>
+    <div class="desc" style="max-width:320px">Каждое следующее задание сложнее предыдущего. ${S.prizeTaken
+      ? 'Приз уже забрал первый агент, но пройти операцию всё ещё можно.'
+      : `Первый, кто пройдёт все ${n}, получит <b style="color:var(--gold)">приз</b>.`}</div>
+    <div class="ring">${started ? S.level : '▶'}</div>
+    <div class="sub">${started ? `Пройдено ${S.level} из ${n}` : `Агент ${h(S.name || '')}, готов?`}</div>
+    <div class="stack"><button class="btn" id="go">${started ? 'Продолжить' : 'Начать'}</button></div>`, 'center');
+  $('#go').onclick = () => intro(S.level);
 }
 
-async function openLevel(i) {
-  clearTimers(); closeModal(); backButton(true);
+function intro(i) {
   const L = S.levels[i];
-  app.innerHTML = `<div class="muted">Уровень ${i + 1} из ${S.levels.length}</div><h2>${h(L.title)}</h2>
-    <div class="muted">${h(L.desc)}</div><div id="game"></div><div class="err" id="err"></div>`;
+  render(i, `
+    <div class="cap gold">Задание ${i + 1}</div>
+    <h1>${h(L.title)}</h1>
+    <div class="desc" style="max-width:340px">${h(L.desc)}</div>
+    <div class="ring" style="font-size:36px;font-weight:800">${i + 1}</div>
+    <div class="stack"><button class="btn" id="go">Старт</button></div>`, 'center');
+  $('#go').onclick = () => play(i);
+}
+
+async function play(i) {
+  const L = S.levels[i];
+  render(i, `<div class="cap gold">${h(L.title)}</div><div id="game"></div><div class="err" id="err"></div>`);
   let pub;
   try { pub = (await call('start', { level: i })).pub; }
   catch (e) { $('#err').textContent = e.message; return; }
   const ctx = {
-    busy: false,
     async act(input) {
-      $('#err').textContent = '';
+      const err = $('#err'); if (err) err.textContent = '';
       try {
         const r = await call('act', { level: i, input });
-        if (r.solved) { haptic('success'); setTimeout(() => solvedModal(i, r), 700); }
-        if (r.failed) { haptic('error'); setTimeout(() => failModal(i, r.failed), 900); }
+        if (r.solved) { vib('success'); const t = setTimeout(() => solved(i, r), 650); cleanup.push(() => clearTimeout(t)); }
+        if (r.failed) { vib('error'); const t = setTimeout(() => failed(i, r.failed), 1100); cleanup.push(() => clearTimeout(t)); }
         return r;
       } catch (e) {
-        if (e.restart) failModal(i, e.message);
-        else $('#err').textContent = e.message;
+        if (e.restart) failed(i, e.message);
+        else if ($('#err')) $('#err').textContent = e.message;
         return null;
       }
     },
+    err(msg) { const e = $('#err'); if (e) { e.textContent = msg; e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); } },
   };
   GAMES[L.id]($('#game'), pub, ctx);
 }
 
-function modal(html) {
-  closeModal();
-  const d = document.createElement('div');
-  d.className = 'overlay'; d.id = 'modal';
-  d.innerHTML = `<div class="modal">${html}</div>`;
-  document.body.appendChild(d);
-  return d;
-}
-function closeModal() { const m = document.getElementById('modal'); if (m) m.remove(); }
-
-function solvedModal(i, r) {
-  clearTimers();
-  const last = i === S.levels.length - 1;
-  if (last) {
-    const f = r.final || {};
-    const m = modal(`<div class="em">🏆</div><h2>Все уровни пройдены!</h2>
-      <p>${f.first ? 'Ты первый! Организатор уже получил уведомление и свяжется с тобой.' : f.place ? `Ты занял место №${f.place}. Отличный результат!` : 'Отличный результат!'}</p>
-      <button id="mOk">На главную</button>`);
-    m.querySelector('#mOk').onclick = home;
-  } else {
-    const m = modal(`<div class="em">✅</div><h2>Уровень ${i + 1} пройден!</h2>
-      <p>Следующий: «${h(S.levels[i + 1].title)}»</p>
-      <button id="mNext">Дальше</button><button class="sec" id="mHome">К списку уровней</button>`);
-    m.querySelector('#mNext').onclick = async () => { S.level = i + 1; openLevel(i + 1); };
-    m.querySelector('#mHome').onclick = home;
-  }
-}
-function failModal(i, reason) {
-  clearTimers();
-  const m = modal(`<div class="em">❌</div><h2>Не получилось</h2><p>${h(reason)}</p>
-    <button id="mRetry">Попробовать ещё раз</button><button class="sec" id="mHome">К списку уровней</button>`);
-  m.querySelector('#mRetry').onclick = () => openLevel(i);
-  m.querySelector('#mHome').onclick = home;
+function solved(i, r) {
+  S.level = i + 1;
+  const n = S.levels.length;
+  if (S.level >= n) return finalScreen(r.final || {});
+  render(i, `
+    <div class="cap">Уровень ${i + 1} пройден</div>
+    <div class="ring">✓</div>
+    <div class="sub">Осталось уровней: ${n - S.level}</div>
+    <div class="stack"><button class="btn" id="go">Далее</button></div>`, 'center');
+  $('#go').onclick = () => intro(S.level);
 }
 
-function grid(el, n, cls, cols) {
+function failed(i, reason) {
+  render(i, `
+    <div class="cap" style="color:var(--red)">Задание провалено</div>
+    <div class="ring red">✕</div>
+    <div class="sub">${h(reason)}</div>
+    <div class="stack"><button class="btn" id="go">Ещё раз</button></div>`, 'center');
+  $('#go').onclick = () => play(i);
+}
+
+function finalScreen(f) {
+  S.level = S.levels.length;
+  render(S.levels.length, `
+    <div class="cap gold">Операция завершена</div>
+    <div class="ring" style="width:120px;height:120px;font-size:56px">🏆</div>
+    <h2>${f.first ? 'Ты первый!' : 'Все задания пройдены'}</h2>
+    <div class="sub" style="max-width:320px">${f.first
+      ? 'Организатор уже получил уведомление и свяжется с тобой.'
+      : f.place ? `Ты финишировал ${f.place}-м. Отличная работа, агент.` : 'Отличная работа, агент.'}</div>
+    <div class="stack"><button class="btn" id="go">Закрыть</button></div>`, 'center');
+  $('#go').onclick = () => tg ? tg.close() : null;
+}
+
+function grid(el, n, cls, cols, maxW) {
   const g = document.createElement('div');
   g.className = 'grid ' + cls;
   g.style.gridTemplateColumns = `repeat(${cols},1fr)`;
-  g.style.maxWidth = cols <= 3 ? '300px' : cols <= 5 ? '340px' : '420px';
-  for (let k = 0; k < n; k++) { const c = document.createElement('div'); c.className = 'cell'; c.dataset.i = k; g.appendChild(c); }
+  g.style.maxWidth = maxW + 'px';
+  for (let k = 0; k < n; k++) { const c = document.createElement('div'); c.className = 'cell'; g.appendChild(c); }
   el.appendChild(g);
   return [...g.children];
 }
-
+const pips = (total, left) => `<div class="pips">${Array.from({ length: total }, (_, k) => `<div class="pip ${k >= left ? 'used' : ''}"></div>`).join('')}</div>`;
+function keypad(el, onKey, okLabel = 'OK') {
+  const k = document.createElement('div');
+  k.className = 'keypad';
+  k.innerHTML = ['1','2','3','4','5','6','7','8','9','⌫','0',okLabel].map((x) =>
+    `<button class="kbtn ${x === okLabel ? 'gold' : ''}" data-k="${x === okLabel ? 'ok' : x}">${x}</button>`).join('');
+  k.onclick = (e) => { const b = e.target.closest('button'); if (b) { vib('tap'); onKey(b.dataset.k); } };
+  el.appendChild(k);
+}
 
 const GAMES = {
+  // 1. Перехват: подбор частоты
   guess(el, p, ctx) {
-    el.innerHTML = `<div class="big" id="hint">Число от 1 до ${p.max}</div>
-      <div class="muted center" id="left">Попыток: ${p.left}</div>
-      <div class="row"><input id="n" type="number" inputmode="numeric" placeholder="?"><button id="go">Проверить</button></div>
-      <div class="log" id="log"></div>`;
-    const inp = $('#n', el);
-    const go = async () => {
-      const n = parseInt(inp.value, 10);
-      if (!n) return;
-      inp.value = '';
-      const r = await ctx.act({ n });
-      if (!r) return;
-      const t = r.res.hint === 'win' ? '🎯 Угадал!' : r.res.hint === 'up' ? 'Моё число больше ⬆️' : 'Моё число меньше ⬇️';
-      $('#hint', el).textContent = t;
-      $('#left', el).textContent = `Попыток: ${r.res.left}` + (r.res.answer ? ` · Было загадано ${r.res.answer}` : '');
-      $('#log', el).insertAdjacentHTML('afterbegin', `<div><b>${n}</b><span>${t}</span></div>`);
+    let lo = 1, hi = p.max, val = 50, left = p.left, busy = false;
+    el.innerHTML = `
+      <div class="panel" style="margin-top:14px">
+        <div class="display"><span id="v">50</span><span style="font-size:18px;color:var(--muted)"> МГц</span></div>
+        <div class="range"><i id="rg"></i></div>
+        <div class="scale"><span id="lo">1</span><span id="hi">100</span></div>
+        <input type="range" id="sl" min="1" max="${p.max}" value="50">
+        <div class="row"><button class="kbtn" data-d="-5">−5</button><button class="kbtn" data-d="-1">−1</button>
+          <button class="kbtn" data-d="1">+1</button><button class="kbtn" data-d="5">+5</button></div>
+      </div>
+      <div class="hint" id="hint">Ищи сигнал</div>
+      <div id="pp">${pips(p.left, left)}</div>
+      <div style="margin-top:14px"><button class="btn" id="scan">Сканировать</button></div>`;
+    const draw = () => {
+      $('#v', el).textContent = val; $('#sl', el).value = val;
+      $('#lo', el).textContent = lo; $('#hi', el).textContent = hi;
+      const rg = $('#rg', el); rg.style.left = ((lo - 1) / (p.max - 1) * 100) + '%'; rg.style.width = ((hi - lo) / (p.max - 1) * 100) + '%';
     };
-    $('#go', el).onclick = go;
-    inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    $('#sl', el).oninput = (e) => { val = +e.target.value; draw(); };
+    el.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => { vib('tap'); val = Math.min(p.max, Math.max(1, val + +b.dataset.d)); draw(); });
+    $('#scan', el).onclick = async () => {
+      if (busy) return; busy = true;
+      const r = await ctx.act({ n: val }); busy = false;
+      if (!r) return;
+      const x = r.res, hint = $('#hint', el);
+      left = x.left; $('#pp', el).innerHTML = pips(p.left, left);
+      if (x.hint === 'win') { hint.className = 'hint ok'; hint.textContent = 'Сигнал пойман'; $('#scan', el).disabled = true; }
+      else {
+        if (x.hint === 'up') lo = Math.max(lo, val + 1); else hi = Math.min(hi, val - 1);
+        hint.className = 'hint up'; hint.textContent = x.hint === 'up' ? 'Частота выше ▲' : 'Частота ниже ▼';
+        if (x.answer) { hint.className = 'hint bad'; hint.textContent = `Сигнал был на ${x.answer} МГц`; }
+        val = Math.round((lo + hi) / 2) || val; draw();
+      }
+    };
+    draw();
   },
 
+  // 2. Дешифровка: шифр Цезаря
+  cipher(el, p, ctx) {
+    const A = p.alphabet, N = A.length;
+    let d = 0, busy = false;
+    const dec = (t, k) => [...t].map((c) => { const i = A.indexOf(c); return i < 0 ? c : A[(i - k + N) % N]; }).join('');
+    el.innerHTML = `
+      <div class="panel" style="margin-top:14px"><div class="cap" style="margin-bottom:8px">Перехвачено</div><div class="cipher enc">${h(p.cipher)}</div></div>
+      <div class="shift"><button class="kbtn" id="m">◀</button><div style="text-align:center"><div class="cap">Сдвиг</div><div class="v" id="d">0</div></div><button class="kbtn" id="p">▶</button></div>
+      <div class="panel"><div class="cap" style="margin-bottom:8px">Расшифровка</div><div class="cipher dec" id="out"></div></div>
+      <div id="pp">${pips(p.left, p.left)}</div>
+      <div style="margin-top:12px"><button class="btn" id="ok">Подтвердить</button></div>`;
+    const draw = () => { $('#d', el).textContent = d; $('#out', el).textContent = dec(p.cipher, d); };
+    $('#m', el).onclick = () => { vib('tap'); d = (d - 1 + N) % N; draw(); };
+    $('#p', el).onclick = () => { vib('tap'); d = (d + 1) % N; draw(); };
+    $('#ok', el).onclick = async () => {
+      if (busy) return; busy = true;
+      const r = await ctx.act({ shift: d }); busy = false;
+      if (!r) return;
+      $('#pp', el).innerHTML = pips(p.left, r.res.left);
+      if (!r.res.ok && !r.failed) ctx.err('Текст всё ещё не читается');
+    };
+    draw();
+  },
+
+  // 3. Расчёт: математический спринт
   math(el, p, ctx) {
-    const answers = [];
-    let k = 0, sent = false;
+    const answers = []; let k = 0, cur = '', sent = false;
     const end = Date.now() + p.seconds * 1000;
-    el.innerHTML = `<div class="top"><span class="muted" id="pos"></span><span class="timer" id="tm"></span></div>
-      <div class="big" id="pr"></div>
-      <div class="row"><input id="a" type="number" inputmode="numeric"><button id="ok">Дальше</button></div>`;
-    const inp = $('#a', el);
-    const show = () => { $('#pos', el).textContent = `Пример ${k + 1} из ${p.problems.length}`; $('#pr', el).textContent = p.problems[k] + ' = ?'; inp.value = ''; inp.focus(); };
-    const submit = async () => {
-      if (sent) return; sent = true;
-      while (answers.length < p.problems.length) answers.push(null);
-      await ctx.act({ answers });
-    };
-    const next = () => {
-      if (inp.value === '' || sent) return;
-      answers.push(Number(inp.value));
-      k++;
-      if (k >= p.problems.length) submit(); else show();
-    };
-    $('#ok', el).onclick = next;
-    inp.onkeydown = (e) => { if (e.key === 'Enter') next(); };
+    el.innerHTML = `
+      <div class="topline"><span class="tag">Пример <b id="pos">1</b>/${p.problems.length}</span><span class="tag"><b id="tm">${p.seconds}</b> сек</span></div>
+      <div class="timebar" id="tb"><i id="ti" style="width:100%"></i></div>
+      <div class="panel"><div class="display" style="font-size:36px" id="pr"></div>
+        <div class="display" style="font-size:40px;min-height:52px;color:var(--text)" id="ans">&nbsp;</div></div>`;
+    const show = () => { $('#pos', el).textContent = k + 1; $('#pr', el).textContent = p.problems[k] + ' ='; $('#ans', el).innerHTML = cur || '&nbsp;'; };
+    const submit = async () => { if (sent) return; sent = true; while (answers.length < p.problems.length) answers.push(null); await ctx.act({ answers }); };
+    keypad(el, (key) => {
+      if (sent) return;
+      if (key === '⌫') cur = cur.slice(0, -1);
+      else if (key === 'ok') { if (!cur) return; answers.push(Number(cur)); cur = ''; k++; if (k >= p.problems.length) return submit(); }
+      else if (cur.length < 4) cur += key;
+      show();
+    });
     const tick = () => {
-      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-      $('#tm', el).textContent = `⏱ ${left} с`;
-      if (left <= 0) submit();
+      const ms = Math.max(0, end - Date.now());
+      $('#tm', el).textContent = Math.ceil(ms / 1000);
+      $('#ti', el).style.width = (ms / (p.seconds * 10)) + '%';
+      $('#tb', el).classList.toggle('low', ms < 10000);
+      if (ms <= 0) submit();
     };
     const t = setInterval(tick, 250); cleanup.push(() => clearInterval(t));
-    tick(); show();
+    show(); tick();
   },
 
+  // 4. Код доступа: последовательность
   simon(el, p, ctx) {
-    el.innerHTML = `<div class="big" id="st">Смотри внимательно…</div>`;
-    const cells = grid(el, p.size, 'simon', 3);
-    const input = [];
-    let canTap = false, done = false;
-    let step = 0;
-    const play = setInterval(() => {
-      cells.forEach((c) => c.classList.remove('on'));
-      if (step >= p.seq.length * 2) {
-        clearInterval(play); canTap = true; $('#st', el).textContent = 'Теперь повтори!'; return;
-      }
-      if (step % 2 === 0) cells[p.seq[step / 2]].classList.add('on');
-      step++;
-    }, p.stepMs / 2);
-    cleanup.push(() => clearInterval(play));
+    el.innerHTML = `<div class="hint up" id="st" style="margin-top:18px">Запоминай…</div><div id="pp"></div>`;
+    const cells = grid(el, p.size, 'simon', 3, 320);
+    cells.forEach((c, k) => c.textContent = k + 1);
+    const input = []; let canTap = false, done = false, step = 0;
+    const drawPips = () => $('#pp', el).innerHTML = pips(p.seq.length, p.seq.length - input.length);
+    const t0 = setTimeout(() => {
+      const iv = setInterval(() => {
+        cells.forEach((c) => c.classList.remove('on'));
+        if (step >= p.seq.length * 2) { clearInterval(iv); canTap = true; $('#st', el).textContent = 'Введи код'; drawPips(); return; }
+        if (step % 2 === 0) { cells[p.seq[step / 2]].classList.add('on'); vib('tap'); }
+        step++;
+      }, p.stepMs / 2);
+      cleanup.push(() => clearInterval(iv));
+    }, 700);
+    cleanup.push(() => clearTimeout(t0));
     cells.forEach((c, i) => c.onclick = async () => {
       if (!canTap || done) return;
-      c.classList.add('on'); setTimeout(() => c.classList.remove('on'), 200);
-      input.push(i);
+      vib('tap'); c.classList.add('on'); setTimeout(() => c.classList.remove('on'), 180);
+      input.push(i); drawPips();
       const wrong = input[input.length - 1] !== p.seq[input.length - 1];
-      $('#st', el).textContent = `${input.length} / ${p.seq.length}`;
+      if (wrong) { $('#st', el).className = 'hint bad'; $('#st', el).textContent = 'Неверный код'; }
       if (wrong || input.length === p.seq.length) { done = true; await ctx.act({ seq: input }); }
     });
   },
 
+  // 5. Идентификация: пары
   pairs(el, p, ctx) {
-    el.innerHTML = `<div class="top"><span class="muted">Ходов: <b id="mv">0</b> из ${p.maxMoves}</span></div>`;
-    const cells = grid(el, p.n, 'pairs', 4);
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Ходы</span><span class="tag"><b id="mv">0</b> / ${p.maxMoves}</span></div>`;
+    const cells = grid(el, p.n, 'pairs', 4, 380);
     let lock = false;
     cells.forEach((c, i) => c.onclick = async () => {
       if (lock || c.classList.contains('open') || c.classList.contains('done')) return;
-      lock = true;
+      lock = true; vib('tap');
       const r = await ctx.act({ i });
       if (!r) { lock = false; return; }
       const x = r.res;
       c.textContent = x.v; c.classList.add('open');
       $('#mv', el).textContent = x.moves;
       if (x.j === undefined) { lock = false; return; }
-      const cj = cells[x.j];
-      cj.textContent = x.vj;
+      const cj = cells[x.j]; cj.textContent = x.vj;
       if (x.match) { c.classList.replace('open', 'done'); cj.classList.replace('open', 'done'); lock = false; }
-      else setTimeout(() => { [c, cj].forEach((q) => { q.textContent = ''; q.classList.remove('open'); }); lock = false; }, 800);
+      else { const t = setTimeout(() => { [c, cj].forEach((q) => { q.textContent = ''; q.classList.remove('open'); }); lock = false; }, 750); cleanup.push(() => clearTimeout(t)); }
     });
   },
 
-  bulls(el, p, ctx) {
-    el.innerHTML = `<div class="muted center" id="left" style="margin-top:12px">Попыток: ${p.left}</div>
-      <div class="row"><input id="g" inputmode="numeric" maxlength="4" placeholder="1234"><button id="go">Проверить</button></div>
-      <div class="log" id="log"></div>`;
-    const inp = $('#g', el);
-    const go = async () => {
-      const g = inp.value.trim();
-      if (!/^\d{4}$/.test(g) || new Set(g).size !== 4) { $('#err').textContent = 'Нужно 4 разные цифры'; return; }
-      inp.value = '';
-      const r = await ctx.act({ g });
-      if (!r) return;
-      const x = r.res;
-      $('#left', el).textContent = `Попыток: ${x.left}` + (x.answer ? ` · Было загадано ${x.answer}` : '');
-      $('#log', el).insertAdjacentHTML('afterbegin', `<div><b style="letter-spacing:4px">${x.g}</b><span>🐂 ${x.bulls} &nbsp; 🐄 ${x.cows}</span></div>`);
-    };
-    $('#go', el).onclick = go;
-    inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
-  },
-
+  // 6. Схема: пятнашки
   slide(el, p, ctx) {
-    el.innerHTML = `<div class="top"><span class="muted">Ходов: <b id="mv">0</b></span></div>`;
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Ходы</span><span class="tag"><b id="mv">0</b></span></div>`;
     const n = p.n, b = [...p.board], moves = [];
-    const cells = grid(el, n * n, 'slide', n);
+    const cells = grid(el, n * n, 'slide', n, 330);
     let done = false;
     const draw = () => cells.forEach((c, i) => { c.textContent = b[i] || ''; c.classList.toggle('empty', !b[i]); });
-    const adj = (a, e) => (Math.abs(a - e) === n) || (Math.abs(a - e) === 1 && Math.floor(a / n) === Math.floor(e / n));
+    const adj = (a, e) => Math.abs(a - e) === n || (Math.abs(a - e) === 1 && Math.floor(a / n) === Math.floor(e / n));
     cells.forEach((c, i) => c.onclick = async () => {
       if (done || !b[i]) return;
       const e = b.indexOf(0);
       if (!adj(i, e)) return;
+      vib('tap');
       moves.push(b[i]); [b[e], b[i]] = [b[i], b[e]]; draw();
       $('#mv', el).textContent = moves.length;
       if (b.every((v, k) => v === (k === b.length - 1 ? 0 : k + 1))) { done = true; await ctx.act({ moves }); }
@@ -319,16 +411,43 @@ const GAMES = {
     draw();
   },
 
+  // 7. Сейф: быки и коровы
+  bulls(el, p, ctx) {
+    let cur = '', busy = false;
+    el.innerHTML = `<div class="slots" id="sl"></div><div id="pp">${pips(p.left, p.left)}</div><div id="kp"></div><div class="log" id="log"></div>`;
+    const draw = () => $('#sl', el).innerHTML = [0, 1, 2, 3].map((k) => `<div class="slot ${k === cur.length ? 'cur' : ''}">${cur[k] || ''}</div>`).join('');
+    keypad($('#kp', el), async (key) => {
+      if (busy) return;
+      if (key === '⌫') cur = cur.slice(0, -1);
+      else if (key === 'ok') {
+        if (cur.length !== 4) return ctx.err('Нужно 4 цифры');
+        busy = true; const g = cur; const r = await ctx.act({ g }); busy = false;
+        if (!r) return;
+        const x = r.res; cur = '';
+        $('#pp', el).innerHTML = pips(p.left, x.left);
+        const marks = '●'.repeat(x.bulls) + '○'.repeat(x.cows) || '—';
+        $('#log', el).insertAdjacentHTML('afterbegin', `<div><span>${x.g}</span><span class="res">${marks}</span></div>`);
+        if (x.answer) ctx.err(`Код был ${x.answer}`);
+      } else if (cur.length < 4) {
+        if (cur.includes(key)) return ctx.err('Цифры не должны повторяться');
+        cur += key;
+      }
+      draw();
+    }, 'Ввод');
+    draw();
+  },
+
+  // 8. Сигнализация: «выключи свет»
   lights(el, p, ctx) {
-    el.innerHTML = `<div class="top"><span class="muted">Нажатий: <b id="mv">0</b></span><button class="sec" id="rs">Сначала</button></div>`;
     const n = p.n;
     let b = [...p.board], presses = [], done = false;
-    const cells = grid(el, n * n, 'lights', n);
-    const draw = () => { cells.forEach((c, i) => c.classList.toggle('on', !!b[i])); $('#mv', el).textContent = presses.length; };
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Активных датчиков: <b id="on">0</b></span><button class="toggle" id="rs">Сброс</button></div>`;
+    const cells = grid(el, n * n, 'lights', n, 360);
+    const draw = () => { cells.forEach((c, i) => c.classList.toggle('on', !!b[i])); $('#on', el).textContent = b.filter(Boolean).length; };
     const tog = (i) => { if (i >= 0 && i < n * n) b[i] ^= 1; };
     cells.forEach((c, i) => c.onclick = async () => {
       if (done) return;
-      presses.push(i);
+      vib('tap'); presses.push(i);
       tog(i); tog(i - n); tog(i + n);
       if (i % n) tog(i - 1);
       if (i % n !== n - 1) tog(i + 1);
@@ -339,23 +458,19 @@ const GAMES = {
     draw();
   },
 
+  // 9. Минное поле: сапёр
   mines(el, p, ctx) {
-    el.innerHTML = `<div class="top"><span class="muted">💣 <b id="ml">${p.m}</b></span>
-      <button class="sec" id="mode">⛏ Открывать</button></div>`;
-    const cells = grid(el, p.w * p.h, 'mines', p.w);
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Мин: <b id="ml">${p.m}</b></span><button class="toggle" id="mode">⛏ Открывать</button></div>`;
+    const cells = grid(el, p.w * p.h, 'mines', p.w, 440);
     let flagMode = false, lock = false, over = false;
     const flags = new Set();
-    $('#mode', el).onclick = () => { flagMode = !flagMode; $('#mode', el).textContent = flagMode ? '🚩 Флажки' : '⛏ Открывать'; };
-    const setFlag = (i) => {
-      if (flags.has(i)) flags.delete(i); else flags.add(i);
-      cells[i].textContent = flags.has(i) ? '🚩' : '';
-      $('#ml', el).textContent = p.m - flags.size;
-    };
+    $('#mode', el).onclick = () => { flagMode = !flagMode; const b = $('#mode', el); b.textContent = flagMode ? '🚩 Флажки' : '⛏ Открывать'; b.classList.toggle('on', flagMode); };
+    const setFlag = (i) => { vib('tap'); if (flags.has(i)) flags.delete(i); else flags.add(i); cells[i].textContent = flags.has(i) ? '🚩' : ''; $('#ml', el).textContent = p.m - flags.size; };
     cells.forEach((c, i) => {
       c.oncontextmenu = (e) => { e.preventDefault(); if (!over && !c.classList.contains('open')) setFlag(i); };
       c.onclick = async () => {
         if (over || lock || c.classList.contains('open')) return;
-        if (flagMode) { setFlag(i); return; }
+        if (flagMode) return setFlag(i);
         if (flags.has(i)) return;
         lock = true;
         const r = await ctx.act({ i });
@@ -367,11 +482,7 @@ const GAMES = {
           if (flags.has(k)) { flags.delete(k); $('#ml', el).textContent = p.m - flags.size; }
           q.classList.add('open'); q.textContent = v || ''; if (v) q.classList.add('c' + v);
         });
-        if (x.mines) {
-          over = true;
-          x.mines.forEach((k) => { cells[k].textContent = '💣'; });
-          cells[x.boom].classList.add('boom');
-        }
+        if (x.mines) { over = true; x.mines.forEach((k) => { cells[k].textContent = '💣'; }); cells[x.boom].classList.add('boom'); }
         if (r.solved) over = true;
       };
     });
@@ -379,7 +490,7 @@ const GAMES = {
 };
 
 if (!tg || !tg.initData) {
-  app.innerHTML = '<div class="big">🎮</div><p class="center">Откройте игру через бота в Telegram.</p>';
+  app.innerHTML = '<div class="screen center"><div class="ring">!</div><div class="sub">Открой игру через бота в Telegram</div></div>';
 } else {
   home();
 }
