@@ -25,9 +25,9 @@ const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 // операция начинается заново с первого задания.
 export const LEVELS = [
   { id: 'odd', lives: 3, title: 'Поиск двойника',
-    desc: 'Среди одинаковых символов прячется двойник: он чуть-чуть отличается от остальных. Найди и нажми его за несколько секунд. Всего 5 раундов, поле растёт с 4×4 до 6×6, а отличие с каждым раундом всё незаметнее. Ошибка или опоздание проваливают попытку.' },
-  { id: 'stroop', lives: 3, title: 'Детектор лжи',
-    desc: 'Слова врут! На экране появляется название цвета, написанное другим цветом. Нажимай кнопку с цветом НАДПИСИ, а не с тем, что написано. Нужно ответить на 15 слов за 25 секунд, одна ошибка проваливает попытку.' },
+    desc: 'Среди одинаковых символов прячется двойник: он чуть-чуть отличается от остальных. Найди и нажми его, пока не кончился таймер. Всего 6 раундов, поле растёт с 5×5 до 7×7, а на раунд даётся от 4 до 2,5 секунды. Ошибка или опоздание проваливают попытку.' },
+  { id: 'shell', lives: 3, title: 'Слежка',
+    desc: 'Под одним из сейфов спрятаны секретные документы. Запомни, под каким, и следи: сейфы будут быстро меняться местами. Когда они остановятся, нажми нужный. Всего 3 раунда, и с каждым сейфов больше, а перемещения быстрее. Ошибка проваливает попытку.' },
   { id: 'math', lives: 3, title: 'Расчёт',
     desc: 'Нужно быстро рассчитать координаты. Реши 10 примеров на сложение, вычитание и умножение за 45 секунд. Одна ошибка, и попытка провалена.' },
   { id: 'simon', lives: 2, title: 'Код доступа',
@@ -46,16 +46,16 @@ export const LEVELS = [
 
 // ---------- 1. Поиск двойника ----------
 const ODD_PAIRS = [
-  [['🙂', '🙃'], ['O', 'Q'], ['🔒', '🔓'], ['E', 'F'], ['☀️', '🌙']],           // легко
-  [['М', 'Н'], ['Ш', 'Щ'], ['8', 'B'], ['b', 'd'], ['П', 'Л'], ['6', '9']],      // средне
-  [['З', '3'], ['О', '0'], ['p', 'q'], ['Ё', 'Е'], ['Ь', 'Ъ'], ['C', 'G']],      // сложно
+  [['М', 'Н'], ['Ш', 'Щ'], ['8', 'B'], ['b', 'd'], ['6', '9'], ['И', 'Й'], ['E', 'F'], ['O', 'Q']],   // средне
+  [['З', '3'], ['О', '0'], ['p', 'q'], ['Ё', 'Е'], ['Ь', 'Ъ'], ['C', 'G'], ['R', 'P'], ['Ц', 'Щ']],   // сложно
 ];
 const ODD_ROUNDS = [
-  { cols: 4, tier: 0, sec: 6 },
-  { cols: 5, tier: 0, sec: 6 },
-  { cols: 5, tier: 1, sec: 5 },
-  { cols: 6, tier: 1, sec: 5 },
-  { cols: 6, tier: 2, sec: 5 },
+  { cols: 5, tier: 0, sec: 4 },
+  { cols: 6, tier: 0, sec: 3.5 },
+  { cols: 6, tier: 1, sec: 3.5 },
+  { cols: 7, tier: 1, sec: 3 },
+  { cols: 7, tier: 1, sec: 3 },
+  { cols: 7, tier: 1, sec: 2.5 },
 ];
 const oddRound = (r) => {
   const cfg = ODD_ROUNDS[r];
@@ -88,39 +88,45 @@ const odd = {
   },
 };
 
-// ---------- 2. Детектор лжи (тест Струпа) ----------
-export const STROOP_COLORS = [
-  { name: 'КРАСНЫЙ', hex: '#ef4444' },
-  { name: 'СИНИЙ', hex: '#3b82f6' },
-  { name: 'ЗЕЛЁНЫЙ', hex: '#22c55e' },
-  { name: 'ЖЁЛТЫЙ', hex: '#facc15' },
-  { name: 'ФИОЛЕТОВЫЙ', hex: '#a855f7' },
+// ---------- 2. Слежка (напёрстки) ----------
+const SHELL_ROUNDS = [
+  { cups: 3, swaps: 7, ms: 420 },
+  { cups: 4, swaps: 11, ms: 330 },
+  { cups: 5, swaps: 15, ms: 260 },
 ];
-const STROOP_N = 15, STROOP_SEC = 25;
-const stroop = {
+const SHELL_SHOW_MS = 1400;
+const shellRound = (r) => {
+  const cfg = SHELL_ROUNDS[r];
+  const start = rnd(cfg.cups);
+  const swaps = [];
+  let pos = start;
+  for (let k = 0; k < cfg.swaps; k++) {
+    const a = rnd(cfg.cups);
+    let b = rnd(cfg.cups - 1);
+    if (b >= a) b++;
+    swaps.push([a, b]);
+    if (pos === a) pos = b; else if (pos === b) pos = a;
+  }
+  return { pos, pub: { round: r, rounds: SHELL_ROUNDS.length, cups: cfg.cups, start, swaps, ms: cfg.ms, showMs: SHELL_SHOW_MS } };
+};
+const shell = {
   start(now) {
-    const items = [];
-    for (let k = 0; k < STROOP_N; k++) {
-      const word = rnd(STROOP_COLORS.length);
-      // Чаще всего слово и цвет не совпадают, но иногда совпадают, чтобы не расслаблялся.
-      let color = rnd(STROOP_COLORS.length);
-      if (rnd(5) !== 0) while (color === word) color = rnd(STROOP_COLORS.length);
-      items.push([word, color]);
-    }
-    return {
-      state: { answers: items.map((x) => x[1]), t0: now },
-      pub: { items, colors: STROOP_COLORS, seconds: STROOP_SEC },
-    };
+    const { pos, pub } = shellRound(0);
+    return { state: { round: 0, pos, t: now }, pub };
   },
   act(s, input, now) {
-    if (input?.timeout || now - s.t0 > (STROOP_SEC + 2) * 1000) return { state: s, res: {}, failed: 'Время вышло' };
-    const ans = input?.answers;
-    if (!Array.isArray(ans) || !ans.length || ans.length > STROOP_N) bad('Неверные ответы');
-    const wrong = ans.findIndex((v, k) => v !== s.answers[k]);
-    if (wrong >= 0) return { state: s, res: { wrong }, failed: 'Детектор поймал ошибку' };
-    if (ans.length < STROOP_N) bad('Нужно ответить на все слова');
-    if (now - s.t0 < STROOP_N * 250) return { state: s, res: {}, failed: 'Слишком быстро' };
-    return { state: s, res: { ok: true }, solved: true };
+    const cfg = SHELL_ROUNDS[s.round];
+    const i = input?.i;
+    if (!isInt(i, 0, cfg.cups - 1)) bad('Неверный сейф');
+    if (i !== s.pos) return { state: s, res: { pos: s.pos }, failed: 'Документы были в другом сейфе' };
+    // Нельзя ответить раньше, чем закончилось перемешивание.
+    if (now - s.t < SHELL_SHOW_MS + cfg.swaps * cfg.ms * 0.8) return { state: s, res: {}, failed: 'Слишком быстро' };
+    if (s.round === SHELL_ROUNDS.length - 1) return { state: s, res: { ok: true }, solved: true };
+    s.round++;
+    const next = shellRound(s.round);
+    s.pos = next.pos;
+    s.t = now;
+    return { state: s, res: { ok: true, next: next.pub } };
   },
 };
 
@@ -356,4 +362,4 @@ const mines = {
   },
 };
 
-export const GAMES = { odd, stroop, math, simon, pairs, bulls, slide, lights, mines };
+export const GAMES = { odd, shell, math, simon, pairs, bulls, slide, lights, mines };

@@ -18,12 +18,13 @@ const throwsBad = (f) => assert.throws(f, BadInput);
 assert.equal(LEVELS.length, Object.keys(GAMES).length);
 
 run('odd', (s, p, act) => { let o; for (;;) { o = act({ i: s.odd }, 1000); if (o.solved || o.failed) return o; s = o.state; } });
-{ const { state } = GAMES.odd.start(now); assert.ok(GAMES.odd.act(state, { i: (state.odd + 1) % 16 }, now + 100).failed, 'odd wrong'); }
+{ const { state } = GAMES.odd.start(now); assert.ok(GAMES.odd.act(state, { i: (state.odd + 1) % 25 }, now + 100).failed, 'odd wrong'); }
 { const { state } = GAMES.odd.start(now); assert.ok(GAMES.odd.act(state, { i: state.odd }, now + 9000).failed, 'odd late'); }
 { const { state, pub } = GAMES.odd.start(now); assert.equal(pub.grid.filter((x) => x === pub.grid[state.odd]).length, 1, 'one odd'); }
-run('stroop', (s, p, act) => act({ answers: p.items.map((x) => x[1]) }, 10000));
-{ const { state, pub } = GAMES.stroop.start(now); const a = pub.items.map((x) => x[1]); a[3] = (a[3] + 1) % 5; assert.ok(GAMES.stroop.act(state, { answers: a.slice(0, 4) }, now + 5000).failed, 'stroop wrong'); }
-{ const { state, pub } = GAMES.stroop.start(now); assert.ok(GAMES.stroop.act(state, { answers: pub.items.map((x) => x[1]) }, now + 30000).failed, 'stroop late'); }
+run('shell', (s, p, act) => { let o; for (;;) { o = act({ i: s.pos }, 8000); if (o.solved || o.failed) return o; s = o.state; } });
+{ const { state, pub } = GAMES.shell.start(now); let pos = pub.start; for (const [a, b] of pub.swaps) { if (pos === a) pos = b; else if (pos === b) pos = a; } assert.equal(pos, state.pos, 'shell replay'); }
+{ const { state } = GAMES.shell.start(now); assert.ok(GAMES.shell.act(state, { i: (state.pos + 1) % 3 }, now + 8000).failed, 'shell wrong'); }
+{ const { state } = GAMES.shell.start(now); assert.ok(GAMES.shell.act(state, { i: state.pos }, now + 500).failed, 'shell too fast'); }
 run('math', (s, p, act) => act({ answers: s.answers }, 20000));
 run('simon', (s, p, act) => { let seq = p.seq, o; for (;;) { o = act({ seq }, 6000); if (o.solved || o.failed) return o; seq = o.res.seq; } });
 { const { state, pub } = GAMES.simon.start(now); const o = GAMES.simon.act(state, { seq: pub.seq.map((c) => (c + 1) % 9) }, now + 5000); assert.ok(o.failed, 'simon wrong'); }

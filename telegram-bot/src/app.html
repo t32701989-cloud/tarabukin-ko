@@ -82,6 +82,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .odd .cell{color:var(--gold);font-family:ui-monospace,Menlo,monospace;font-weight:700}
 .odd .cell.good{border-color:var(--green);box-shadow:0 0 18px #3ccf7480}
 .odd .cell.bad{border-color:var(--red);background:#e5484d30}
+.cups{position:relative;width:100%;margin:24px auto 0}
+.cup{position:absolute;top:25px;border-radius:18px;background:var(--panel);border:1px solid #3a3426;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px #000a}
+.cup.show,.cup.good{border-color:var(--gold);box-shadow:0 0 28px #d4a93a90}
+.cup.good{border-color:var(--green);box-shadow:0 0 24px #3ccf7480}
+.cup.bad{border-color:var(--red);background:#e5484d30}
 .slide .cell{color:var(--gold);font-size:30px;font-family:ui-monospace,Menlo,monospace}
 .slide .cell.empty{background:transparent;border-style:dashed}
 .lights .cell::after{content:"";width:34%;height:34%;border-radius:50%;background:#2a2a2a}
@@ -290,7 +295,7 @@ const GAMES = {
       $('#rd', el).textContent = cur.round + 1;
       const box = $('#og', el); box.innerHTML = '';
       const cells = grid(box, cur.grid.length, 'odd', cur.cols, 400);
-      const fs = cur.cols <= 4 ? 34 : cur.cols === 5 ? 28 : 23;
+      const fs = cur.cols <= 5 ? 28 : cur.cols === 6 ? 23 : 20;
       cells.forEach((c, i) => {
         c.textContent = cur.grid[i]; c.style.fontSize = fs + 'px';
         c.onclick = async () => {
@@ -321,48 +326,68 @@ const GAMES = {
     draw(); startTimer();
   },
 
-  // 2. Детектор лжи: тест Струпа
-  stroop(el, p, ctx) {
-    const answers = []; let k = 0, sent = false;
-    const end = Date.now() + p.seconds * 1000;
-    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Слово <b id="pos">1</b> / ${p.items.length}</span><span class="tag"><b id="tm">${p.seconds}</b> сек</span></div>
-      <div class="timebar" id="tb"><i id="ti" style="width:100%"></i></div>
-      <div class="panel" style="padding:34px 10px"><div id="w" style="text-align:center;font-size:36px;font-weight:900;letter-spacing:.06em"></div></div>
-      <div class="cap center" style="margin:14px 0 4px">Жми цвет надписи</div>
-      <div class="keypad" id="cb" style="grid-template-columns:1fr 1fr"></div>`;
-    const cb = $('#cb', el);
-    p.colors.forEach((c, i) => {
-      const btn = document.createElement('button');
-      btn.className = 'kbtn'; btn.style.fontSize = '15px'; btn.style.letterSpacing = '.08em';
-      btn.innerHTML = `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${c.hex};margin-right:8px;vertical-align:-2px"></span>${c.name}`;
-      if (i === p.colors.length - 1 && p.colors.length % 2) btn.style.gridColumn = 'span 2';
-      btn.onclick = () => pick(i);
-      cb.appendChild(btn);
-    });
-    const show = () => {
-      const [w, c] = p.items[k];
-      const el2 = $('#w', el); el2.textContent = p.colors[w].name; el2.style.color = p.colors[c].hex;
-      $('#pos', el).textContent = k + 1;
+  // 2. Слежка: напёрстки
+  shell(el, p, ctx) {
+    let cur = p, canTap = false;
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Раунд <b id="rd">1</b> / ${p.rounds}</span><span class="tag">Сейфов <b id="cn">${p.cups}</b></span></div>
+      <div class="hint up" id="st" style="margin-top:22px">Запомни</div><div class="cups" id="cu"></div>`;
+    const later = (f, ms) => { const t = setTimeout(f, ms); cleanup.push(() => clearTimeout(t)); };
+    const run = () => {
+      canTap = false;
+      $('#rd', el).textContent = cur.round + 1; $('#cn', el).textContent = cur.cups;
+      const box = $('#cu', el); box.innerHTML = '';
+      const n = cur.cups, gap = 12, W = box.clientWidth;
+      const size = Math.min(96, Math.floor((W - (n - 1) * gap) / n));
+      const off = Math.floor((W - (n * size + (n - 1) * gap)) / 2);
+      box.style.height = (size + 50) + 'px';
+      const x = (k) => off + k * (size + gap);
+      const slotOf = [];
+      const cups = Array.from({ length: n }, (_, k) => {
+        const c = document.createElement('div');
+        c.className = 'cup'; slotOf[k] = k;
+        Object.assign(c.style, { width: size + 'px', height: size + 'px', left: x(k) + 'px', fontSize: Math.round(size * 0.42) + 'px',
+          transition: `left ${Math.round(cur.ms * 0.9)}ms ease-in-out, transform ${Math.round(cur.ms * 0.45)}ms ease-in-out` });
+        c.textContent = '🔐';
+        c.onclick = () => pick(k);
+        box.appendChild(c);
+        return c;
+      });
+      const st = $('#st', el);
+      st.className = 'hint up'; st.textContent = 'Запомни, где документы';
+      cups[cur.start].classList.add('show'); cups[cur.start].textContent = '📂';
+      later(() => {
+        cups[cur.start].classList.remove('show'); cups[cur.start].textContent = '🔐';
+        st.textContent = 'Следи…';
+        cur.swaps.forEach(([a, b], k) => later(() => {
+          const ca = slotOf.indexOf(a), cb = slotOf.indexOf(b);
+          slotOf[ca] = b; slotOf[cb] = a;
+          cups[ca].style.left = x(b) + 'px'; cups[cb].style.left = x(a) + 'px';
+          cups[ca].style.transform = 'translateY(-26px)'; cups[cb].style.transform = 'translateY(26px)';
+          later(() => { cups[ca].style.transform = ''; cups[cb].style.transform = ''; }, cur.ms * 0.45);
+          vib('tap');
+        }, k * cur.ms));
+        later(() => { st.textContent = 'Где документы?'; canTap = true; }, cur.swaps.length * cur.ms + 150);
+      }, cur.showMs);
+
+      async function pick(k) {
+        if (!canTap) return;
+        canTap = false; vib('tap');
+        const r = await ctx.act({ i: slotOf[k] });
+        if (!r) { canTap = true; return; }
+        if (r.failed) {
+          cups[k].classList.add('bad');
+          if (r.res.pos !== undefined) { const g = cups[slotOf.indexOf(r.res.pos)]; g.classList.add('good'); g.textContent = '📂'; }
+          st.className = 'hint bad'; st.textContent = 'Мимо';
+          return;
+        }
+        cups[k].classList.add('good'); cups[k].textContent = '📂';
+        st.className = 'hint ok'; st.textContent = 'Верно!';
+        if (r.solved) return;
+        cur = r.res.next;
+        later(run, 1000);
+      }
     };
-    const submit = async (extra) => { if (sent) return; sent = true; await ctx.act(extra || { answers }); };
-    const pick = (i) => {
-      if (sent) return;
-      vib('tap');
-      answers.push(i);
-      if (i !== p.items[k][1]) { $('#w', el).classList.add('shake'); return submit(); }
-      k++;
-      if (k >= p.items.length) return submit();
-      show();
-    };
-    const tick = () => {
-      const ms = Math.max(0, end - Date.now());
-      $('#tm', el).textContent = Math.ceil(ms / 1000);
-      $('#ti', el).style.width = (ms / (p.seconds * 10)) + '%';
-      $('#tb', el).classList.toggle('low', ms < 7000);
-      if (ms <= 0) submit({ timeout: true });
-    };
-    const t = setInterval(tick, 200); cleanup.push(() => clearInterval(t));
-    show(); tick();
+    run();
   },
 
   // 3. Расчёт: математический спринт
