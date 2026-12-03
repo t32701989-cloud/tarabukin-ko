@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Мини-игры</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);
+  --hint:var(--tg-theme-hint-color,#888);--btn:var(--tg-theme-button-color,#2a8bf2);
+  --btn-text:var(--tg-theme-button-text-color,#fff);--card:var(--tg-theme-secondary-bg-color,#f1f2f5);
+  --ok:#2fb455;--bad:#e5484d;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);user-select:none}
+#app{max-width:480px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:22px;margin:4px 0 4px}
+h2{font-size:19px;margin:0 0 6px}
+.muted{color:var(--hint);font-size:14px}
+.banner{background:var(--card);border-radius:12px;padding:12px 14px;margin:14px 0;font-size:14px}
+.list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.lvl{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:12px;padding:12px 14px;border:2px solid transparent}
+.lvl.cur{border-color:var(--btn);cursor:pointer}
+.lvl.lock{opacity:.5}
+.lvl .num{width:30px;height:30px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.lvl .t{flex:1;font-weight:600}
+button{font:inherit;border:0;border-radius:10px;padding:11px 16px;background:var(--btn);color:var(--btn-text);font-weight:600;cursor:pointer}
+button.sec{background:var(--card);color:var(--text)}
+button:disabled{opacity:.5}
+input{font:inherit;font-size:20px;padding:10px 12px;border-radius:10px;border:2px solid var(--card);background:var(--bg);color:var(--text);width:100%;text-align:center}
+.row{display:flex;gap:8px;margin:12px 0}
+.row>input{flex:1}
+.top{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+.big{font-size:22px;font-weight:700;text-align:center;margin:16px 0 6px}
+.log{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.log div{background:var(--card);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between}
+.grid{display:grid;gap:6px;margin:14px auto;touch-action:manipulation}
+.cell{aspect-ratio:1;border-radius:10px;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;cursor:pointer;transition:background .12s,transform .12s}
+.simon .cell.on{background:var(--btn);transform:scale(.94)}
+.pairs .cell{font-size:30px}
+.pairs .cell.open{background:var(--bg);border:2px solid var(--btn)}
+.pairs .cell.done{background:var(--ok);opacity:.7}
+.slide .cell{background:var(--btn);color:var(--btn-text);font-size:30px}
+.slide .cell.empty{background:transparent}
+.lights .cell.on{background:#ffcc33;box-shadow:0 0 12px #ffcc3399}
+.mines{gap:3px}
+.mines .cell{border-radius:5px;font-size:15px}
+.mines .cell.open{background:transparent;border:1px solid var(--card);cursor:default}
+.mines .cell.boom{background:var(--bad)}
+.c1{color:#2a7de1}.c2{color:#2fb455}.c3{color:#e5484d}.c4{color:#7c3aed}.c5{color:#b45309}.c6{color:#0891b2}.c7,.c8{color:#555}
+.timer{font-weight:700;font-variant-numeric:tabular-nums}
+.overlay{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:24px;z-index:10}
+.modal{background:var(--bg);border-radius:16px;padding:22px;text-align:center;max-width:360px;width:100%}
+.modal .em{font-size:52px}
+.modal p{color:var(--hint)}
+.modal button{width:100%;margin-top:6px}
+.err{color:var(--bad);text-align:center;min-height:20px;font-size:14px}
+.center{text-align:center}
+</style>
+</head>
+<body>
+<div id="app"><p class="muted center">Загрузка…</p></div>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const app = document.getElementById('app');
+const h = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $ = (sel, root = app) => root.querySelector(sel);
+const haptic = (t) => { try { tg.HapticFeedback.notificationOccurred(t); } catch (e) {} };
+let S = null; // состояние с сервера
+let cleanup = [];
+
+async function call(path, body) {
+  const r = await fetch('/api/' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'content-type': 'application/json', 'x-init-data': (tg && tg.initData) || '' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({ error: 'Нет связи с сервером' }));
+  if (!r.ok) { const e = new Error(j.error || 'Ошибка'); e.restart = j.restart; throw e; }
+  return j;
+}
+
+function clearTimers() { cleanup.forEach((f) => f()); cleanup = []; }
+function backButton(on) {
+  if (!tg) return;
+  tg.BackButton.offClick(home);
+  if (on) { tg.BackButton.onClick(home); tg.BackButton.show(); } else tg.BackButton.hide();
+}
+
+async function home() {
+  clearTimers(); backButton(false); closeModal();
+  try { S = await call('state'); }
+  catch (e) { app.innerHTML = `<div class="big">😕</div><p class="center">${h(e.message)}</p>`; return; }
+  const n = S.levels.length;
+  let banner = '';
+  if (S.finished) banner = S.iAmWinner ? '🏆 Ты победитель! Организатор свяжется с тобой.' : '🎉 Ты прошёл все уровни!';
+  else if (S.prizeTaken) banner = '🏆 Приз уже забрал первый победитель, но пройти игру всё ещё можно.';
+  else banner = `🏆 Первый, кто пройдёт все ${n} уровней, получит приз!`;
+  app.innerHTML = `
+    <h1>Привет, ${h(S.name || 'игрок')}!</h1>
+    <div class="muted">Пройдено ${Math.min(S.level, n)} из ${n}</div>
+    <div class="banner">${banner}</div>
+    <div class="list">${S.levels.map((l, i) => {
+      const st = i < S.level ? 'done' : i === S.level ? 'cur' : 'lock';
+      const icon = st === 'done' ? '✅' : st === 'cur' ? '▶️' : '🔒';
+      return `<div class="lvl ${st}" data-i="${i}"><div class="num">${i + 1}</div><div class="t">${h(l.title)}</div><div>${icon}</div></div>`;
+    }).join('')}</div>`;
+  const cur = $('.lvl.cur');
+  if (cur) cur.onclick = () => openLevel(S.level);
+}
+
+async function openLevel(i) {
+  clearTimers(); closeModal(); backButton(true);
+  const L = S.levels[i];
+  app.innerHTML = `<div class="muted">Уровень ${i + 1} из ${S.levels.length}</div><h2>${h(L.title)}</h2>
+    <div class="muted">${h(L.desc)}</div><div id="game"></div><div class="err" id="err"></div>`;
+  let pub;
+  try { pub = (await call('start', { level: i })).pub; }
+  catch (e) { $('#err').textContent = e.message; return; }
+  const ctx = {
+    busy: false,
+    async act(input) {
+      $('#err').textContent = '';
+      try {
+        const r = await call('act', { level: i, input });
+        if (r.solved) { haptic('success'); setTimeout(() => solvedModal(i, r), 700); }
+        if (r.failed) { haptic('error'); setTimeout(() => failModal(i, r.failed), 900); }
+        return r;
+      } catch (e) {
+        if (e.restart) failModal(i, e.message);
+        else $('#err').textContent = e.message;
+        return null;
+      }
+    },
+  };
+  GAMES[L.id]($('#game'), pub, ctx);
+}
+
+function modal(html) {
+  closeModal();
+  const d = document.createElement('div');
+  d.className = 'overlay'; d.id = 'modal';
+  d.innerHTML = `<div class="modal">${html}</div>`;
+  document.body.appendChild(d);
+  return d;
+}
+function closeModal() { const m = document.getElementById('modal'); if (m) m.remove(); }
+
+function solvedModal(i, r) {
+  clearTimers();
+  const last = i === S.levels.length - 1;
+  if (last) {
+    const f = r.final || {};
+    const m = modal(`<div class="em">🏆</div><h2>Все уровни пройдены!</h2>
+      <p>${f.first ? 'Ты первый! Организатор уже получил уведомление и свяжется с тобой.' : f.place ? `Ты занял место №${f.place}. Отличный результат!` : 'Отличный результат!'}</p>
+      <button id="mOk">На главную</button>`);
+    m.querySelector('#mOk').onclick = home;
+  } else {
+    const m = modal(`<div class="em">✅</div><h2>Уровень ${i + 1} пройден!</h2>
+      <p>Следующий: «${h(S.levels[i + 1].title)}»</p>
+      <button id="mNext">Дальше</button><button class="sec" id="mHome">К списку уровней</button>`);
+    m.querySelector('#mNext').onclick = async () => { S.level = i + 1; openLevel(i + 1); };
+    m.querySelector('#mHome').onclick = home;
+  }
+}
+function failModal(i, reason) {
+  clearTimers();
+  const m = modal(`<div class="em">❌</div><h2>Не получилось</h2><p>${h(reason)}</p>
+    <button id="mRetry">Попробовать ещё раз</button><button class="sec" id="mHome">К списку уровней</button>`);
+  m.querySelector('#mRetry').onclick = () => openLevel(i);
+  m.querySelector('#mHome').onclick = home;
+}
+
+function grid(el, n, cls, cols) {
+  const g = document.createElement('div');
+  g.className = 'grid ' + cls;
+  g.style.gridTemplateColumns = `repeat(${cols},1fr)`;
+  g.style.maxWidth = cols <= 3 ? '300px' : cols <= 5 ? '340px' : '420px';
+  for (let k = 0; k < n; k++) { const c = document.createElement('div'); c.className = 'cell'; c.dataset.i = k; g.appendChild(c); }
+  el.appendChild(g);
+  return [...g.children];
+}
+
+
+const GAMES = {
+  guess(el, p, ctx) {
+    el.innerHTML = `<div class="big" id="hint">Число от 1 до ${p.max}</div>
+      <div class="muted center" id="left">Попыток: ${p.left}</div>
+      <div class="row"><input id="n" type="number" inputmode="numeric" placeholder="?"><button id="go">Проверить</button></div>
+      <div class="log" id="log"></div>`;
+    const inp = $('#n', el);
+    const go = async () => {
+      const n = parseInt(inp.value, 10);
+      if (!n) return;
+      inp.value = '';
+      const r = await ctx.act({ n });
+      if (!r) return;
+      const t = r.res.hint === 'win' ? '🎯 Угадал!' : r.res.hint === 'up' ? 'Моё число больше ⬆️' : 'Моё число меньше ⬇️';
+      $('#hint', el).textContent = t;
+      $('#left', el).textContent = `Попыток: ${r.res.left}` + (r.res.answer ? ` · Было загадано ${r.res.answer}` : '');
+      $('#log', el).insertAdjacentHTML('afterbegin', `<div><b>${n}</b><span>${t}</span></div>`);
+    };
+    $('#go', el).onclick = go;
+    inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  },
+
+  math(el, p, ctx) {
+    const answers = [];
+    let k = 0, sent = false;
+    const end = Date.now() + p.seconds * 1000;
+    el.innerHTML = `<div class="top"><span class="muted" id="pos"></span><span class="timer" id="tm"></span></div>
+      <div class="big" id="pr"></div>
+      <div class="row"><input id="a" type="number" inputmode="numeric"><button id="ok">Дальше</button></div>`;
+    const inp = $('#a', el);
+    const show = () => { $('#pos', el).textContent = `Пример ${k + 1} из ${p.problems.length}`; $('#pr', el).textContent = p.problems[k] + ' = ?'; inp.value = ''; inp.focus(); };
+    const submit = async () => {
+      if (sent) return; sent = true;
+      while (answers.length < p.problems.length) answers.push(null);
+      await ctx.act({ answers });
+    };
+    const next = () => {
+      if (inp.value === '' || sent) return;
+      answers.push(Number(inp.value));
+      k++;
+      if (k >= p.problems.length) submit(); else show();
+    };
+    $('#ok', el).onclick = next;
+    inp.onkeydown = (e) => { if (e.key === 'Enter') next(); };
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      $('#tm', el).textContent = `⏱ ${left} с`;
+      if (left <= 0) submit();
+    };
+    const t = setInterval(tick, 250); cleanup.push(() => clearInterval(t));
+    tick(); show();
+  },
+
+  simon(el, p, ctx) {
+    el.innerHTML = `<div class="big" id="st">Смотри внимательно…</div>`;
+    const cells = grid(el, p.size, 'simon', 3);
+    const input = [];
+    let canTap = false, done = false;
+    let step = 0;
+    const play = setInterval(() => {
+      cells.forEach((c) => c.classList.remove('on'));
+      if (step >= p.seq.length * 2) {
+        clearInterval(play); canTap = true; $('#st', el).textContent = 'Теперь повтори!'; return;
+      }
+      if (step % 2 === 0) cells[p.seq[step / 2]].classList.add('on');
+      step++;
+    }, p.stepMs / 2);
+    cleanup.push(() => clearInterval(play));
+    cells.forEach((c, i) => c.onclick = async () => {
+      if (!canTap || done) return;
+      c.classList.add('on'); setTimeout(() => c.classList.remove('on'), 200);
+      input.push(i);
+      const wrong = input[input.length - 1] !== p.seq[input.length - 1];
+      $('#st', el).textContent = `${input.length} / ${p.seq.length}`;
+      if (wrong || input.length === p.seq.length) { done = true; await ctx.act({ seq: input }); }
+    });
+  },
+
+  pairs(el, p, ctx) {
+    el.innerHTML = `<div class="top"><span class="muted">Ходов: <b id="mv">0</b> из ${p.maxMoves}</span></div>`;
+    const cells = grid(el, p.n, 'pairs', 4);
+    let lock = false;
+    cells.forEach((c, i) => c.onclick = async () => {
+      if (lock || c.classList.contains('open') || c.classList.contains('done')) return;
+      lock = true;
+      const r = await ctx.act({ i });
+      if (!r) { lock = false; return; }
+      const x = r.res;
+      c.textContent = x.v; c.classList.add('open');
+      $('#mv', el).textContent = x.moves;
+      if (x.j === undefined) { lock = false; return; }
+      const cj = cells[x.j];
+      cj.textContent = x.vj;
+      if (x.match) { c.classList.replace('open', 'done'); cj.classList.replace('open', 'done'); lock = false; }
+      else setTimeout(() => { [c, cj].forEach((q) => { q.textContent = ''; q.classList.remove('open'); }); lock = false; }, 800);
+    });
+  },
+
+  bulls(el, p, ctx) {
+    el.innerHTML = `<div class="muted center" id="left" style="margin-top:12px">Попыток: ${p.left}</div>
+      <div class="row"><input id="g" inputmode="numeric" maxlength="4" placeholder="1234"><button id="go">Проверить</button></div>
+      <div class="log" id="log"></div>`;
+    const inp = $('#g', el);
+    const go = async () => {
+      const g = inp.value.trim();
+      if (!/^\d{4}$/.test(g) || new Set(g).size !== 4) { $('#err').textContent = 'Нужно 4 разные цифры'; return; }
+      inp.value = '';
+      const r = await ctx.act({ g });
+      if (!r) return;
+      const x = r.res;
+      $('#left', el).textContent = `Попыток: ${x.left}` + (x.answer ? ` · Было загадано ${x.answer}` : '');
+      $('#log', el).insertAdjacentHTML('afterbegin', `<div><b style="letter-spacing:4px">${x.g}</b><span>🐂 ${x.bulls} &nbsp; 🐄 ${x.cows}</span></div>`);
+    };
+    $('#go', el).onclick = go;
+    inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  },
+
+  slide(el, p, ctx) {
+    el.innerHTML = `<div class="top"><span class="muted">Ходов: <b id="mv">0</b></span></div>`;
+    const n = p.n, b = [...p.board], moves = [];
+    const cells = grid(el, n * n, 'slide', n);
+    let done = false;
+    const draw = () => cells.forEach((c, i) => { c.textContent = b[i] || ''; c.classList.toggle('empty', !b[i]); });
+    const adj = (a, e) => (Math.abs(a - e) === n) || (Math.abs(a - e) === 1 && Math.floor(a / n) === Math.floor(e / n));
+    cells.forEach((c, i) => c.onclick = async () => {
+      if (done || !b[i]) return;
+      const e = b.indexOf(0);
+      if (!adj(i, e)) return;
+      moves.push(b[i]); [b[e], b[i]] = [b[i], b[e]]; draw();
+      $('#mv', el).textContent = moves.length;
+      if (b.every((v, k) => v === (k === b.length - 1 ? 0 : k + 1))) { done = true; await ctx.act({ moves }); }
+    });
+    draw();
+  },
+
+  lights(el, p, ctx) {
+    el.innerHTML = `<div class="top"><span class="muted">Нажатий: <b id="mv">0</b></span><button class="sec" id="rs">Сначала</button></div>`;
+    const n = p.n;
+    let b = [...p.board], presses = [], done = false;
+    const cells = grid(el, n * n, 'lights', n);
+    const draw = () => { cells.forEach((c, i) => c.classList.toggle('on', !!b[i])); $('#mv', el).textContent = presses.length; };
+    const tog = (i) => { if (i >= 0 && i < n * n) b[i] ^= 1; };
+    cells.forEach((c, i) => c.onclick = async () => {
+      if (done) return;
+      presses.push(i);
+      tog(i); tog(i - n); tog(i + n);
+      if (i % n) tog(i - 1);
+      if (i % n !== n - 1) tog(i + 1);
+      draw();
+      if (b.every((v) => !v)) { done = true; await ctx.act({ presses }); }
+    });
+    $('#rs', el).onclick = () => { if (done) return; b = [...p.board]; presses = []; draw(); };
+    draw();
+  },
+
+  mines(el, p, ctx) {
+    el.innerHTML = `<div class="top"><span class="muted">💣 <b id="ml">${p.m}</b></span>
+      <button class="sec" id="mode">⛏ Открывать</button></div>`;
+    const cells = grid(el, p.w * p.h, 'mines', p.w);
+    let flagMode = false, lock = false, over = false;
+    const flags = new Set();
+    $('#mode', el).onclick = () => { flagMode = !flagMode; $('#mode', el).textContent = flagMode ? '🚩 Флажки' : '⛏ Открывать'; };
+    const setFlag = (i) => {
+      if (flags.has(i)) flags.delete(i); else flags.add(i);
+      cells[i].textContent = flags.has(i) ? '🚩' : '';
+      $('#ml', el).textContent = p.m - flags.size;
+    };
+    cells.forEach((c, i) => {
+      c.oncontextmenu = (e) => { e.preventDefault(); if (!over && !c.classList.contains('open')) setFlag(i); };
+      c.onclick = async () => {
+        if (over || lock || c.classList.contains('open')) return;
+        if (flagMode) { setFlag(i); return; }
+        if (flags.has(i)) return;
+        lock = true;
+        const r = await ctx.act({ i });
+        lock = false;
+        if (!r) return;
+        const x = r.res;
+        (x.open || []).forEach(([k, v]) => {
+          const q = cells[k];
+          if (flags.has(k)) { flags.delete(k); $('#ml', el).textContent = p.m - flags.size; }
+          q.classList.add('open'); q.textContent = v || ''; if (v) q.classList.add('c' + v);
+        });
+        if (x.mines) {
+          over = true;
+          x.mines.forEach((k) => { cells[k].textContent = '💣'; });
+          cells[x.boom].classList.add('boom');
+        }
+        if (r.solved) over = true;
+      };
+    });
+  },
+};
+
+if (!tg || !tg.initData) {
+  app.innerHTML = '<div class="big">🎮</div><p class="center">Откройте игру через бота в Telegram.</p>';
+} else {
+  home();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+name = "mini-games-bot"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# Секреты (задаются в Cloudflare, не в этом файле):
+#   BOT_TOKEN — токен бота от @BotFather
+#   ADMIN_ID  — ваш Telegram ID (узнать: написать боту /myid)
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mini-games-bot"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true

@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { GAMES, LEVELS, BadInput } from '../src/games.js';
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+let now = 1_000_000;
+function run(id, solver, rounds = 50) {
+  for (let r = 0; r < rounds; r++) {
+    let { state, pub } = GAMES[id].start(now);
+    state = clone(state);
+    const act = (input, dt = 0) => { now += dt; const o = GAMES[id].act(clone(state), input, now); state = o.state; return o; };
+    const out = solver(state, pub, act);
+    assert.ok(out.solved, `${id}: not solved (${out.failed})`);
+  }
+  console.log('ok', id);
+}
+const throwsBad = (f) => assert.throws(f, BadInput);
+
+assert.equal(LEVELS.length, Object.keys(GAMES).length);
+
+run('guess', (s, p, act) => { let lo = 1, hi = 100, o; do { const m = (lo + hi) >> 1; o = act({ n: m }); if (o.res.hint === 'up') lo = m + 1; else hi = m - 1; } while (!o.solved && !o.failed); return o; });
+run('math', (s, p, act) => act({ answers: s.answers }, 20000));
+run('simon', (s, p, act) => act({ seq: p.seq }, 6000));
+run('pairs', (s, p, act) => {
+  const pos = {}; s.cards.forEach((c, i) => (pos[c] ||= []).push(i)); let o;
+  for (const [a, b] of Object.values(pos)) { act({ i: a }); o = act({ i: b }); }
+  return o;
+});
+run('bulls', (s, p, act) => act({ g: s.secret }));
+run('slide', (s, p, act) => {
+  // BFS solver
+  const n = 3, key = (b) => b.join(','), goal = '1,2,3,4,5,6,7,8,0';
+  const prev = new Map([[key(p.board), null]]); let q = [p.board];
+  while (q.length) { const nq = []; for (const b of q) { if (key(b) === goal) { q = []; break; }
+    const e = b.indexOf(0), x = e % n, y = (e / n) | 0;
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const nx = x+dx, ny = y+dy; if (nx<0||ny<0||nx>=n||ny>=n) continue;
+      const t = ny*n+nx, nb = [...b]; nb[e] = b[t]; nb[t] = 0; const k = key(nb); if (!prev.has(k)) { prev.set(k, [key(b), b[t]]); nq.push(nb); } } }
+    if (q.length) q = nq; }
+  const moves = []; let k = goal; while (prev.get(k)) { const [pk, tile] = prev.get(k); moves.unshift(tile); k = pk; }
+  throwsBad(() => GAMES.slide.act(clone(s), { moves: moves.slice(0, -1) }));
+  throwsBad(() => GAMES.slide.act(clone(s), { moves: [99] }));
+  return act({ moves });
+}, 20);
+run('lights', (s, p, act) => {
+  // Light chasing + brute force of first row (2^5)
+  const N = 5;
+  for (let m = 0; m < 32; m++) {
+    const b = [...p.board], pr = [];
+    const press = (i) => { pr.push(i); for (const k of [i, i-N, i+N]) if (k>=0&&k<N*N) b[k]^=1; if (i%N) b[i-1]^=1; if (i%N!==N-1) b[i+1]^=1; };
+    for (let x = 0; x < N; x++) if (m >> x & 1) press(x);
+    for (let y = 1; y < N; y++) for (let x = 0; x < N; x++) if (b[(y-1)*N+x]) press(y*N+x);
+    if (b.every((v) => !v)) { throwsBad(() => GAMES.lights.act(clone(s), { presses: [] })); return act({ presses: pr }); }
+  }
+  throw new Error('unsolvable');
+});
+run('mines', (s, p, act) => {
+  let o = act({ i: 45 });
+  assert.ok(!o.failed, 'first click must be safe');
+  const st = o.state;
+  for (let i = 0; i < 100 && !o.solved; i++) if (!st.mines[i] && !st.open[i]) o = act({ i });
+  return o;
+});
+
+// Отрицательные сценарии
+{ let { state } = GAMES.math.start(now); assert.ok(GAMES.math.act(state, { answers: state.answers }, now + 60000).failed); }
+{ let { state, pub } = GAMES.simon.start(now); assert.ok(GAMES.simon.act(state, { seq: pub.seq }, now + 100).failed, 'too fast'); }
+{ let { state } = GAMES.bulls.start(); throwsBad(() => GAMES.bulls.act(state, { g: '1123' })); }
+{ let { state } = GAMES.guess.start(); throwsBad(() => GAMES.guess.act(state, { n: 0 })); }
+{ let { state } = GAMES.mines.start(); let o = GAMES.mines.act(state, { i: 0 }); const m = o.state.mines.indexOf(1); assert.ok(GAMES.mines.act(o.state, { i: m }).failed); }
+{ let { state } = GAMES.pairs.start(); let o; for (let k = 0; k < 20; k++) { const pos = {}; state.cards.forEach((c, i) => (pos[c] ||= []).push(i));
+    const [a] = Object.values(pos).find(([x]) => !state.matched[x]); const b = state.cards.findIndex((c, i) => c !== state.cards[a] && !state.matched[i]);
+    GAMES.pairs.act(state, { i: a }); o = GAMES.pairs.act(state, { i: b }); }
+  assert.ok(o.failed, 'pairs move limit'); }
+console.log('ALL GAME TESTS PASSED');

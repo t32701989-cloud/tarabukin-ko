@@ -1,0 +1,13 @@
+{
+  "name": "mini-games-bot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test/games.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.50.0"
+  }
+}
