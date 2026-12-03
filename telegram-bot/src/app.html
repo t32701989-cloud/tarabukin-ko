@@ -71,7 +71,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .log .res{letter-spacing:.2em;color:var(--gold)}
 .grid{display:grid;gap:8px;margin:16px auto 0;width:100%;touch-action:manipulation}
 .cell{aspect-ratio:1;border-radius:12px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;cursor:pointer;transition:all .15s}
-.simon .cell{font-size:26px;color:#5b5850;font-family:ui-monospace,Menlo,monospace}
+.simon .cell{font-size:20px;color:#5b5850;font-family:ui-monospace,Menlo,monospace}
 .simon .cell.on{background:var(--gold);color:#111;border-color:var(--gold);box-shadow:0 0 26px #d4a93a90;transform:scale(.95)}
 .pairs .cell{font-size:30px;color:transparent}
 .pairs .cell::after{content:"?";color:#3a3833;font-size:22px}
@@ -87,16 +87,23 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .cup.show,.cup.good{border-color:var(--gold);box-shadow:0 0 28px #d4a93a90}
 .cup.good{border-color:var(--green);box-shadow:0 0 24px #3ccf7480}
 .cup.bad{border-color:var(--red);background:#e5484d30}
+.wires{gap:6px}
+.wires .cell{color:var(--text);font-family:ui-monospace,Menlo,monospace}
+.wires .cell.cut{opacity:.18;text-decoration:line-through;border-color:var(--gold)}
+.wires .cell.bad{border-color:var(--red);background:#e5484d40}
+.route{gap:5px}
+.route .cell{border-radius:8px}
+.route .cell.on{background:var(--gold);border-color:var(--gold);box-shadow:0 0 14px #d4a93a80}
+.route .cell.start{border:2px solid var(--gold)}
+.route .cell.start::after{content:"▶";color:var(--gold);font-size:14px}
+.route .cell.on.start::after{color:#111}
+.route .cell.miss:not(.on){border-color:#d4a93a88;background:#d4a93a22}
+.route .cell.bad{background:var(--red);border-color:var(--red)}
 .slide .cell{color:var(--gold);font-size:30px;font-family:ui-monospace,Menlo,monospace}
 .slide .cell.empty{background:transparent;border-style:dashed}
 .lights .cell::after{content:"";width:34%;height:34%;border-radius:50%;background:#2a2a2a}
 .lights .cell.on{border-color:#e5484d88}
 .lights .cell.on::after{background:var(--red);box-shadow:0 0 16px var(--red),0 0 4px #fff8}
-.mines{gap:3px}
-.mines .cell{border-radius:6px;font-size:15px;font-family:ui-monospace,Menlo,monospace}
-.mines .cell.open{background:transparent;border-color:#181818;cursor:default}
-.mines .cell.boom{background:var(--red)}
-.c1{color:#6aa8ff}.c2{color:var(--green)}.c3{color:var(--red)}.c4{color:#b48cff}.c5{color:#ff9f43}.c6{color:#3ad1e0}.c7,.c8{color:#ccc}
 .cipher{font-family:ui-monospace,Menlo,monospace;font-size:20px;line-height:1.6;letter-spacing:.14em;text-align:center;word-break:break-word}
 .cipher.enc{color:var(--muted)}
 .cipher.dec{color:var(--gold);text-shadow:0 0 14px #d4a93a40;min-height:64px}
@@ -449,7 +456,7 @@ const GAMES = {
   simon(el, p, ctx) {
     el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Раунд <b id="rd">1</b> / ${p.rounds}</span><span class="tag">Длина кода <b id="ln">${p.seq.length}</b></span></div>
       <div class="hint up" id="st">Запоминай…</div><div id="pp"></div>`;
-    const cells = grid(el, p.size, 'simon', 3, 320);
+    const cells = grid(el, p.size, 'simon', Math.sqrt(p.size), 340);
     cells.forEach((c, k) => c.textContent = k + 1);
     let seq = p.seq, input = [], canTap = false, done = false;
     const drawPips = () => $('#pp', el).innerHTML = pips(seq.length, seq.length - input.length);
@@ -536,30 +543,46 @@ const GAMES = {
     draw();
   },
 
-  // 7. Сейф: быки и коровы
-  bulls(el, p, ctx) {
-    let cur = '', busy = false;
-    el.innerHTML = `<div class="slots" id="sl"></div><div id="pp">${pips(p.left, p.left)}</div><div id="kp"></div><div class="log" id="log"></div>`;
-    const draw = () => $('#sl', el).innerHTML = [0, 1, 2, 3].map((k) => `<div class="slot ${k === cur.length ? 'cur' : ''}">${cur[k] || ''}</div>`).join('');
-    keypad($('#kp', el), async (key) => {
-      if (busy) return;
-      if (key === '⌫') cur = cur.slice(0, -1);
-      else if (key === 'ok') {
-        if (cur.length !== 4) return ctx.err('Нужно 4 цифры');
-        busy = true; const g = cur; const r = await ctx.act({ g }); busy = false;
-        if (!r) return;
-        const x = r.res; cur = '';
-        $('#pp', el).innerHTML = pips(p.left, x.left);
-        const marks = '●'.repeat(x.bulls) + '○'.repeat(x.cows) || '—';
-        $('#log', el).insertAdjacentHTML('afterbegin', `<div><span>${x.g}</span><span class="res">${marks}</span></div>`);
-        if (x.answer) ctx.err(`Код был ${x.answer}`);
-      } else if (cur.length < 4) {
-        if (cur.includes(key)) return ctx.err('Цифры не должны повторяться');
-        cur += key;
-      }
-      draw();
-    }, 'Ввод');
-    draw();
+  // 7. Детонатор: провода по порядку
+  wires(el, p, ctx) {
+    let cur = p, taps = [], done = false, end = 0, tv = null;
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Раунд <b id="rd">1</b> / ${p.rounds}</span><span class="tag">Следующий: <b id="nx">1</b></span><span class="tag"><b id="tm"></b> сек</span></div>
+      <div class="timebar" id="tb"><i id="ti" style="width:100%"></i></div><div id="wg"></div>`;
+    const submit = async (input) => {
+      done = true; clearInterval(tv);
+      const r = await ctx.act(input);
+      if (!r || r.failed || r.solved) return;
+      cur = r.res.next;
+      const t = setTimeout(() => { draw(); startTimer(); }, 500); cleanup.push(() => clearTimeout(t));
+    };
+    const draw = () => {
+      taps = []; done = false;
+      $('#rd', el).textContent = cur.round + 1; $('#nx', el).textContent = 1;
+      const box = $('#wg', el); box.innerHTML = '';
+      const cells = grid(box, cur.nums.length, 'wires', cur.cols, 400);
+      cells.forEach((c, i) => {
+        c.textContent = cur.nums[i]; c.style.fontSize = cur.cols <= 5 ? '22px' : '19px';
+        c.onclick = () => {
+          if (done || c.classList.contains('cut')) return;
+          vib('tap'); taps.push(i);
+          if (cur.nums[i] !== taps.length) { c.classList.add('bad'); return submit({ taps }); }
+          c.classList.add('cut'); $('#nx', el).textContent = taps.length + 1;
+          if (taps.length === cur.nums.length) submit({ taps });
+        };
+      });
+    };
+    const startTimer = () => {
+      end = Date.now() + cur.sec * 1000;
+      const tick = () => {
+        const ms = Math.max(0, end - Date.now());
+        $('#tm', el).textContent = Math.ceil(ms / 1000);
+        $('#ti', el).style.width = (ms / (cur.sec * 10)) + '%';
+        $('#tb', el).classList.toggle('low', ms < 8000);
+        if (ms <= 0 && !done) submit({ timeout: true });
+      };
+      tv = setInterval(tick, 200); cleanup.push(() => clearInterval(tv)); tick();
+    };
+    draw(); startTimer();
   },
 
   // 8. Сигнализация: «выключи свет»
@@ -583,34 +606,45 @@ const GAMES = {
     draw();
   },
 
-  // 9. Минное поле: сапёр
-  mines(el, p, ctx) {
-    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Мин: <b id="ml">${p.m}</b></span><button class="toggle" id="mode">⛏ Открывать</button></div>`;
-    const cells = grid(el, p.w * p.h, 'mines', p.w, 440);
-    let flagMode = false, lock = false, over = false;
-    const flags = new Set();
-    $('#mode', el).onclick = () => { flagMode = !flagMode; const b = $('#mode', el); b.textContent = flagMode ? '🚩 Флажки' : '⛏ Открывать'; b.classList.toggle('on', flagMode); };
-    const setFlag = (i) => { vib('tap'); if (flags.has(i)) flags.delete(i); else flags.add(i); cells[i].textContent = flags.has(i) ? '🚩' : ''; $('#ml', el).textContent = p.m - flags.size; };
-    cells.forEach((c, i) => {
-      c.oncontextmenu = (e) => { e.preventDefault(); if (!over && !c.classList.contains('open')) setFlag(i); };
-      c.onclick = async () => {
-        if (over || lock || c.classList.contains('open')) return;
-        if (flagMode) return setFlag(i);
-        if (flags.has(i)) return;
-        lock = true;
-        const r = await ctx.act({ i });
-        lock = false;
+  // 9. Маршрут: пройти путь по памяти
+  path(el, p, ctx) {
+    let cur = p;
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Раунд <b id="rd">1</b> / ${p.rounds}</span><span class="tag">Длина <b id="ln">${p.path.length}</b></span></div>
+      <div class="hint up" id="st">Запоминай маршрут</div><div id="pg"></div>`;
+    const later = (f, ms) => { const t = setTimeout(f, ms); cleanup.push(() => clearTimeout(t)); };
+    const run = () => {
+      let taps = [], canTap = false;
+      $('#rd', el).textContent = cur.round + 1; $('#ln', el).textContent = cur.path.length;
+      const st = $('#st', el); st.className = 'hint up'; st.textContent = 'Запоминай маршрут';
+      const box = $('#pg', el); box.innerHTML = '';
+      const cells = grid(box, cur.cols * cur.cols, 'route', cur.cols, 400);
+      const step = Math.min(220, Math.floor((cur.showMs * 0.55) / cur.path.length));
+      cur.path.forEach((k, j) => later(() => { cells[k].classList.add('on'); if (j === 0) cells[k].classList.add('start'); }, 300 + j * step));
+      later(() => {
+        cells.forEach((c) => c.classList.remove('on'));
+        cells[cur.path[0]].classList.add('start');
+        st.textContent = 'Пройди маршрут со старта'; canTap = true;
+      }, 300 + cur.showMs);
+      cells.forEach((c, i) => c.onclick = async () => {
+        if (!canTap || c.classList.contains('on')) return;
+        vib('tap'); taps.push(i);
+        const wrong = i !== cur.path[taps.length - 1];
+        c.classList.add(wrong ? 'bad' : 'on');
+        if (!wrong && taps.length < cur.path.length) return;
+        canTap = false;
+        const r = await ctx.act({ taps });
         if (!r) return;
-        const x = r.res;
-        (x.open || []).forEach(([k, v]) => {
-          const q = cells[k];
-          if (flags.has(k)) { flags.delete(k); $('#ml', el).textContent = p.m - flags.size; }
-          q.classList.add('open'); q.textContent = v || ''; if (v) q.classList.add('c' + v);
-        });
-        if (x.mines) { over = true; x.mines.forEach((k) => { cells[k].textContent = '💣'; }); cells[x.boom].classList.add('boom'); }
-        if (r.solved) over = true;
-      };
-    });
+        if (r.failed) {
+          st.className = 'hint bad'; st.textContent = 'Сбился с маршрута';
+          if (r.res.path) r.res.path.forEach((k) => cells[k].classList.add('miss'));
+          return;
+        }
+        st.className = 'hint ok'; st.textContent = r.solved ? 'Эвакуация завершена' : 'Верно!';
+        if (r.solved) return;
+        cur = r.res.next; later(run, 900);
+      });
+    };
+    run();
   },
 };
 

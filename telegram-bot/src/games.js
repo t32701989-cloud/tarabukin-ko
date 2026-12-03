@@ -31,17 +31,17 @@ export const LEVELS = [
   { id: 'math', lives: 3, title: 'Расчёт',
     desc: 'Нужно быстро рассчитать координаты. Реши 10 примеров за 55 секунд: сложение, вычитание, умножение и деление, то полегче, то посложнее. Одна ошибка, и попытка провалена.' },
   { id: 'simon', lives: 2, title: 'Код доступа',
-    desc: 'Панель замка показывает код: кнопки загораются по очереди. Повтори их в том же порядке. В каждом раунде код становится длиннее: от 3 до 8 нажатий. Одна ошибка, и попытка провалена.' },
+    desc: 'Панель замка из 16 кнопок показывает код: кнопки загораются по очереди. Повтори их в том же порядке. В каждом раунде код длиннее, от 4 до 9 нажатий, и показывается быстро. Одна ошибка проваливает попытку.' },
   { id: 'pairs', lives: 2, title: 'Идентификация',
     desc: 'На столе 16 перевёрнутых улик. За ход открываешь две карточки: если они одинаковые, пара остаётся открытой. Найди все 8 пар не больше чем за 20 ходов, запоминай, где что лежит.' },
   { id: 'slide', lives: 2, title: 'Схема',
-    desc: 'Схема пульта разобрана. Двигай блоки на пустое место и расставь их по порядку от 1 до 8, чтобы пустая клетка оказалась в правом нижнем углу. На всё 3 минуты.' },
-  { id: 'bulls', lives: 1, title: 'Сейф',
-    desc: 'Код сейфа состоит из 4 разных цифр. Вводи варианты, и после каждого увидишь подсказку: ● означает, что цифра стоит на своём месте, ○ означает, что цифра есть в коде, но в другом месте. На открытие сейфа есть 10 вариантов.' },
+    desc: 'Схема пульта разобрана. Двигай блоки на пустое место и расставь их по порядку от 1 до 8, чтобы пустая клетка оказалась в правом нижнем углу. На всё 2 минуты.' },
+  { id: 'wires', lives: 1, title: 'Детонатор',
+    desc: 'Бомба тикает! На ней провода с номерами, разбросанные вразнобой. Перережь их строго по порядку: 1, 2, 3… Раунд 1: 25 проводов за 30 секунд. Раунд 2: 36 проводов за 40 секунд. Неверный провод или опоздание означают взрыв.' },
   { id: 'lights', lives: 1, title: 'Сигнализация',
     desc: 'На поле 5×5 горят красные датчики. Нажатие на клетку переключает её и соседние клетки сверху, снизу, слева и справа: горящие гаснут, погасшие загораются. Отключи все датчики. Кнопка «Сброс» возвращает поле в начальное состояние.' },
-  { id: 'mines', lives: 1, title: 'Минное поле',
-    desc: 'Финал. На поле 10×10 спрятано 16 мин. Цифра в открытой клетке показывает, сколько мин вокруг неё. Открой все безопасные клетки, а подозрительные помечай флажками. Первый ход всегда безопасный.' },
+  { id: 'path', lives: 1, title: 'Маршрут',
+    desc: 'Финал. Карта на несколько секунд покажет маршрут эвакуации через поле. Потом он исчезнет, и нужно пройти его по памяти: нажимай клетки по порядку, начиная со стартовой. Раунд 1: 10 клеток. Раунд 2: 14 клеток на поле побольше. Один неверный шаг проваливает попытку.' },
 ];
 
 // ---------- 1. Поиск двойника ----------
@@ -172,24 +172,25 @@ const math = {
 };
 
 // ---------- 4. Код доступа: последовательность растёт с каждым раундом ----------
-const SIMON_ROUNDS = [3, 4, 5, 6, 7, 8];
-const SIMON_STEP_MS = 600;
+const SIMON_ROUNDS = [4, 5, 6, 7, 8, 9];
+const SIMON_STEP_MS = 480;
+const SIMON_SIZE = 16;
 const simon = {
   start(now) {
     const seq = [];
     while (seq.length < SIMON_ROUNDS[SIMON_ROUNDS.length - 1]) {
-      const c = rnd(9);
+      const c = rnd(SIMON_SIZE);
       if (c !== seq[seq.length - 1]) seq.push(c);
     }
     return {
       state: { seq, round: 0, t: now },
-      pub: { seq: seq.slice(0, SIMON_ROUNDS[0]), rounds: SIMON_ROUNDS.length, size: 9, stepMs: SIMON_STEP_MS },
+      pub: { seq: seq.slice(0, SIMON_ROUNDS[0]), rounds: SIMON_ROUNDS.length, size: SIMON_SIZE, stepMs: SIMON_STEP_MS },
     };
   },
   act(s, input, now) {
     const len = SIMON_ROUNDS[s.round];
     const seq = input?.seq;
-    if (!Array.isArray(seq) || seq.length > len || !seq.every((c) => isInt(c, 0, 8))) bad('Неверный ход');
+    if (!Array.isArray(seq) || seq.length > len || !seq.every((c) => isInt(c, 0, SIMON_SIZE - 1))) bad('Неверный ход');
     const ok = seq.length === len && seq.every((c, i) => c === s.seq[i]);
     if (!ok) return { state: s, res: { ok: false }, failed: 'Неверный код доступа' };
     // Нельзя ответить быстрее, чем код был показан.
@@ -231,31 +232,40 @@ const pairs = {
   },
 };
 
-// ---------- 5. Быки и коровы ----------
-const bulls = {
-  start() {
-    const secret = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4).join('');
-    return { state: { secret, left: 10 }, pub: { len: 4, left: 10 } };
+// ---------- 7. Детонатор: провода по порядку (таблица Шульте) ----------
+const WIRE_ROUNDS = [{ cols: 5, sec: 30 }, { cols: 6, sec: 40 }];
+const wiresRound = (r) => {
+  const { cols, sec } = WIRE_ROUNDS[r];
+  const n = cols * cols;
+  return { round: r, rounds: WIRE_ROUNDS.length, cols, sec, nums: shuffle([...Array(n).keys()].map((k) => k + 1)) };
+};
+const wires = {
+  start(now) {
+    const pub = wiresRound(0);
+    return { state: { round: 0, nums: pub.nums, t: now }, pub };
   },
-  act(s, input) {
-    const g = String(input?.g ?? '');
-    if (!/^\d{4}$/.test(g) || new Set(g).size !== 4) bad('Нужно 4 разные цифры');
-    s.left--;
-    let b = 0, c = 0;
-    for (let k = 0; k < 4; k++) {
-      if (g[k] === s.secret[k]) b++;
-      else if (s.secret.includes(g[k])) c++;
-    }
-    const res = { g, bulls: b, cows: c, left: s.left };
-    if (b === 4) return { state: s, res, solved: true };
-    if (s.left <= 0) return { state: s, res: { ...res, answer: s.secret }, failed: 'Попытки закончились' };
-    return { state: s, res };
+  act(s, input, now) {
+    const { cols, sec } = WIRE_ROUNDS[s.round];
+    const n = cols * cols;
+    if (input?.timeout || now - s.t > (sec + 2) * 1000) return { state: s, res: {}, failed: 'Время вышло. БУМ!' };
+    const taps = input?.taps;
+    if (!Array.isArray(taps) || !taps.length || taps.length > n || !taps.every((i) => isInt(i, 0, n - 1))) bad('Неверные ходы');
+    const wrong = taps.findIndex((i, k) => s.nums[i] !== k + 1);
+    if (wrong >= 0) return { state: s, res: { wrong }, failed: 'Не тот провод. БУМ!' };
+    if (taps.length < n) bad('Перережь все провода');
+    if (now - s.t < n * 120) return { state: s, res: {}, failed: 'Слишком быстро' };
+    if (s.round === WIRE_ROUNDS.length - 1) return { state: s, res: { ok: true }, solved: true };
+    s.round++;
+    const next = wiresRound(s.round);
+    s.nums = next.nums;
+    s.t = now;
+    return { state: s, res: { ok: true, next } };
   },
 };
 
 // ---------- 6. Пятнашки 3×3 ----------
 const SLIDE_N = 3;
-const SLIDE_SECONDS = 180;
+const SLIDE_SECONDS = 120;
 const neighbors = (i, w, h) => {
   const x = i % w, y = Math.floor(i / w), out = [];
   if (y > 0) out.push(i - w);
@@ -327,51 +337,43 @@ const lights = {
   },
 };
 
-// ---------- 8. Сапёр 10×10, 16 мин ----------
-const MW = 10, MH = 10, MM = 16;
-const around = (i) => {
-  const x = i % MW, y = Math.floor(i / MW), out = [];
-  for (let dy = -1; dy <= 1; dy++)
-    for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dy) continue;
-      const nx = x + dx, ny = y + dy;
-      if (nx >= 0 && nx < MW && ny >= 0 && ny < MH) out.push(ny * MW + nx);
+// ---------- 9. Маршрут: пройти путь по памяти ----------
+const PATH_ROUNDS = [{ cols: 6, len: 10, showMs: 4000 }, { cols: 7, len: 14, showMs: 4500 }];
+const makePath = (cols, len) => {
+  for (;;) {
+    const path = [rnd(cols * cols)];
+    while (path.length < len) {
+      const opts = neighbors(path[path.length - 1], cols, cols).filter((k) => !path.includes(k));
+      if (!opts.length) break;
+      path.push(opts[rnd(opts.length)]);
     }
-  return out;
+    if (path.length === len) return path;
+  }
 };
-const mines = {
-  start() {
-    return { state: { mines: null, open: Array(MW * MH).fill(0) }, pub: { w: MW, h: MH, m: MM } };
+const pathRound = (r) => {
+  const { cols, len, showMs } = PATH_ROUNDS[r];
+  return { round: r, rounds: PATH_ROUNDS.length, cols, showMs, path: makePath(cols, len) };
+};
+const path = {
+  start(now) {
+    const pub = pathRound(0);
+    return { state: { round: 0, path: pub.path, t: now }, pub };
   },
-  act(s, input) {
-    const i = input?.i;
-    if (!isInt(i, 0, MW * MH - 1)) bad('Неверная клетка');
-    if (!s.mines) {
-      // Первый клик всегда безопасен: мины не ставятся рядом с ним.
-      const safe = new Set([i, ...around(i)]);
-      const cells = shuffle([...Array(MW * MH).keys()].filter((k) => !safe.has(k)));
-      s.mines = Array(MW * MH).fill(0);
-      for (const k of cells.slice(0, MM)) s.mines[k] = 1;
-    }
-    if (s.open[i]) return { state: s, res: { open: [] } };
-    if (s.mines[i]) {
-      const all = s.mines.flatMap((v, k) => (v ? [k] : []));
-      return { state: s, res: { boom: i, mines: all, open: [] }, failed: 'Подорвался на мине' };
-    }
-    const opened = [];
-    const stack = [i];
-    while (stack.length) {
-      const k = stack.pop();
-      if (s.open[k] || s.mines[k]) continue;
-      s.open[k] = 1;
-      const c = around(k).reduce((acc, q) => acc + s.mines[q], 0);
-      opened.push([k, c]);
-      if (c === 0) stack.push(...around(k));
-    }
-    const openCount = s.open.reduce((a, v) => a + v, 0);
-    if (openCount === MW * MH - MM) return { state: s, res: { open: opened }, solved: true };
-    return { state: s, res: { open: opened } };
+  act(s, input, now) {
+    const { cols, len, showMs } = PATH_ROUNDS[s.round];
+    const taps = input?.taps;
+    if (!Array.isArray(taps) || !taps.length || taps.length > len || !taps.every((i) => isInt(i, 0, cols * cols - 1))) bad('Неверные ходы');
+    const wrong = taps.findIndex((i, k) => i !== s.path[k]);
+    if (wrong >= 0) return { state: s, res: { path: s.path }, failed: 'Ты сбился с маршрута' };
+    if (taps.length < len) bad('Пройди маршрут до конца');
+    if (now - s.t < showMs) return { state: s, res: {}, failed: 'Слишком быстро' };
+    if (s.round === PATH_ROUNDS.length - 1) return { state: s, res: { ok: true }, solved: true };
+    s.round++;
+    const next = pathRound(s.round);
+    s.path = next.path;
+    s.t = now;
+    return { state: s, res: { ok: true, next } };
   },
 };
 
-export const GAMES = { odd, shell, math, simon, pairs, bulls, slide, lights, mines };
+export const GAMES = { odd, shell, math, simon, pairs, slide, wires, lights, path };

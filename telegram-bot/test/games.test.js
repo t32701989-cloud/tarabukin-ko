@@ -27,14 +27,13 @@ run('shell', (s, p, act) => { let o; for (;;) { o = act({ i: s.pos }, 8000); if 
 { const { state } = GAMES.shell.start(now); assert.ok(GAMES.shell.act(state, { i: state.pos }, now + 500).failed, 'shell too fast'); }
 run('math', (s, p, act) => act({ answers: s.answers }, 20000));
 run('simon', (s, p, act) => { let seq = p.seq, o; for (;;) { o = act({ seq }, 6000); if (o.solved || o.failed) return o; seq = o.res.seq; } });
-{ const { state, pub } = GAMES.simon.start(now); const o = GAMES.simon.act(state, { seq: pub.seq.map((c) => (c + 1) % 9) }, now + 5000); assert.ok(o.failed, 'simon wrong'); }
+{ const { state, pub } = GAMES.simon.start(now); const o = GAMES.simon.act(state, { seq: pub.seq.map((c) => (c + 1) % 16) }, now + 5000); assert.ok(o.failed, 'simon wrong'); }
 { const { state } = GAMES.slide.start(now); assert.ok(GAMES.slide.act(state, { moves: [] }, now + 200000).failed, 'slide timeout'); }
 run('pairs', (s, p, act) => {
   const pos = {}; s.cards.forEach((c, i) => (pos[c] ||= []).push(i)); let o;
   for (const [a, b] of Object.values(pos)) { act({ i: a }); o = act({ i: b }); }
   return o;
 });
-run('bulls', (s, p, act) => act({ g: s.secret }));
 run('slide', (s, p, act) => {
   // BFS solver
   const n = 3, key = (b) => b.join(','), goal = '1,2,3,4,5,6,7,8,0';
@@ -61,20 +60,17 @@ run('lights', (s, p, act) => {
   }
   throw new Error('unsolvable');
 });
-run('mines', (s, p, act) => {
-  let o = act({ i: 45 });
-  assert.ok(!o.failed, 'first click must be safe');
-  const st = o.state;
-  for (let i = 0; i < 100 && !o.solved; i++) if (!st.mines[i] && !st.open[i]) o = act({ i });
-  return o;
-});
-
+run('wires', (s, p, act) => { let o; for (;;) { const taps = s.nums.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); o = act({ taps }, 10000); if (o.solved || o.failed) return o; s = o.state; } });
+run('path', (s, p, act) => { let o; for (;;) { o = act({ taps: s.path }, 6000); if (o.solved || o.failed) return o; s = o.state; } });
+{ const { state } = GAMES.wires.start(now); const i = state.nums.indexOf(2); assert.ok(GAMES.wires.act(state, { taps: [i] }, now + 1000).failed, 'wires wrong'); }
+{ const { state } = GAMES.wires.start(now); assert.ok(GAMES.wires.act(state, { timeout: true }, now + 1000).failed, 'wires timeout'); }
+{ const { state } = GAMES.path.start(now); const t = [...state.path]; t[3] = t[1]; assert.ok(GAMES.path.act(state, { taps: t }, now + 6000).failed, 'path wrong'); }
+{ const { state } = GAMES.path.start(now); assert.ok(GAMES.path.act(state, { taps: state.path }, now + 100).failed, 'path fast'); }
+{ for (let k = 0; k < 200; k++) { const { pub } = GAMES.path.start(now); for (let j = 1; j < pub.path.length; j++) { const a = pub.path[j - 1], b = pub.path[j]; assert.ok(Math.abs(a - b) === 6 || (Math.abs(a - b) === 1 && Math.floor(a / 6) === Math.floor(b / 6)), 'path adjacency'); } assert.equal(new Set(pub.path).size, pub.path.length); } }
 // Отрицательные сценарии
 { let { state } = GAMES.math.start(now); assert.ok(GAMES.math.act(state, { answers: state.answers }, now + 60000).failed); }
 { let { state, pub } = GAMES.simon.start(now); assert.ok(GAMES.simon.act(state, { seq: pub.seq }, now + 100).failed, 'too fast'); }
 assert.ok(LEVELS.every((l) => [1, 2, 3].includes(l.lives)), 'lives');
-{ let { state } = GAMES.bulls.start(); throwsBad(() => GAMES.bulls.act(state, { g: '1123' })); }
-{ let { state } = GAMES.mines.start(); let o = GAMES.mines.act(state, { i: 0 }); const m = o.state.mines.indexOf(1); assert.ok(GAMES.mines.act(o.state, { i: m }).failed); }
 { let { state } = GAMES.pairs.start(); let o; for (let k = 0; k < 20; k++) { const pos = {}; state.cards.forEach((c, i) => (pos[c] ||= []).push(i));
     const [a] = Object.values(pos).find(([x]) => !state.matched[x]); const b = state.cards.findIndex((c, i) => c !== state.cards[a] && !state.matched[i]);
     GAMES.pairs.act(state, { i: a }); o = GAMES.pairs.act(state, { i: b }); }
