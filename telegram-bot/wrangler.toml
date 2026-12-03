@@ -6,10 +6,15 @@ compatibility_date = "2025-06-01"
 #   BOT_TOKEN — токен бота от @BotFather
 #   ADMIN_ID  — ваш Telegram ID (узнать: написать боту /myid)
 
-[[d1_databases]]
-binding = "DB"
-database_name = "mini-games-bot"
-database_id = "00000000-0000-0000-0000-000000000000"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "GAME"
+class_name = "GameDB"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameDB"]
 
 [[rules]]
 type = "Text"

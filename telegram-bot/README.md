@@ -10,19 +10,19 @@ Mini App с 9 уровнями от простого к сложному. Пер
 ## Защита от подделки
 - Каждый запрос подписан Telegram (`initData`), сервер проверяет подпись токеном бота.
 - Загаданные числа, раскладка карт и мины хранятся только на сервере. Каждый ход проверяется сервером.
-- Уровни нельзя пропустить. Победитель фиксируется атомарно в D1, поэтому первый может быть только один.
+- Уровни нельзя пропустить. Данные хранятся в Durable Object со встроенной SQLite: запросы выполняются строго по очереди, поэтому победитель может быть только один.
 
 ## Деплой
+Боевой адрес: https://mini-games-bot.timoha-game.workers.dev
+
 ```bash
 cd telegram-bot && npm install
-npx wrangler d1 create mini-games-bot      # вставить database_id в wrangler.toml
 npx wrangler deploy
 npx wrangler secret put BOT_TOKEN          # токен от @BotFather
 npx wrangler secret put ADMIN_ID           # ваш Telegram ID (бот покажет по команде /myid)
 ```
 Затем один раз открыть в браузере `https://<адрес-worker>/setup`: подключится webhook и кнопка «Играть».
-
-Таблицы в базе создаются автоматически при первом запросе.
+Токену Cloudflare хватает шаблона «Edit Cloudflare Workers».
 
 ## Команды бота
 - `/start`: приветствие и кнопка «Играть»

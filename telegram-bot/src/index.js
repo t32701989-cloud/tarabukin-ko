@@ -1,3 +1,4 @@
+import { DurableObject } from 'cloudflare:workers';
 import APP_HTML from './app.html';
 import { LEVELS, GAMES, BadInput } from './games.js';
 
@@ -32,22 +33,110 @@ async function tg(env, method, body) {
   return j;
 }
 
-// ---------- database ----------
-let schemaReady = false;
-async function ensureSchema(env) {
-  if (schemaReady) return;
-  await env.DB.batch([
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS users (
+// ---------- database: один Durable Object со встроенной SQLite ----------
+// Все запросы к нему выполняются строго по очереди, поэтому «первый победитель»
+// и переходы между уровнями не могут сломаться от одновременных запросов.
+export class GameDB extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY, username TEXT, first_name TEXT, last_name TEXT,
-      level INTEGER NOT NULL DEFAULT 0, started_at INTEGER NOT NULL, finished_at INTEGER)`),
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS sessions (
-      user_id INTEGER PRIMARY KEY, level INTEGER NOT NULL, state TEXT NOT NULL,
-      ver INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`),
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS winner (
-      id INTEGER PRIMARY KEY CHECK (id = 1), user_id INTEGER NOT NULL, at INTEGER NOT NULL)`),
-  ]);
-  schemaReady = true;
+      level INTEGER NOT NULL DEFAULT 0, started_at INTEGER NOT NULL, finished_at INTEGER)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (
+      user_id INTEGER PRIMARY KEY, level INTEGER NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS winner (
+      id INTEGER PRIMARY KEY CHECK (id = 1), user_id INTEGER NOT NULL, at INTEGER NOT NULL)`);
+  }
+  all(q, ...b) { return this.sql.exec(q, ...b).toArray(); }
+  one(q, ...b) { return this.all(q, ...b)[0] ?? null; }
+
+  // Возвращает { status, data, finish? }
+  handle(route, method, u, body) {
+    const now = Date.now();
+    this.sql.exec(
+      `INSERT INTO users (id, username, first_name, last_name, level, started_at) VALUES (?, ?, ?, ?, 0, ?)
+       ON CONFLICT(id) DO UPDATE SET username = excluded.username, first_name = excluded.first_name, last_name = excluded.last_name`,
+      u.id, u.username ?? null, u.first_name ?? null, u.last_name ?? null, now);
+    const user = this.one('SELECT * FROM users WHERE id = ?', u.id);
+    const ok = (data) => ({ status: 200, data });
+    const fail = (status, data) => ({ status, data });
+
+    if (route === 'state' && method === 'GET') {
+      const w = this.one('SELECT user_id FROM winner WHERE id = 1');
+      return ok({
+        name: u.first_name,
+        level: user.level,
+        finished: !!user.finished_at,
+        prizeTaken: !!w,
+        iAmWinner: w?.user_id === u.id,
+        levels: LEVELS.map(({ id, title, desc }) => ({ id, title, desc })),
+      });
+    }
+    if (method !== 'POST') return fail(404, { error: 'Not found' });
+    const level = body?.level;
+    if (!Number.isInteger(level) || level !== user.level || level >= LEVELS.length) {
+      return fail(400, { error: 'Этот уровень сейчас недоступен' });
+    }
+    const game = GAMES[LEVELS[level].id];
+
+    if (route === 'start') {
+      const { state, pub } = game.start(now);
+      this.sql.exec(
+        `INSERT INTO sessions (user_id, level, state, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET level = excluded.level, state = excluded.state, created_at = excluded.created_at`,
+        u.id, level, JSON.stringify(state), now);
+      return ok({ pub });
+    }
+
+    if (route === 'act') {
+      const sess = this.one('SELECT * FROM sessions WHERE user_id = ?', u.id);
+      if (!sess || sess.level !== level) return fail(409, { error: 'Игра не начата, начните уровень заново', restart: true });
+      let out;
+      try {
+        out = game.act(JSON.parse(sess.state), body.input, now);
+      } catch (e) {
+        if (e instanceof BadInput) return fail(400, { error: e.message });
+        throw e;
+      }
+      if (out.solved || out.failed) this.sql.exec('DELETE FROM sessions WHERE user_id = ?', u.id);
+      else this.sql.exec('UPDATE sessions SET state = ? WHERE user_id = ?', JSON.stringify(out.state), u.id);
+
+      const data = { res: out.res };
+      if (out.failed) data.failed = out.failed;
+      let finish = null;
+      if (out.solved) {
+        data.solved = true;
+        const next = level + 1;
+        if (next === LEVELS.length) {
+          this.sql.exec('UPDATE users SET level = ?, finished_at = ? WHERE id = ?', next, now, u.id);
+          const first = !this.one('SELECT 1 AS x FROM winner WHERE id = 1');
+          if (first) this.sql.exec('INSERT INTO winner (id, user_id, at) VALUES (1, ?, ?)', u.id, now);
+          const place = this.one('SELECT COUNT(*) AS c FROM users WHERE finished_at IS NOT NULL').c;
+          data.final = { first, place };
+          finish = { first, place, ms: now - user.started_at };
+        } else {
+          this.sql.exec('UPDATE users SET level = ? WHERE id = ?', next, u.id);
+        }
+      }
+      return { status: 200, data, finish };
+    }
+    return fail(404, { error: 'Not found' });
+  }
+
+  stats() {
+    return {
+      total: this.one('SELECT COUNT(*) AS c FROM users').c,
+      byLevel: this.all('SELECT level, COUNT(*) AS c FROM users GROUP BY level ORDER BY level'),
+      winner: this.one('SELECT u.* FROM winner w JOIN users u ON u.id = w.user_id WHERE w.id = 1'),
+    };
+  }
+
+  // Для тестов и сброса розыгрыша вручную (не доступно из интернета).
+  exec(q, ...b) { return this.all(q, ...b); }
 }
+
+const db = (env) => env.GAME.get(env.GAME.idFromName('main'));
 
 // ---------- Telegram Mini App auth ----------
 // https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
@@ -82,115 +171,32 @@ function fmtDuration(ms) {
 }
 
 // ---------- API for the Mini App ----------
-async function api(req, env, url) {
+async function api(req, env, url, ctx) {
   const u = await authUser(req, env);
   if (!u) return json({ error: 'Откройте игру через бота в Telegram' }, 401);
-  await ensureSchema(env);
-  const now = Date.now();
-
-  await env.DB.prepare(
-    `INSERT INTO users (id, username, first_name, last_name, level, started_at) VALUES (?, ?, ?, ?, 0, ?)
-     ON CONFLICT(id) DO UPDATE SET username = excluded.username, first_name = excluded.first_name, last_name = excluded.last_name`
-  ).bind(u.id, u.username ?? null, u.first_name ?? null, u.last_name ?? null, now).run();
-  const user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(u.id).first();
-
-  const route = url.pathname.slice('/api/'.length);
-
-  if (route === 'state' && req.method === 'GET') {
-    const w = await env.DB.prepare('SELECT user_id FROM winner WHERE id = 1').first();
-    return json({
-      name: u.first_name,
-      level: user.level,
-      finished: !!user.finished_at,
-      prizeTaken: !!w,
-      iAmWinner: w?.user_id === u.id,
-      levels: LEVELS.map(({ id, title, desc }) => ({ id, title, desc })),
-    });
-  }
-
-  if (req.method !== 'POST') return json({ error: 'Not found' }, 404);
-  const body = await req.json().catch(() => ({}));
-  const level = body.level;
-  if (!Number.isInteger(level) || level !== user.level || level >= LEVELS.length) {
-    return json({ error: 'Этот уровень сейчас недоступен' }, 400);
-  }
-  const game = GAMES[LEVELS[level].id];
-
-  if (route === 'start') {
-    const { state, pub } = game.start(now);
-    await env.DB.prepare(
-      `INSERT INTO sessions (user_id, level, state, ver, created_at) VALUES (?, ?, ?, 0, ?)
-       ON CONFLICT(user_id) DO UPDATE SET level = excluded.level, state = excluded.state, ver = sessions.ver + 1, created_at = excluded.created_at`
-    ).bind(u.id, level, JSON.stringify(state), now).run();
-    return json({ pub });
-  }
-
-  if (route === 'act') {
-    const sess = await env.DB.prepare('SELECT * FROM sessions WHERE user_id = ?').bind(u.id).first();
-    if (!sess || sess.level !== level) return json({ error: 'Игра не начата, начните уровень заново', restart: true }, 409);
-    let out;
-    try {
-      out = game.act(JSON.parse(sess.state), body.input, now);
-    } catch (e) {
-      if (e instanceof BadInput) return json({ error: e.message }, 400);
-      throw e;
-    }
-
-    if (out.solved || out.failed) {
-      const del = await env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND ver = ?').bind(u.id, sess.ver).run();
-      if (!del.meta.changes) return json({ error: 'Ход уже обработан', restart: true }, 409);
-    } else {
-      const upd = await env.DB.prepare('UPDATE sessions SET state = ?, ver = ver + 1 WHERE user_id = ? AND ver = ?')
-        .bind(JSON.stringify(out.state), u.id, sess.ver).run();
-      if (!upd.meta.changes) return json({ error: 'Слишком быстро, повторите ход' }, 409);
-    }
-
-    const resp = { res: out.res };
-    if (out.failed) resp.failed = out.failed;
-    if (out.solved) {
-      resp.solved = true;
-      const next = level + 1;
-      const isFinal = next === LEVELS.length;
-      const upd = await env.DB.prepare(
-        'UPDATE users SET level = ?, finished_at = CASE WHEN ? THEN ? ELSE finished_at END WHERE id = ? AND level = ?'
-      ).bind(next, isFinal ? 1 : 0, now, u.id, level).run();
-      if (upd.meta.changes && isFinal) {
-        resp.final = await onFinish(env, u, user.started_at, now);
-      }
-    }
-    return json(resp);
-  }
-
-  return json({ error: 'Not found' }, 404);
+  const body = req.method === 'POST' ? await req.json().catch(() => ({})) : null;
+  const out = await db(env).handle(url.pathname.slice('/api/'.length), req.method, u, body);
+  if (out.finish) ctx.waitUntil(notifyFinish(env, u, out.finish));
+  return json(out.data, out.status);
 }
 
-async function onFinish(env, u, startedAt, now) {
-  const ins = await env.DB.prepare('INSERT OR IGNORE INTO winner (id, user_id, at) VALUES (1, ?, ?)').bind(u.id, now).run();
-  const first = ins.meta.changes === 1;
-  const place = (await env.DB.prepare('SELECT COUNT(*) AS c FROM users WHERE finished_at IS NOT NULL AND finished_at <= ?')
-    .bind(now).first()).c;
-
+async function notifyFinish(env, u, { first, place, ms }) {
   const text = [
     first ? '🏆 <b>ПОБЕДИТЕЛЬ! Первым прошёл все уровни</b>' : `🎉 Ещё один игрок прошёл все уровни (место №${place})`,
     '',
     `Имя: <a href="tg://user?id=${u.id}">${esc(displayName(u))}</a>`,
     `Ник: ${u.username ? '@' + esc(u.username) : 'нет ника'}`,
     `ID: <code>${u.id}</code>`,
-    `Время прохождения: ${fmtDuration(now - startedAt)}`,
+    `Время прохождения: ${fmtDuration(ms)}`,
   ].join('\n');
-
-  if (env.ADMIN_ID) {
-    await tg(env, 'sendMessage', { chat_id: env.ADMIN_ID, text, parse_mode: 'HTML' }).catch((e) => console.error(e));
-  } else {
-    console.error('ADMIN_ID не задан, уведомление не отправлено:', text);
-  }
+  if (env.ADMIN_ID) await tg(env, 'sendMessage', { chat_id: env.ADMIN_ID, text, parse_mode: 'HTML' }).catch((e) => console.error(e));
+  else console.error('ADMIN_ID не задан, уведомление не отправлено:', text);
   await tg(env, 'sendMessage', {
     chat_id: u.id,
     text: first
       ? '🏆 Поздравляем! Ты первым прошёл все уровни. Организатор уже получил уведомление и свяжется с тобой.'
       : `🎉 Поздравляем! Ты прошёл все уровни (место №${place}).`,
   }).catch(() => {});
-  return { first, place };
 }
 
 // ---------- Bot webhook ----------
@@ -208,11 +214,7 @@ async function webhook(req, env, url) {
   if (cmd === '/myid') {
     await tg(env, 'sendMessage', { chat_id: msg.chat.id, text: `Ваш ID: <code>${msg.from.id}</code>`, parse_mode: 'HTML' });
   } else if (cmd === '/stats' && isAdmin) {
-    await ensureSchema(env);
-    const total = (await env.DB.prepare('SELECT COUNT(*) AS c FROM users').first()).c;
-    const byLevel = (await env.DB.prepare('SELECT level, COUNT(*) AS c FROM users GROUP BY level ORDER BY level').all()).results;
-    const w = await env.DB.prepare(
-      'SELECT u.* FROM winner w JOIN users u ON u.id = w.user_id WHERE w.id = 1').first();
+    const { total, byLevel, winner: w } = await db(env).stats();
     const lines = [
       `👥 Игроков: ${total}`,
       ...byLevel.map((r) => (r.level >= LEVELS.length ? `✅ Прошли всё: ${r.c}` : `Уровень ${r.level + 1}: ${r.c}`)),
@@ -258,15 +260,19 @@ async function setup(env, url) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
       if (url.pathname === '/' || url.pathname === '/app') {
         return new Response(APP_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
       }
       if (url.pathname === '/setup') return await setup(env, url);
+      // Только для локальных тестов: включается переменной DEV_TEST=1 в .dev.vars.
+      if (url.pathname === '/__test/sql' && env.DEV_TEST === '1') {
+        return json(await db(env).exec(await req.text()));
+      }
       if (url.pathname === '/webhook' && req.method === 'POST') return await webhook(req, env, url);
-      if (url.pathname.startsWith('/api/')) return await api(req, env, url);
+      if (url.pathname.startsWith('/api/')) return await api(req, env, url, ctx);
       return new Response('Not found', { status: 404 });
     } catch (e) {
       console.error(e);
