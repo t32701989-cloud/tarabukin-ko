@@ -62,6 +62,8 @@ export class GameDB extends DurableObject {
        ON CONFLICT(id) DO UPDATE SET username = excluded.username, first_name = excluded.first_name, last_name = excluded.last_name`,
       u.id, u.username ?? null, u.first_name ?? null, u.last_name ?? null, now);
     const user = this.one('SELECT * FROM users WHERE id = ?', u.id);
+    // Организатор (ADMIN_ID) играет с бесконечными попытками и не участвует в розыгрыше.
+    const unlimited = !!this.env.ADMIN_ID && String(u.id) === String(this.env.ADMIN_ID);
     const ok = (data) => ({ status: 200, data });
     const fail = (status, data) => ({ status, data });
 
@@ -73,6 +75,7 @@ export class GameDB extends DurableObject {
         finished: !!user.finished_at,
         prizeTaken: !!w,
         iAmWinner: w?.user_id === u.id,
+        unlimited,
         used: user.used,
         resets: user.resets,
         levels: LEVELS.map(({ id, title, desc, lives }) => ({ id, title, desc, lives })),
@@ -96,14 +99,16 @@ export class GameDB extends DurableObject {
 
     if (route === 'start') {
       // Каждый старт тратит попытку: выйти из игры, чтобы переиграть, нельзя.
-      if (resetIfOut(user.used)) return fail(409, { error: 'Все попытки истрачены', reset: true });
-      this.sql.exec('UPDATE users SET used = used + 1 WHERE id = ?', u.id);
+      if (!unlimited) {
+        if (resetIfOut(user.used)) return fail(409, { error: 'Все попытки истрачены', reset: true });
+        this.sql.exec('UPDATE users SET used = used + 1 WHERE id = ?', u.id);
+      }
       const { state, pub } = game.start(now);
       this.sql.exec(
         `INSERT INTO sessions (user_id, level, state, created_at) VALUES (?, ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET level = excluded.level, state = excluded.state, created_at = excluded.created_at`,
         u.id, level, JSON.stringify(state), now);
-      return ok({ pub, used: user.used + 1, lives });
+      return ok({ pub, used: unlimited ? 0 : user.used + 1, lives });
     }
 
     if (route === 'act') {
@@ -122,14 +127,18 @@ export class GameDB extends DurableObject {
       const data = { res: out.res };
       if (out.failed) {
         data.failed = out.failed;
-        data.livesLeft = Math.max(0, lives - user.used);
-        data.reset = resetIfOut(user.used);
+        data.livesLeft = unlimited ? lives : Math.max(0, lives - user.used);
+        data.reset = unlimited ? false : resetIfOut(user.used);
       }
       let finish = null;
       if (out.solved) {
         data.solved = true;
         const next = level + 1;
-        if (next === LEVELS.length) {
+        if (next === LEVELS.length && unlimited) {
+          // Тестовое прохождение организатора: без победы, прогресс начинается заново.
+          this.sql.exec('UPDATE users SET level = 0, used = 0 WHERE id = ?', u.id);
+          data.final = { test: true };
+        } else if (next === LEVELS.length) {
           this.sql.exec('UPDATE users SET level = ?, used = 0, finished_at = ? WHERE id = ?', next, now, u.id);
           const first = !this.one('SELECT 1 AS x FROM winner WHERE id = 1');
           if (first) this.sql.exec('INSERT INTO winner (id, user_id, at) VALUES (1, ?, ?)', u.id, now);

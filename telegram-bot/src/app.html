@@ -179,8 +179,8 @@ function intro(i) {
     <div class="desc" style="max-width:340px">${h(L.desc)}</div>
     <div class="ring" style="font-size:36px;font-weight:800">${i + 1}</div>
     <div class="cap">Попытки</div>
-    ${lifeRow(L.lives, L.lives - (S.used || 0))}
-    <div class="desc" style="margin:8px 0 30px">${L.lives - (S.used || 0) <= 1
+    ${S.unlimited ? '<div style="font-size:28px;color:var(--gold);margin:4px 0">∞</div>' : lifeRow(L.lives, L.lives - (S.used || 0))}
+    <div class="desc" style="margin:8px 0 30px">${S.unlimited ? 'Режим организатора: попытки не кончаются, в розыгрыше ты не участвуешь.' : L.lives - (S.used || 0) <= 1
       ? 'Последняя попытка: при провале операция начнётся с первого задания.'
       : 'Выход из задания тоже тратит попытку.'}</div>
     <div class="stack"><button class="btn" id="go">Старт</button></div>`, 'center');
@@ -236,8 +236,8 @@ function failed(i, reason, livesLeft) {
     <div class="cap" style="color:var(--red)">Попытка провалена</div>
     <div class="ring red">✕</div>
     <div class="sub" style="margin-bottom:14px">${h(reason)}</div>
-    ${lifeRow(L.lives, livesLeft)}
-    <div class="desc" style="margin-bottom:30px">Осталось попыток: ${livesLeft}${livesLeft === 1 ? '. Это последняя!' : ''}</div>
+    ${S.unlimited ? '<div style="font-size:28px;color:var(--gold)">∞</div><div class="desc" style="margin-bottom:30px">Режим организатора</div>' : `${lifeRow(L.lives, livesLeft)}
+    <div class="desc" style="margin-bottom:30px">Осталось попыток: ${livesLeft}${livesLeft === 1 ? '. Это последняя!' : ''}</div>`}
     <div class="stack"><button class="btn" id="go">Ещё раз</button></div>`, 'center');
   $('#go').onclick = () => play(i);
 }
@@ -253,6 +253,17 @@ function resetScreen(reason) {
 }
 
 function finalScreen(f) {
+  if (f.test) {
+    S.level = 0; S.used = 0;
+    render(0, `
+      <div class="cap gold">Тестовое прохождение</div>
+      <div class="ring" style="width:120px;height:120px;font-size:56px">🏆</div>
+      <h2>Все задания пройдены</h2>
+      <div class="sub" style="max-width:320px">Ты организатор, поэтому в розыгрыше не участвуешь. Прогресс начат заново, можно пройти ещё раз.</div>
+      <div class="stack"><button class="btn" id="go">Ещё раз</button></div>`, 'center');
+    $('#go').onclick = () => intro(0);
+    return;
+  }
   S.level = S.levels.length;
   render(S.levels.length, `
     <div class="cap gold">Операция завершена</div>

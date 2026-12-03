@@ -29,7 +29,7 @@ export const LEVELS = [
   { id: 'shell', lives: 3, title: 'Слежка',
     desc: 'Под одним из сейфов спрятаны секретные документы. Запомни, под каким, и следи: сейфы будут быстро меняться местами. Когда они остановятся, нажми нужный. Всего 3 раунда, и с каждым сейфов больше, а перемещения быстрее. Ошибка проваливает попытку.' },
   { id: 'math', lives: 3, title: 'Расчёт',
-    desc: 'Нужно быстро рассчитать координаты. Реши 10 примеров на сложение, вычитание и умножение за 45 секунд. Одна ошибка, и попытка провалена.' },
+    desc: 'Нужно быстро рассчитать координаты. Реши 10 примеров за 50 секунд: сложение, вычитание, умножение и деление, то полегче, то посложнее. Одна ошибка, и попытка провалена.' },
   { id: 'simon', lives: 2, title: 'Код доступа',
     desc: 'Панель замка показывает код: кнопки загораются по очереди. Повтори их в том же порядке. В каждом раунде код становится длиннее: от 3 до 8 нажатий. Одна ошибка, и попытка провалена.' },
   { id: 'pairs', lives: 2, title: 'Идентификация',
@@ -131,21 +131,33 @@ const shell = {
 };
 
 // ---------- 3. Математический спринт ----------
-const MATH_SECONDS = 45;
+const MATH_SECONDS = 50;
+// Сложность примеров: 0 — лёгкий, 1 — средний, 2 — трудный. Порядок перемешивается.
+const mathProblem = (tier) => {
+  const r = (lo, hi) => lo + rnd(hi - lo + 1);
+  const kind = rnd(3);
+  if (tier === 0) {
+    if (kind === 0) { const a = r(2, 20), b = r(2, 20); return [`${a} + ${b}`, a + b]; }
+    if (kind === 1) { const a = r(10, 30), b = r(2, a - 2); return [`${a} − ${b}`, a - b]; }
+    const a = r(2, 5), b = r(2, 9); return [`${a} × ${b}`, a * b];
+  }
+  if (tier === 1) {
+    if (kind === 0) { const a = r(15, 89), b = r(15, 89); return [`${a} + ${b}`, a + b]; }
+    if (kind === 1) { const a = r(40, 99), b = r(11, a - 5); return [`${a} − ${b}`, a - b]; }
+    const a = r(6, 9), b = r(6, 12); return [`${a} × ${b}`, a * b];
+  }
+  if (kind === 0) { const a = r(12, 39), b = r(3, 9); return [`${a} × ${b}`, a * b]; }
+  if (kind === 1) { const b = r(3, 9), q = r(6, 15); return [`${b * q} ÷ ${b}`, q]; }
+  const a = r(25, 70), b = r(12, 40), c = r(5, a); return [`${a} + ${b} − ${c}`, a + b - c];
+};
 const math = {
   start(now) {
-    const problems = [];
-    const answers = [];
-    for (let i = 0; i < 10; i++) {
-      const t = i < 4 ? i % 2 : rnd(3);
-      let a, b, op, ans;
-      if (t === 0) { a = rnd(80) + 10; b = rnd(80) + 10; op = '+'; ans = a + b; }
-      else if (t === 1) { a = rnd(80) + 20; b = rnd(a - 5) + 3; op = '−'; ans = a - b; }
-      else { a = rnd(11) + 2; b = rnd(11) + 2; op = '×'; ans = a * b; }
-      problems.push(`${a} ${op} ${b}`);
-      answers.push(ans);
-    }
-    return { state: { answers, t0: now }, pub: { problems, seconds: MATH_SECONDS } };
+    const tiers = shuffle([0, 0, 0, 1, 1, 1, 1, 2, 2, 2]);
+    const list = tiers.map(mathProblem);
+    return {
+      state: { answers: list.map((x) => x[1]), t0: now },
+      pub: { problems: list.map((x) => x[0]), seconds: MATH_SECONDS },
+    };
   },
   act(s, input, now) {
     const ans = input?.answers;
