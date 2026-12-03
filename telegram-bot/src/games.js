@@ -21,22 +21,33 @@ const bad = (msg) => { throw new BadInput(msg); };
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 
 // Описание уровней в порядке сложности.
+// lives: сколько попыток даётся на задание. Если потратить все,
+// операция начинается заново с первого задания.
 export const LEVELS = [
-  { id: 'guess', title: 'Перехват', desc: 'Найди частоту вражеского передатчика от 1 до 100 МГц. После каждого сканирования узнаешь, выше она или ниже. Есть 10 попыток.' },
-  { id: 'cipher', title: 'Дешифровка', desc: 'Перехваченное сообщение зашифровано сдвигом букв. Подбери сдвиг, при котором текст станет читаемым. Есть 3 попытки.' },
-  { id: 'math', title: 'Расчёт', desc: 'Реши 10 примеров за 45 секунд без единой ошибки.' },
-  { id: 'simon', title: 'Код доступа', desc: 'Кнопки панели загорятся по очереди. Запомни порядок из 7 шагов и повтори его.' },
-  { id: 'pairs', title: 'Идентификация', desc: 'Найди все 8 пар улик, сделав не больше 20 ходов.' },
-  { id: 'slide', title: 'Схема', desc: 'Восстанови схему: расставь блоки по порядку от 1 до 8.' },
-  { id: 'bulls', title: 'Сейф', desc: 'Подбери код из 4 разных цифр за 10 попыток. ● означает, что цифра стоит на своём месте. ○ означает, что цифра есть в коде, но стоит в другом месте.' },
-  { id: 'lights', title: 'Сигнализация', desc: 'Нажатие на датчик переключает его и соседние датчики сверху, снизу, слева и справа. Отключи все датчики.' },
-  { id: 'mines', title: 'Минное поле', desc: 'Поле 10×10, на нём 16 мин. Открой все безопасные клетки. Одна ошибка, и задание начинается заново.' },
+  { id: 'guess', lives: 3, title: 'Перехват',
+    desc: 'Враг вышел в эфир на секретной частоте от 1 до 100 МГц. Выбери частоту и нажми «Сканировать», и ты узнаешь, выше нужная частота или ниже. Поймай сигнал не больше чем за 8 сканирований.' },
+  { id: 'cipher', lives: 3, title: 'Дешифровка',
+    desc: 'Перехваченное сообщение зашифровано: каждая буква сдвинута по алфавиту на одно и то же число. Крути сдвиг стрелками, пока текст не станет читаемой фразой, и нажми «Подтвердить». Можно ошибиться 2 раза.' },
+  { id: 'math', lives: 3, title: 'Расчёт',
+    desc: 'Нужно быстро рассчитать координаты. Реши 10 примеров на сложение, вычитание и умножение за 45 секунд. Одна ошибка, и попытка провалена.' },
+  { id: 'simon', lives: 2, title: 'Код доступа',
+    desc: 'Панель замка показывает код: кнопки загораются по очереди. Повтори их в том же порядке. В каждом раунде код становится длиннее: от 3 до 8 нажатий. Одна ошибка, и попытка провалена.' },
+  { id: 'pairs', lives: 2, title: 'Идентификация',
+    desc: 'На столе 16 перевёрнутых улик. За ход открываешь две карточки: если они одинаковые, пара остаётся открытой. Найди все 8 пар не больше чем за 20 ходов, запоминай, где что лежит.' },
+  { id: 'slide', lives: 2, title: 'Схема',
+    desc: 'Схема пульта разобрана. Двигай блоки на пустое место и расставь их по порядку от 1 до 8, чтобы пустая клетка оказалась в правом нижнем углу. На всё 3 минуты.' },
+  { id: 'bulls', lives: 1, title: 'Сейф',
+    desc: 'Код сейфа состоит из 4 разных цифр. Вводи варианты, и после каждого увидишь подсказку: ● означает, что цифра стоит на своём месте, ○ означает, что цифра есть в коде, но в другом месте. Открой сейф не больше чем за 10 попыток.' },
+  { id: 'lights', lives: 1, title: 'Сигнализация',
+    desc: 'На поле 5×5 горят красные датчики. Нажатие на клетку переключает её и соседние клетки сверху, снизу, слева и справа: горящие гаснут, погасшие загораются. Отключи все датчики. Кнопка «Сброс» возвращает поле в начальное состояние.' },
+  { id: 'mines', lives: 1, title: 'Минное поле',
+    desc: 'Финал. На поле 10×10 спрятано 16 мин. Цифра в открытой клетке показывает, сколько мин вокруг неё. Открой все безопасные клетки, а подозрительные помечай флажками. Первый ход всегда безопасный.' },
 ];
 
 // ---------- 1. Угадай число ----------
 const guess = {
   start() {
-    return { state: { n: rnd(100) + 1, left: 10 }, pub: { max: 100, left: 10 } };
+    return { state: { n: rnd(100) + 1, left: 8 }, pub: { max: 100, left: 8 } };
   },
   act(s, input) {
     const n = input?.n;
@@ -44,7 +55,7 @@ const guess = {
     s.left--;
     if (n === s.n) return { state: s, res: { hint: 'win', left: s.left }, solved: true };
     const res = { hint: n < s.n ? 'up' : 'down', left: s.left };
-    if (s.left <= 0) return { state: s, res: { ...res, answer: s.n }, failed: 'Попытки закончились' };
+    if (s.left <= 0) return { state: s, res: { ...res, answer: s.n }, failed: `Сигнал потерян. Частота была ${s.n} МГц` };
     return { state: s, res };
   },
 };
@@ -104,27 +115,33 @@ const math = {
   },
 };
 
-// ---------- 3. Запомни последовательность ----------
-const SIMON_LEN = 7;
-const SIMON_STEP_MS = 650;
+// ---------- 4. Код доступа: последовательность растёт с каждым раундом ----------
+const SIMON_ROUNDS = [3, 4, 5, 6, 7, 8];
+const SIMON_STEP_MS = 600;
 const simon = {
   start(now) {
     const seq = [];
-    while (seq.length < SIMON_LEN) {
+    while (seq.length < SIMON_ROUNDS[SIMON_ROUNDS.length - 1]) {
       const c = rnd(9);
       if (c !== seq[seq.length - 1]) seq.push(c);
     }
-    return { state: { seq, t0: now }, pub: { seq, size: 9, stepMs: SIMON_STEP_MS } };
+    return {
+      state: { seq, round: 0, t: now },
+      pub: { seq: seq.slice(0, SIMON_ROUNDS[0]), rounds: SIMON_ROUNDS.length, size: 9, stepMs: SIMON_STEP_MS },
+    };
   },
   act(s, input, now) {
+    const len = SIMON_ROUNDS[s.round];
     const seq = input?.seq;
-    if (!Array.isArray(seq) || seq.length > SIMON_LEN || !seq.every((c) => isInt(c, 0, 8))) bad('Неверный ход');
-    const ok = seq.length === SIMON_LEN && seq.every((c, i) => c === s.seq[i]);
-    // Нельзя ответить быстрее, чем последовательность была показана.
-    const tooFast = now - s.t0 < SIMON_LEN * SIMON_STEP_MS;
-    if (!ok) return { state: s, res: { ok: false, seq: s.seq }, failed: 'Последовательность не совпала' };
-    if (tooFast) return { state: s, res: { ok: false }, failed: 'Слишком быстро' };
-    return { state: s, res: { ok: true }, solved: true };
+    if (!Array.isArray(seq) || seq.length > len || !seq.every((c) => isInt(c, 0, 8))) bad('Неверный ход');
+    const ok = seq.length === len && seq.every((c, i) => c === s.seq[i]);
+    if (!ok) return { state: s, res: { ok: false }, failed: 'Неверный код доступа' };
+    // Нельзя ответить быстрее, чем код был показан.
+    if (now - s.t < len * SIMON_STEP_MS) return { state: s, res: { ok: false }, failed: 'Слишком быстро' };
+    if (s.round === SIMON_ROUNDS.length - 1) return { state: s, res: { ok: true }, solved: true };
+    s.round++;
+    s.t = now;
+    return { state: s, res: { ok: true, round: s.round, seq: s.seq.slice(0, SIMON_ROUNDS[s.round]) } };
   },
 };
 
@@ -182,6 +199,7 @@ const bulls = {
 
 // ---------- 6. Пятнашки 3×3 ----------
 const SLIDE_N = 3;
+const SLIDE_SECONDS = 180;
 const neighbors = (i, w, h) => {
   const x = i % w, y = Math.floor(i / w), out = [];
   if (y > 0) out.push(i - w);
@@ -192,7 +210,7 @@ const neighbors = (i, w, h) => {
 };
 const slideSolved = (b) => b.every((v, i) => v === (i === b.length - 1 ? 0 : i + 1));
 const slide = {
-  start() {
+  start(now) {
     const size = SLIDE_N * SLIDE_N;
     let b;
     do {
@@ -206,9 +224,12 @@ const slide = {
         empty = p;
       }
     } while (slideSolved(b));
-    return { state: { b }, pub: { n: SLIDE_N, board: b } };
+    return { state: { b, t0: now }, pub: { n: SLIDE_N, board: b, seconds: SLIDE_SECONDS } };
   },
-  act(s, input) {
+  act(s, input, now) {
+    if (input?.timeout || now - s.t0 > (SLIDE_SECONDS + 3) * 1000) {
+      return { state: s, res: {}, failed: 'Время вышло' };
+    }
     const moves = input?.moves;
     if (!Array.isArray(moves) || moves.length > 10000) bad('Неверные ходы');
     const b = [...s.b];

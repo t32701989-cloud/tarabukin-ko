@@ -129,7 +129,7 @@ async function call(path, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({ error: 'Нет связи с сервером' }));
-  if (!r.ok) { const e = new Error(j.error || 'Ошибка'); e.restart = j.restart; throw e; }
+  if (!r.ok) { const e = new Error(j.error || 'Ошибка'); e.restart = j.restart; e.reset = j.reset; throw e; }
   return j;
 }
 
@@ -153,7 +153,8 @@ async function home() {
   render(S.level, `
     <div class="cap gold">Секретная операция</div>
     <h1>${n} заданий</h1>
-    <div class="desc" style="max-width:320px">Каждое следующее задание сложнее предыдущего. ${S.prizeTaken
+    <div class="desc" style="max-width:330px">Каждое следующее задание сложнее предыдущего. На задание даётся от 1 до 3 попыток.
+      Если потратишь все, операция начнётся <b style="color:var(--text)">с первого задания</b>. ${S.prizeTaken
       ? 'Приз уже забрал первый агент, но пройти операцию всё ещё можно.'
       : `Первый, кто пройдёт все ${n}, получит <b style="color:var(--gold)">приз</b>.`}</div>
     <div class="ring">${started ? S.level : '▶'}</div>
@@ -169,6 +170,11 @@ function intro(i) {
     <h1>${h(L.title)}</h1>
     <div class="desc" style="max-width:340px">${h(L.desc)}</div>
     <div class="ring" style="font-size:36px;font-weight:800">${i + 1}</div>
+    <div class="cap">Попытки</div>
+    ${lifeRow(L.lives, L.lives - (S.used || 0))}
+    <div class="desc" style="margin:8px 0 30px">${L.lives - (S.used || 0) <= 1
+      ? 'Последняя попытка: при провале операция начнётся с первого задания.'
+      : 'Выход из задания тоже тратит попытку.'}</div>
     <div class="stack"><button class="btn" id="go">Старт</button></div>`, 'center');
   $('#go').onclick = () => play(i);
 }
@@ -177,15 +183,15 @@ async function play(i) {
   const L = S.levels[i];
   render(i, `<div class="cap gold">${h(L.title)}</div><div id="game"></div><div class="err" id="err"></div>`);
   let pub;
-  try { pub = (await call('start', { level: i })).pub; }
-  catch (e) { $('#err').textContent = e.message; return; }
+  try { const st = await call('start', { level: i }); pub = st.pub; S.used = st.used; }
+  catch (e) { if (e.reset) return resetScreen(); $('#err').textContent = e.message; return; }
   const ctx = {
     async act(input) {
       const err = $('#err'); if (err) err.textContent = '';
       try {
         const r = await call('act', { level: i, input });
         if (r.solved) { vib('success'); const t = setTimeout(() => solved(i, r), 650); cleanup.push(() => clearTimeout(t)); }
-        if (r.failed) { vib('error'); const t = setTimeout(() => failed(i, r.failed), 1100); cleanup.push(() => clearTimeout(t)); }
+        if (r.failed) { vib('error'); const t = setTimeout(() => (r.reset ? resetScreen(r.failed) : failed(i, r.failed, r.livesLeft)), 1100); cleanup.push(() => clearTimeout(t)); }
         return r;
       } catch (e) {
         if (e.restart) failed(i, e.message);
@@ -199,7 +205,7 @@ async function play(i) {
 }
 
 function solved(i, r) {
-  S.level = i + 1;
+  S.level = i + 1; S.used = 0;
   const n = S.levels.length;
   if (S.level >= n) return finalScreen(r.final || {});
   render(i, `
@@ -210,13 +216,32 @@ function solved(i, r) {
   $('#go').onclick = () => intro(S.level);
 }
 
-function failed(i, reason) {
+function lifeRow(total, left) {
+  return `<div style="display:flex;gap:8px;justify-content:center;margin:8px 0;font-size:22px">${
+    Array.from({ length: total }, (_, k) => `<span style="color:${k < left ? 'var(--gold)' : '#2a2a2a'}">♥</span>`).join('')}</div>`;
+}
+
+function failed(i, reason, livesLeft) {
+  const L = S.levels[i];
+  if (livesLeft === undefined) livesLeft = L.lives - (S.used || 0);
   render(i, `
-    <div class="cap" style="color:var(--red)">Задание провалено</div>
+    <div class="cap" style="color:var(--red)">Попытка провалена</div>
     <div class="ring red">✕</div>
-    <div class="sub">${h(reason)}</div>
+    <div class="sub" style="margin-bottom:14px">${h(reason)}</div>
+    ${lifeRow(L.lives, livesLeft)}
+    <div class="desc" style="margin-bottom:30px">Осталось попыток: ${livesLeft}${livesLeft === 1 ? '. Это последняя!' : ''}</div>
     <div class="stack"><button class="btn" id="go">Ещё раз</button></div>`, 'center');
   $('#go').onclick = () => play(i);
+}
+
+function resetScreen(reason) {
+  S.level = 0; S.used = 0;
+  render(0, `
+    <div class="cap" style="color:var(--red)">Все попытки истрачены</div>
+    <div class="ring red">↺</div>
+    <div class="sub" style="max-width:320px">${reason ? h(reason) + '. ' : ''}Операция провалена и начинается с первого задания.</div>
+    <div class="stack"><button class="btn" id="go">С начала</button></div>`, 'center');
+  $('#go').onclick = () => intro(0);
 }
 
 function finalScreen(f) {
@@ -344,31 +369,45 @@ const GAMES = {
     show(); tick();
   },
 
-  // 4. Код доступа: последовательность
+  // 4. Код доступа: раунды, код растёт с каждым раундом
   simon(el, p, ctx) {
-    el.innerHTML = `<div class="hint up" id="st" style="margin-top:18px">Запоминай…</div><div id="pp"></div>`;
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Раунд <b id="rd">1</b> / ${p.rounds}</span><span class="tag">Длина кода <b id="ln">${p.seq.length}</b></span></div>
+      <div class="hint up" id="st">Запоминай…</div><div id="pp"></div>`;
     const cells = grid(el, p.size, 'simon', 3, 320);
     cells.forEach((c, k) => c.textContent = k + 1);
-    const input = []; let canTap = false, done = false, step = 0;
-    const drawPips = () => $('#pp', el).innerHTML = pips(p.seq.length, p.seq.length - input.length);
-    const t0 = setTimeout(() => {
-      const iv = setInterval(() => {
-        cells.forEach((c) => c.classList.remove('on'));
-        if (step >= p.seq.length * 2) { clearInterval(iv); canTap = true; $('#st', el).textContent = 'Введи код'; drawPips(); return; }
-        if (step % 2 === 0) { cells[p.seq[step / 2]].classList.add('on'); vib('tap'); }
-        step++;
-      }, p.stepMs / 2);
-      cleanup.push(() => clearInterval(iv));
-    }, 700);
-    cleanup.push(() => clearTimeout(t0));
+    let seq = p.seq, input = [], canTap = false, done = false;
+    const drawPips = () => $('#pp', el).innerHTML = pips(seq.length, seq.length - input.length);
+    const show = () => {
+      canTap = false; input = []; let step = 0;
+      $('#st', el).className = 'hint up'; $('#st', el).textContent = 'Запоминай…'; $('#pp', el).innerHTML = '';
+      const t0 = setTimeout(() => {
+        const iv = setInterval(() => {
+          cells.forEach((c) => c.classList.remove('on'));
+          if (step >= seq.length * 2) { clearInterval(iv); canTap = true; $('#st', el).textContent = 'Введи код'; drawPips(); return; }
+          if (step % 2 === 0) { cells[seq[step / 2]].classList.add('on'); vib('tap'); }
+          step++;
+        }, p.stepMs / 2);
+        cleanup.push(() => clearInterval(iv));
+      }, 800);
+      cleanup.push(() => clearTimeout(t0));
+    };
     cells.forEach((c, i) => c.onclick = async () => {
       if (!canTap || done) return;
       vib('tap'); c.classList.add('on'); setTimeout(() => c.classList.remove('on'), 180);
       input.push(i); drawPips();
-      const wrong = input[input.length - 1] !== p.seq[input.length - 1];
+      const wrong = input[input.length - 1] !== seq[input.length - 1];
       if (wrong) { $('#st', el).className = 'hint bad'; $('#st', el).textContent = 'Неверный код'; }
-      if (wrong || input.length === p.seq.length) { done = true; await ctx.act({ seq: input }); }
+      if (!wrong && input.length < seq.length) return;
+      canTap = false;
+      const r = await ctx.act({ seq: input });
+      if (!r) { done = true; return; }
+      if (r.solved) { $('#st', el).className = 'hint ok'; $('#st', el).textContent = 'Доступ открыт'; done = true; return; }
+      if (r.failed) { done = true; return; }
+      $('#st', el).className = 'hint ok'; $('#st', el).textContent = 'Верно!';
+      seq = r.res.seq; $('#rd', el).textContent = r.res.round + 1; $('#ln', el).textContent = seq.length;
+      const t = setTimeout(show, 700); cleanup.push(() => clearTimeout(t));
     });
+    show();
   },
 
   // 5. Идентификация: пары
@@ -393,10 +432,20 @@ const GAMES = {
 
   // 6. Схема: пятнашки
   slide(el, p, ctx) {
-    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Ходы</span><span class="tag"><b id="mv">0</b></span></div>`;
+    el.innerHTML = `<div class="topline" style="margin-top:12px"><span class="tag">Ходы <b id="mv">0</b></span><span class="tag"><b id="tm">${p.seconds}</b> сек</span></div>
+      <div class="timebar" id="tb"><i id="ti" style="width:100%"></i></div>`;
     const n = p.n, b = [...p.board], moves = [];
     const cells = grid(el, n * n, 'slide', n, 330);
     let done = false;
+    const end = Date.now() + p.seconds * 1000;
+    const tick = () => {
+      const ms = Math.max(0, end - Date.now());
+      $('#tm', el).textContent = Math.ceil(ms / 1000);
+      $('#ti', el).style.width = (ms / (p.seconds * 10)) + '%';
+      $('#tb', el).classList.toggle('low', ms < 30000);
+      if (ms <= 0 && !done) { done = true; ctx.act({ timeout: true }); }
+    };
+    const tv = setInterval(tick, 250); cleanup.push(() => clearInterval(tv)); tick();
     const draw = () => cells.forEach((c, i) => { c.textContent = b[i] || ''; c.classList.toggle('empty', !b[i]); });
     const adj = (a, e) => Math.abs(a - e) === n || (Math.abs(a - e) === 1 && Math.floor(a / n) === Math.floor(e / n));
     cells.forEach((c, i) => c.onclick = async () => {

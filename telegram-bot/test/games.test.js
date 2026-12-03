@@ -21,7 +21,9 @@ run('guess', (s, p, act) => { let lo = 1, hi = 100, o; do { const m = (lo + hi) 
 run('cipher', (s, p, act) => { const wrong = (s.shift + 1) % 32; let o = act({ shift: wrong }); assert.ok(!o.solved && !o.failed); return act({ shift: s.shift }); });
 { const { state } = GAMES.cipher.start(); let o; for (let k = 0; k < 3; k++) o = GAMES.cipher.act(state, { shift: (state.shift + 1) % 32 }); assert.ok(o.failed); }
 run('math', (s, p, act) => act({ answers: s.answers }, 20000));
-run('simon', (s, p, act) => act({ seq: p.seq }, 6000));
+run('simon', (s, p, act) => { let seq = p.seq, o; for (;;) { o = act({ seq }, 6000); if (o.solved || o.failed) return o; seq = o.res.seq; } });
+{ const { state, pub } = GAMES.simon.start(now); const o = GAMES.simon.act(state, { seq: pub.seq.map((c) => (c + 1) % 9) }, now + 5000); assert.ok(o.failed, 'simon wrong'); }
+{ const { state } = GAMES.slide.start(now); assert.ok(GAMES.slide.act(state, { moves: [] }, now + 200000).failed, 'slide timeout'); }
 run('pairs', (s, p, act) => {
   const pos = {}; s.cards.forEach((c, i) => (pos[c] ||= []).push(i)); let o;
   for (const [a, b] of Object.values(pos)) { act({ i: a }); o = act({ i: b }); }
@@ -65,6 +67,7 @@ run('mines', (s, p, act) => {
 // Отрицательные сценарии
 { let { state } = GAMES.math.start(now); assert.ok(GAMES.math.act(state, { answers: state.answers }, now + 60000).failed); }
 { let { state, pub } = GAMES.simon.start(now); assert.ok(GAMES.simon.act(state, { seq: pub.seq }, now + 100).failed, 'too fast'); }
+assert.ok(LEVELS.every((l) => [1, 2, 3].includes(l.lives)), 'lives');
 { let { state } = GAMES.bulls.start(); throwsBad(() => GAMES.bulls.act(state, { g: '1123' })); }
 { let { state } = GAMES.guess.start(); throwsBad(() => GAMES.guess.act(state, { n: 0 })); }
 { let { state } = GAMES.mines.start(); let o = GAMES.mines.act(state, { i: 0 }); const m = o.state.mines.indexOf(1); assert.ok(GAMES.mines.act(o.state, { i: m }).failed); }

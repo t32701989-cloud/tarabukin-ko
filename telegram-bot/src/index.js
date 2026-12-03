@@ -47,6 +47,9 @@ export class GameDB extends DurableObject {
       user_id INTEGER PRIMARY KEY, level INTEGER NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS winner (
       id INTEGER PRIMARY KEY CHECK (id = 1), user_id INTEGER NOT NULL, at INTEGER NOT NULL)`);
+    // used: сколько попыток потрачено на текущем задании.
+    try { this.sql.exec('ALTER TABLE users ADD COLUMN used INTEGER NOT NULL DEFAULT 0'); } catch {}
+    try { this.sql.exec('ALTER TABLE users ADD COLUMN resets INTEGER NOT NULL DEFAULT 0'); } catch {}
   }
   all(q, ...b) { return this.sql.exec(q, ...b).toArray(); }
   one(q, ...b) { return this.all(q, ...b)[0] ?? null; }
@@ -70,7 +73,9 @@ export class GameDB extends DurableObject {
         finished: !!user.finished_at,
         prizeTaken: !!w,
         iAmWinner: w?.user_id === u.id,
-        levels: LEVELS.map(({ id, title, desc }) => ({ id, title, desc })),
+        used: user.used,
+        resets: user.resets,
+        levels: LEVELS.map(({ id, title, desc, lives }) => ({ id, title, desc, lives })),
       });
     }
     if (method !== 'POST') return fail(404, { error: 'Not found' });
@@ -80,13 +85,25 @@ export class GameDB extends DurableObject {
     }
     const game = GAMES[LEVELS[level].id];
 
+    const lives = LEVELS[level].lives;
+    // Сбросить прогресс до первого задания, если попытки на этом закончились.
+    const resetIfOut = (used) => {
+      if (used < lives) return false;
+      this.sql.exec('UPDATE users SET level = 0, used = 0, resets = resets + 1 WHERE id = ?', u.id);
+      this.sql.exec('DELETE FROM sessions WHERE user_id = ?', u.id);
+      return true;
+    };
+
     if (route === 'start') {
+      // Каждый старт тратит попытку: выйти из игры, чтобы переиграть, нельзя.
+      if (resetIfOut(user.used)) return fail(409, { error: 'Все попытки истрачены', reset: true });
+      this.sql.exec('UPDATE users SET used = used + 1 WHERE id = ?', u.id);
       const { state, pub } = game.start(now);
       this.sql.exec(
         `INSERT INTO sessions (user_id, level, state, created_at) VALUES (?, ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET level = excluded.level, state = excluded.state, created_at = excluded.created_at`,
         u.id, level, JSON.stringify(state), now);
-      return ok({ pub });
+      return ok({ pub, used: user.used + 1, lives });
     }
 
     if (route === 'act') {
@@ -103,20 +120,24 @@ export class GameDB extends DurableObject {
       else this.sql.exec('UPDATE sessions SET state = ? WHERE user_id = ?', JSON.stringify(out.state), u.id);
 
       const data = { res: out.res };
-      if (out.failed) data.failed = out.failed;
+      if (out.failed) {
+        data.failed = out.failed;
+        data.livesLeft = Math.max(0, lives - user.used);
+        data.reset = resetIfOut(user.used);
+      }
       let finish = null;
       if (out.solved) {
         data.solved = true;
         const next = level + 1;
         if (next === LEVELS.length) {
-          this.sql.exec('UPDATE users SET level = ?, finished_at = ? WHERE id = ?', next, now, u.id);
+          this.sql.exec('UPDATE users SET level = ?, used = 0, finished_at = ? WHERE id = ?', next, now, u.id);
           const first = !this.one('SELECT 1 AS x FROM winner WHERE id = 1');
           if (first) this.sql.exec('INSERT INTO winner (id, user_id, at) VALUES (1, ?, ?)', u.id, now);
           const place = this.one('SELECT COUNT(*) AS c FROM users WHERE finished_at IS NOT NULL').c;
           data.final = { first, place };
           finish = { first, place, ms: now - user.started_at };
         } else {
-          this.sql.exec('UPDATE users SET level = ? WHERE id = ?', next, u.id);
+          this.sql.exec('UPDATE users SET level = ?, used = 0 WHERE id = ?', next, u.id);
         }
       }
       return { status: 200, data, finish };
