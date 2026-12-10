@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Помощник по учёбе</title>
+<title>qarek</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
@@ -14,29 +14,33 @@
     --accent: var(--tg-theme-button-color, #1a5fc4);
     --accent-text: var(--tg-theme-button-text-color, #ffffff);
     --link: var(--tg-theme-link-color, #1a5fc4);
-    --gold: #f5a623;
+    --gold: #f5a623; --ok: #1f9d55; --bad: #d64545;
   }
+  html[data-theme="light"] { --bg: #ffffff; --bg2: #f1f3f7; --text: #111111; --hint: #8a8f98; --accent: #1a5fc4; --accent-text: #fff; --link: #1a5fc4; }
+  html[data-theme="dark"] { --bg: #17191d; --bg2: #24272d; --text: #eceef2; --hint: #8d939e; --accent: #3d8bfd; --accent-text: #fff; --link: #6ea8ff; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; }
-  button { font: inherit; cursor: pointer; }
+  button { font: inherit; cursor: pointer; color: inherit; }
 
   .status { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; }
   .badge { flex: 1; font-size: 13px; color: var(--hint); }
   .badge b { color: var(--text); }
   .probtn { border: 0; border-radius: 20px; padding: 6px 14px; background: linear-gradient(135deg, #ffcc4d, var(--gold));
     color: #3a2600; font-weight: 700; font-size: 13px; }
+  .gear { border: 0; background: var(--bg2); border-radius: 50%; width: 32px; height: 32px; font-size: 16px; }
 
-  .tabs { display: flex; gap: 6px; padding: 10px 12px 8px; }
-  .tab { flex: 1; border: 0; padding: 9px 6px; border-radius: 10px; background: var(--bg2); color: var(--text); font-weight: 600; }
+  .tabs { display: flex; gap: 5px; padding: 10px 12px 8px; }
+  .tab { flex: 1; border: 0; padding: 8px 2px; border-radius: 10px; background: var(--bg2); color: var(--text); font-weight: 600; font-size: 13px; }
   .tab.active { background: var(--accent); color: var(--accent-text); }
 
   .page { display: none; flex: 1; min-height: 0; flex-direction: column; }
   .page.active { display: flex; }
+  .scroll { flex: 1; overflow-y: auto; padding: 4px 12px 24px; }
 
-  .subjects { display: flex; gap: 6px; overflow-x: auto; padding: 0 12px 8px; scrollbar-width: none; }
-  .subjects::-webkit-scrollbar { display: none; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 12px 8px; scrollbar-width: none; flex: none; }
+  .chips::-webkit-scrollbar { display: none; }
   .chip { flex: none; border: 0; border-radius: 16px; padding: 6px 12px; background: var(--bg2); color: var(--text); font-size: 13px; }
   .chip.active { background: var(--accent); color: var(--accent-text); }
 
@@ -44,18 +48,26 @@
   .msg { max-width: 88%; padding: 9px 12px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
   .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; }
   .msg.bot { align-self: flex-start; background: var(--bg2); border-bottom-left-radius: 4px; }
-  .msg.err { align-self: center; background: #fde8e8; color: #a11; font-size: 14px; text-align: center; }
+  .msg.err { align-self: center; background: rgba(214,69,69,.12); color: var(--bad); font-size: 14px; text-align: center; }
   .msg img { display: block; max-width: 100%; border-radius: 8px; margin-bottom: 6px; }
+  .msg pre { white-space: pre-wrap; background: var(--bg); border-radius: 8px; padding: 8px; margin: 4px 0; font-size: 13px; }
+  .msg code { background: var(--bg); border-radius: 4px; padding: 0 4px; font-size: 13px; }
+  .spoiler { background: var(--hint); color: transparent; border-radius: 4px; cursor: pointer; transition: .2s; }
+  .spoiler.open { background: transparent; color: inherit; }
   .typing { color: var(--hint); font-style: italic; }
+  .actions { align-self: flex-start; display: flex; gap: 6px; flex-wrap: wrap; margin-top: -2px; }
+  .actions button { border: 1px solid var(--bg2); background: var(--bg); border-radius: 14px; padding: 4px 10px; font-size: 12px; }
   .drawing { align-self: stretch; background: #fff; border: 1px solid var(--bg2); border-radius: 12px; padding: 6px; }
   .drawing img { display: block; width: 100%; border-radius: 8px; background: #fff; }
   .drawing .acts { display: flex; gap: 12px; justify-content: flex-end; padding: 6px 4px 2px; font-size: 13px; }
   .empty { margin: auto; text-align: center; color: var(--hint); padding: 16px; }
   .empty .big { font-size: 40px; }
   .empty b { display: block; color: var(--text); font-size: 18px; margin: 4px 0 6px; }
-  .steps { text-align: left; display: inline-block; margin-top: 10px; color: var(--text); }
+  .steps { text-align: left; display: inline-block; margin-top: 10px; color: var(--text); white-space: pre-line; }
 
   .composer { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--bg2); }
+  .modes { display: flex; gap: 6px; margin-bottom: 6px; overflow-x: auto; scrollbar-width: none; }
+  .modes .chip { padding: 4px 10px; font-size: 12px; }
   .preview { display: none; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 13px; color: var(--hint); }
   .preview img { height: 48px; border-radius: 6px; }
   .linkbtn { border: 0; background: none; color: var(--link); padding: 0; }
@@ -66,7 +78,23 @@
   textarea { flex: 1; resize: none; border: 0; border-radius: 22px; padding: 11px 14px; background: var(--bg2);
     color: var(--text); font: inherit; max-height: 140px; outline: none; }
   .newtask { display: block; margin: 0 auto 6px; font-size: 13px; }
-  .newtask[hidden] { display: none; }
+  [hidden] { display: none !important; }
+
+  /* тренажёр */
+  .qcard { background: var(--bg2); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .qcard .num { color: var(--hint); font-size: 12px; margin-bottom: 4px; }
+  .qcard .q { font-weight: 600; margin-bottom: 10px; white-space: pre-wrap; }
+  .opt { display: block; width: 100%; text-align: left; border: 2px solid transparent; background: var(--bg); border-radius: 10px; padding: 10px; margin: 6px 0; }
+  .opt.right { border-color: var(--ok); background: rgba(31,157,85,.12); }
+  .opt.wrong { border-color: var(--bad); background: rgba(214,69,69,.12); }
+  .expl { font-size: 13px; color: var(--hint); margin-top: 6px; }
+  .score { text-align: center; font-size: 18px; margin: 12px 0; }
+  .textin { width: 100%; border: 0; border-radius: 10px; padding: 11px 12px; background: var(--bg2); color: var(--text); font: inherit; outline: none; }
+
+  /* история */
+  .hitem { display: block; width: 100%; text-align: left; border: 0; background: var(--bg2); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .hitem small { display: block; color: var(--hint); font-size: 12px; }
+  .hitem span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* окна */
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; z-index: 10; }
@@ -74,23 +102,28 @@
   .sheet { width: 100%; max-height: 92vh; overflow-y: auto; background: var(--bg); border-radius: 18px 18px 0 0;
     padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
   .sheet h2 { margin: 0 0 4px; font-size: 20px; text-align: center; }
+  .sheet h4 { margin: 14px 0 6px; font-size: 14px; color: var(--hint); font-weight: 600; }
   .sheet .sub { text-align: center; color: var(--hint); margin-bottom: 14px; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { flex: 1; min-width: 30%; border: 0; border-radius: 10px; padding: 9px 6px; background: var(--bg2); font-size: 13px; }
+  .seg button.active { background: var(--accent); color: var(--accent-text); }
   .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
   .plan { border: 2px solid var(--bg2); border-radius: 14px; padding: 12px 10px; background: var(--bg2); }
   .plan.pro { border-color: var(--gold); background: rgba(245,166,35,.08); }
   .plan h3 { margin: 0 0 6px; font-size: 16px; }
-  .plan ul { margin: 0; padding-left: 0; list-style: none; font-size: 13px; }
-  .plan li { margin: 4px 0; }
+  .plan ul { margin: 0; padding-left: 0; list-style: none; font-size: 13px; white-space: pre-line; }
   .price { font-weight: 700; margin-top: 8px; }
   .bigbtn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 13px; font-weight: 700; margin-top: 8px; }
   .bigbtn.gold { background: linear-gradient(135deg, #ffcc4d, var(--gold)); color: #3a2600; }
   .bigbtn.main { background: var(--accent); color: var(--accent-text); }
   .bigbtn.ghost { background: var(--bg2); color: var(--text); }
-  .details { background: var(--bg2); border-radius: 10px; padding: 12px; white-space: pre-wrap; font-weight: 600; user-select: all; }
+  .details { background: var(--bg2); border-radius: 10px; padding: 12px; white-space: pre-wrap; font-weight: 600; user-select: all; word-break: break-all; }
   .stepnum { color: var(--hint); font-size: 13px; margin: 12px 0 4px; }
+  .inline { display: flex; gap: 6px; }
+  .inline .textin { flex: 1; }
+  .inline button { flex: none; border: 0; border-radius: 10px; padding: 0 14px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
 
   /* калькуляторы */
-  #calc { overflow-y: auto; padding: 4px 12px 24px; }
   .card { background: var(--bg2); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
   .card h3 { margin: 0 0 8px; font-size: 16px; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -102,94 +135,91 @@
 </head>
 <body>
   <div class="status">
-    <div class="badge" id="badge">Загрузка…</div>
+    <div class="badge" id="badge">…</div>
     <button class="probtn" id="probtn">⭐ Pro</button>
+    <button class="gear" id="gear" title="Settings">⚙️</button>
   </div>
   <div class="tabs">
-    <button class="tab active" data-page="solve">📚 Задать вопрос</button>
-    <button class="tab" data-page="calc">🧮 Калькуляторы</button>
+    <button class="tab active" data-page="solve" data-i="tab_ask"></button>
+    <button class="tab" data-page="quiz" data-i="tab_quiz"></button>
+    <button class="tab" data-page="hist" data-i="tab_hist"></button>
+    <button class="tab" data-page="calc" data-i="tab_calc"></button>
   </div>
 
+  <!-- ===== Вопрос ===== -->
   <section class="page active" id="page-solve">
-    <div class="subjects" id="subjects"></div>
-    <div id="chat">
-      <div class="empty" id="empty">
-        <div class="big">🎓</div>
-        <b>Помогу с любым предметом</b>
-        <div class="steps">
-          1️⃣ Выберите предмет (можно не выбирать)<br>
-          2️⃣ Напишите вопрос или нажмите 📎 и сфоткайте задание<br>
-          3️⃣ Нажмите ➤ и получите ответ<br><br>
-          📐 Могу начертить: «начерти план комнаты 4×5 м», «построй график y = x²»
-        </div>
-      </div>
-    </div>
+    <div class="chips" id="subjects"></div>
+    <div id="chat"></div>
     <div class="composer">
-      <button class="linkbtn newtask" id="newtask" hidden>↺ Новый вопрос</button>
-      <div class="preview" id="preview"><img id="previewImg" alt=""><span>Фото прикреплено</span><button class="linkbtn" id="removeImg">убрать</button></div>
+      <button class="linkbtn newtask" id="newtask" data-i="new_q" hidden></button>
+      <div class="modes" id="modes"></div>
+      <div class="preview" id="preview"><img id="previewImg" alt=""><span data-i="photo_att"></span><button class="linkbtn" id="removeImg" data-i="remove"></button></div>
       <div class="row">
-        <button class="iconbtn" id="attach" title="Прикрепить фото">📎</button>
+        <button class="iconbtn" id="attach">📎</button>
         <input type="file" id="file" accept="image/*" hidden>
-        <textarea id="input" rows="1" placeholder="Напишите вопрос…"></textarea>
-        <button class="iconbtn send" id="send" title="Отправить">➤</button>
+        <textarea id="input" rows="1"></textarea>
+        <button class="iconbtn send" id="send">➤</button>
       </div>
     </div>
   </section>
 
+  <!-- ===== Тренажёр ===== -->
+  <section class="page" id="page-quiz">
+    <div class="scroll" id="quizBox"></div>
+  </section>
+
+  <!-- ===== История ===== -->
+  <section class="page" id="page-hist">
+    <div class="scroll" id="histBox"></div>
+  </section>
+
   <!-- ===== Калькуляторы ===== -->
   <section class="page" id="page-calc">
-    <div id="calc">
+    <div class="scroll">
       <div class="card" data-calc="area">
-        <h3>📏 Площадь помещения</h3>
+        <h3 data-i="c_area"></h3>
         <div class="grid">
-          <label>Длина, м<input type="number" inputmode="decimal" name="l" value="5"></label>
-          <label>Ширина, м<input type="number" inputmode="decimal" name="w" value="4"></label>
-          <label>Высота стен, м<input type="number" inputmode="decimal" name="h" value="2.7"></label>
-          <label>Проёмы (окна, двери), м²<input type="number" inputmode="decimal" name="o" value="3.5"></label>
+          <label><span data-i="c_len"></span><input type="number" inputmode="decimal" name="l" value="5"></label>
+          <label><span data-i="c_wid"></span><input type="number" inputmode="decimal" name="w" value="4"></label>
+          <label><span data-i="c_wallh"></span><input type="number" inputmode="decimal" name="h" value="2.7"></label>
+          <label><span data-i="c_open"></span><input type="number" inputmode="decimal" name="o" value="3.5"></label>
         </div>
         <div class="result"></div>
       </div>
-
       <div class="card" data-calc="concrete">
-        <h3>🧱 Бетон</h3>
+        <h3 data-i="c_conc"></h3>
         <div class="grid">
-          <label>Длина (для ленты — периметр), м<input type="number" inputmode="decimal" name="l" value="36"></label>
-          <label>Ширина, м<input type="number" inputmode="decimal" name="w" value="0.4"></label>
-          <label>Высота / толщина, м<input type="number" inputmode="decimal" name="h" value="0.8"></label>
-          <label>Кол-во одинаковых элементов<input type="number" inputmode="numeric" name="n" value="1"></label>
+          <label><span data-i="c_clen"></span><input type="number" inputmode="decimal" name="l" value="36"></label>
+          <label><span data-i="c_wid"></span><input type="number" inputmode="decimal" name="w" value="0.4"></label>
+          <label><span data-i="c_thick"></span><input type="number" inputmode="decimal" name="h" value="0.8"></label>
+          <label><span data-i="c_count"></span><input type="number" inputmode="numeric" name="n" value="1"></label>
         </div>
         <div class="result"></div>
-        <div class="note">Запас 5%. Цемент для бетона М200 ≈ 290 кг/м³ (мешок 50 кг).</div>
+        <div class="note" data-i="c_conc_note"></div>
       </div>
-
       <div class="card" data-calc="brick">
-        <h3>🏗 Кирпич для стены</h3>
+        <h3 data-i="c_brick"></h3>
         <div class="grid">
-          <label>Длина стен, м<input type="number" inputmode="decimal" name="l" value="10"></label>
-          <label>Высота, м<input type="number" inputmode="decimal" name="h" value="3"></label>
-          <label>Толщина кладки<select name="t">
-            <option value="0.5">0,5 кирпича (120 мм)</option>
-            <option value="1" selected>1 кирпич (250 мм)</option>
-            <option value="1.5">1,5 кирпича (380 мм)</option>
-            <option value="2">2 кирпича (510 мм)</option></select></label>
-          <label>Кирпич<select name="k">
-            <option value="51">Одинарный 250×120×65</option>
-            <option value="39">Полуторный 250×120×88</option>
-            <option value="26">Двойной 250×120×138</option></select></label>
-          <label>Проёмы, м²<input type="number" inputmode="decimal" name="o" value="2"></label>
+          <label><span data-i="c_walllen"></span><input type="number" inputmode="decimal" name="l" value="10"></label>
+          <label><span data-i="c_height"></span><input type="number" inputmode="decimal" name="h" value="3"></label>
+          <label><span data-i="c_masonry"></span><select name="t">
+            <option value="0.5">0.5 (120 mm)</option><option value="1" selected>1 (250 mm)</option>
+            <option value="1.5">1.5 (380 mm)</option><option value="2">2 (510 mm)</option></select></label>
+          <label><span data-i="c_bricktype"></span><select name="k">
+            <option value="51">250×120×65</option><option value="39">250×120×88</option><option value="26">250×120×138</option></select></label>
+          <label><span data-i="c_open2"></span><input type="number" inputmode="decimal" name="o" value="2"></label>
         </div>
         <div class="result"></div>
-        <div class="note">Расход с учётом швов 10 мм + 5% на бой.</div>
+        <div class="note" data-i="c_brick_note"></div>
       </div>
-
       <div class="card" data-calc="tile">
-        <h3>🔲 Плитка</h3>
+        <h3 data-i="c_tile"></h3>
         <div class="grid">
-          <label>Площадь, м²<input type="number" inputmode="decimal" name="s" value="12"></label>
-          <label>Запас, %<input type="number" inputmode="decimal" name="z" value="10"></label>
-          <label>Плитка: длина, см<input type="number" inputmode="decimal" name="a" value="60"></label>
-          <label>Плитка: ширина, см<input type="number" inputmode="decimal" name="b" value="60"></label>
-          <label>Штук в упаковке<input type="number" inputmode="numeric" name="p" value="4"></label>
+          <label><span data-i="c_area_m2"></span><input type="number" inputmode="decimal" name="s" value="12"></label>
+          <label><span data-i="c_reserve"></span><input type="number" inputmode="decimal" name="z" value="10"></label>
+          <label><span data-i="c_tl"></span><input type="number" inputmode="decimal" name="a" value="60"></label>
+          <label><span data-i="c_tw"></span><input type="number" inputmode="decimal" name="b" value="60"></label>
+          <label><span data-i="c_pack"></span><input type="number" inputmode="numeric" name="p" value="4"></label>
         </div>
         <div class="result"></div>
       </div>
@@ -199,48 +229,68 @@
   <!-- Окно выбора тарифа -->
   <div class="overlay" id="planSheet">
     <div class="sheet">
-      <h2>Как будете пользоваться?</h2>
-      <div class="sub">Pro можно купить в любой момент</div>
+      <h2 data-i="plan_title"></h2>
+      <div class="sub" data-i="plan_sub"></div>
       <div class="plans">
-        <div class="plan">
-          <h3>🆓 Бесплатно</h3>
-          <ul><li>✔️ <span class="freeN">10</span> вопросов в день</li><li>✔️ Короткие ответы</li><li>✔️ Простые задачи</li></ul>
-          <div class="price">0 ₽</div>
-        </div>
-        <div class="plan pro">
-          <h3>⭐ Pro</h3>
-          <ul><li>✅ Без лимита</li><li>✅ Самый умный ИИ</li><li>✅ Подробно, по шагам</li><li>✅ Сложные задачи и сочинения</li></ul>
-          <div class="price"><span class="pStars">150</span> ⭐ / <span class="pRub">100</span> ₽<br><small><span class="pDays">30</span> дней</small></div>
-        </div>
+        <div class="plan"><h3 data-i="free"></h3><ul id="freeList"></ul><div class="price">0</div></div>
+        <div class="plan pro"><h3>⭐ Pro</h3><ul data-i="pro_list"></ul>
+          <div class="price"><span class="pStars"></span> ⭐ / <span class="pRub"></span> ₽<br><small id="pDaysTxt"></small></div></div>
       </div>
-      <button class="bigbtn gold" id="choosePro">⭐ Купить Pro</button>
-      <button class="bigbtn ghost" id="chooseFree">Пользоваться бесплатно</button>
+      <button class="bigbtn gold" id="choosePro" data-i="buy_pro"></button>
+      <button class="bigbtn ghost" id="chooseFree" data-i="use_free"></button>
     </div>
   </div>
 
-  <!-- Окно оплаты -->
+  <!-- Окно Pro: оплата, промокод, приглашение -->
   <div class="overlay" id="paySheet">
     <div class="sheet">
-      <h2>⭐ Оплата Pro</h2>
-      <div class="sub"><span class="pDays">30</span> дней без ограничений</div>
+      <h2>⭐ Pro</h2>
+      <div class="sub" id="paySub"></div>
       <div id="payChoose">
-        <button class="bigbtn gold" id="payStars">⭐ Оплатить <span class="pStars">150</span> звёзд</button>
-        <button class="bigbtn main" id="payCard">💳 Перевод <span class="pRub">100</span> ₽</button>
-        <button class="bigbtn ghost" data-close>Отмена</button>
+        <button class="bigbtn gold" id="payStars"></button>
+        <button class="bigbtn main" id="payCard"></button>
+        <h4 data-i="promo_h"></h4>
+        <div class="inline"><input class="textin" id="promoIn" autocapitalize="characters"><button id="promoBtn" data-i="apply"></button></div>
+        <h4 data-i="invite_h"></h4>
+        <div class="note" id="inviteTxt" style="margin:0 0 6px"></div>
+        <div class="details" id="refLink" style="font-weight:400;font-size:13px"></div>
+        <button class="bigbtn main" id="shareBtn" data-i="share"></button>
+        <button class="bigbtn ghost" data-close data-i="close"></button>
       </div>
       <div id="payCardBox" hidden>
-        <div class="stepnum">Шаг 1. Переведите <b><span class="pRub">100</span> ₽</b>:</div>
+        <div class="stepnum" id="step1"></div>
         <div class="details" id="cardDetails"></div>
-        <div class="stepnum">Шаг 2. Сделайте скриншот перевода и отправьте его:</div>
+        <div class="stepnum" data-i="step2"></div>
         <input type="file" id="receiptFile" accept="image/*" hidden>
-        <button class="bigbtn main" id="sendReceipt">📸 Отправить скриншот</button>
-        <button class="bigbtn ghost" data-close>Отмена</button>
+        <button class="bigbtn main" id="sendReceipt" data-i="send_shot"></button>
+        <button class="bigbtn ghost" data-close data-i="cancel"></button>
       </div>
       <div id="payDone" hidden>
         <p style="text-align:center;font-size:40px;margin:8px 0">✅</p>
-        <p style="text-align:center">Скриншот отправлен! Мы проверим оплату и включим Pro.<br>Вам придёт сообщение от бота.</p>
-        <button class="bigbtn ghost" data-close>Хорошо</button>
+        <p style="text-align:center" data-i="shot_sent"></p>
+        <button class="bigbtn ghost" data-close data-i="ok"></button>
       </div>
+    </div>
+  </div>
+
+  <!-- Настройки -->
+  <div class="overlay" id="setSheet">
+    <div class="sheet">
+      <h2 data-i="settings"></h2>
+      <h4 data-i="s_lang"></h4>
+      <div class="seg" id="segLang">
+        <button data-v="uk">🇺🇦 Українська</button><button data-v="ru">🇷🇺 Русский</button><button data-v="en">🇬🇧 English</button>
+      </div>
+      <h4 data-i="s_theme"></h4>
+      <div class="seg" id="segTheme">
+        <button data-v="auto" data-i="th_auto"></button><button data-v="light" data-i="th_light"></button><button data-v="dark" data-i="th_dark"></button>
+      </div>
+      <h4 data-i="s_exam"></h4>
+      <div class="seg" id="segExam">
+        <button data-v="">—</button><button data-v="nmt">🇺🇦 НМТ/ЗНО</button><button data-v="oge" data-i="oge"></button><button data-v="ege" data-i="ege"></button>
+      </div>
+      <div class="note" data-i="exam_note"></div>
+      <button class="bigbtn ghost" data-close data-i="close"></button>
     </div>
   </div>
 
@@ -249,35 +299,224 @@ const tg = window.Telegram?.WebApp;
 tg?.ready(); tg?.expand();
 const $ = (id) => document.getElementById(id);
 const alertMsg = (t) => tg?.showAlert ? tg.showAlert(t) : alert(t);
-let me = null;
 
+// ---------- тексты ----------
+const L = {
+  ru: {
+    tab_ask: "📚 Вопрос", tab_quiz: "🧠 Тесты", tab_hist: "🕘 История", tab_calc: "🧮 Расчёты",
+    empty_t: "Помогу с любым предметом",
+    empty_s: "1️⃣ Выберите предмет (можно не выбирать)\n2️⃣ Напишите вопрос или нажмите 📎 и сфоткайте задание\n3️⃣ Нажмите ➤ и получите ответ\n\n📐 Могу начертить: «начерти план комнаты 4×5 м», «построй график y = x²»",
+    new_q: "↺ Новый вопрос", photo_att: "Фото прикреплено", remove: "убрать",
+    ph_ask: "Напишите вопрос…", ph_check: "Вставьте задание и своё решение…", ph_summary: "Текст или фото для конспекта…",
+    m_ask: "💬 Вопрос", m_check: "✅ Проверить ДЗ", m_summary: "📝 Конспект",
+    photo_default: "Реши задание на фото.", check_default: "Проверь решение на фото.", summary_default: "Сделай конспект по фото.",
+    subj: "Предмет", thinking: "Думаю… ⏳", restart: "Хорошо, начнём заново! Какой вопрос?",
+    a_simpler: "🔍 Проще", a_similar: "📝 Похожая", a_check: "✅ Проверь моё",
+    q_simpler: "Объясни проще, как для школьника.", q_similar: "Дай похожую задачу для тренировки.",
+    open: "🔍 Открыть", png: "⬇️ PNG",
+    limit: "😔 Бесплатные вопросы на сегодня закончились.\nЗавтра будут новые — или подключите ⭐ Pro без ограничений.",
+    err: "Ошибка, попробуйте ещё раз.", net: "Нет связи. Попробуйте ещё раз.", img_err: "Не удалось открыть картинку",
+    quiz_t: "🧠 Тренажёр", quiz_s: "Напишите тему — я составлю тест и сразу покажу, где ошибки.",
+    quiz_ph: "Например: квадратные уравнения", quiz_go: "Начать тест", quiz_wait: "Составляю тест… ⏳",
+    quiz_examples: ["Квадратные уравнения", "Законы Ньютона", "Причастный оборот", "Вторая мировая война", "Present Perfect", "Строение клетки"],
+    q_of: (i, n) => `Вопрос ${i} из ${n}`, next: "Дальше →", finish: "Результат",
+    score: (c, n) => `🏁 Правильно: ${c} из ${n}`, again: "Ещё тест", other: "Другая тема",
+    hist_empty: "Здесь будут ваши вопросы и ответы.", hist_clear: "🗑 Очистить историю", hist_confirm: "Очистить всю историю?",
+    free: "🆓 Бесплатно", plan_title: "Как будете пользоваться?", plan_sub: "Pro можно купить в любой момент",
+    free_list: (n) => `✔️ ${n} вопросов в день\n✔️ Короткие ответы\n✔️ Простые задачи`,
+    pro_list: "✅ Без лимита\n✅ Самый умный ИИ\n✅ Подробно, по шагам\n✅ Тесты по 10 вопросов",
+    days: (n) => `${n} дней`, buy_pro: "⭐ Купить Pro", use_free: "Пользоваться бесплатно",
+    pay_sub: (n) => `${n} дней без ограничений`, pay_stars: (n) => `⭐ Оплатить ${n} звёзд`, pay_card: (n) => `💳 Перевод ${n} ₽`,
+    promo_h: "🎟 Промокод", apply: "OK", invite_h: "🎁 Пригласить друга",
+    invite_txt: (n) => `+3 дня Pro за каждого друга, который откроет бота по ссылке. Уже пригласили: ${n}`,
+    share: "📤 Поделиться ссылкой", share_text: "Решаю задачи и готовлюсь к экзаменам с этим ботом 👇",
+    close: "Закрыть", cancel: "Отмена", ok: "Хорошо",
+    step1: (n) => `Шаг 1. Переведите ${n} ₽:`, step2: "Шаг 2. Сделайте скриншот перевода и отправьте его:",
+    send_shot: "📸 Отправить скриншот", sending: "Отправляю…",
+    shot_sent: "Скриншот отправлен! Мы проверим оплату и включим Pro.\nВам придёт сообщение от бота.",
+    paid: "🎉 Спасибо! Pro включён.", inv_err: "Не удалось создать счёт", card_na: "Оплата переводом недоступна",
+    settings: "⚙️ Настройки", s_lang: "Язык", s_theme: "Тема", s_exam: "Подготовка к экзамену",
+    th_auto: "Как в Telegram", th_light: "☀️ Светлая", th_dark: "🌙 Тёмная", oge: "🇷🇺 ОГЭ", ege: "🇷🇺 ЕГЭ",
+    exam_note: "В режиме экзамена ответы и тесты — в формате выбранного экзамена.",
+    st_pro: (d) => `⭐ <b>Pro</b> до ${d}`, st_trial: (d) => `🎁 <b>Пробный Pro</b> до ${d}`,
+    st_free: (l, n) => `🆓 Осталось <b>${l}</b> из ${n} сегодня`,
+    subjects: ["Любой", "Математика", "Алгебра", "Геометрия", "Физика", "Химия", "Биология", "Русский язык", "Литература", "Українська мова",
+      "История", "Обществознание", "Английский", "География", "Информатика", "Экономика", "Черчение", "Сопромат"],
+    c_area: "📏 Площадь помещения", c_len: "Длина, м", c_wid: "Ширина, м", c_wallh: "Высота стен, м", c_open: "Проёмы (окна, двери), м²",
+    c_conc: "🧱 Бетон", c_clen: "Длина (для ленты — периметр), м", c_thick: "Высота / толщина, м", c_count: "Кол-во одинаковых элементов",
+    c_conc_note: "Запас 5%. Цемент для бетона М200 ≈ 290 кг/м³ (мешок 50 кг).",
+    c_brick: "🏗 Кирпич для стены", c_walllen: "Длина стен, м", c_height: "Высота, м", c_masonry: "Толщина кладки, кирпичей", c_bricktype: "Кирпич", c_open2: "Проёмы, м²",
+    c_brick_note: "Расход с учётом швов 10 мм + 5% на бой.",
+    c_tile: "🔲 Плитка", c_area_m2: "Площадь, м²", c_reserve: "Запас, %", c_tl: "Плитка: длина, см", c_tw: "Плитка: ширина, см", c_pack: "Штук в упаковке",
+    r_floor: "Пол / потолок", r_perim: "Периметр", r_walls: "Стены (без проёмов)", r_vol: "Объём комнаты", r_cvol: "Объём", r_res: "С запасом 5%",
+    r_cement: "Цемент (М200)", r_bags: "мешков", r_masonry: "Площадь кладки", r_bricks: "Кирпича", r_pcs: "шт", r_tiles: "Плиток", r_packs: "Упаковок", r_area_res: "Площадь с запасом",
+    kg: "кг", m: "м",
+  },
+  uk: {
+    tab_ask: "📚 Питання", tab_quiz: "🧠 Тести", tab_hist: "🕘 Історія", tab_calc: "🧮 Розрахунки",
+    empty_t: "Допоможу з будь-яким предметом",
+    empty_s: "1️⃣ Оберіть предмет (можна не обирати)\n2️⃣ Напишіть питання або натисніть 📎 і сфотографуйте завдання\n3️⃣ Натисніть ➤ і отримайте відповідь\n\n📐 Можу накреслити: «накресли план кімнати 4×5 м», «побудуй графік y = x²»",
+    new_q: "↺ Нове питання", photo_att: "Фото додано", remove: "прибрати",
+    ph_ask: "Напишіть питання…", ph_check: "Вставте завдання і свій розв'язок…", ph_summary: "Текст або фото для конспекту…",
+    m_ask: "💬 Питання", m_check: "✅ Перевірити ДЗ", m_summary: "📝 Конспект",
+    photo_default: "Розв'яжи завдання на фото.", check_default: "Перевір розв'язок на фото.", summary_default: "Зроби конспект з фото.",
+    subj: "Предмет", thinking: "Думаю… ⏳", restart: "Добре, почнімо заново! Яке питання?",
+    a_simpler: "🔍 Простіше", a_similar: "📝 Схожа", a_check: "✅ Перевір моє",
+    q_simpler: "Поясни простіше, як для школяра.", q_similar: "Дай схожу задачу для тренування.",
+    open: "🔍 Відкрити", png: "⬇️ PNG",
+    limit: "😔 Безкоштовні питання на сьогодні закінчилися.\nЗавтра будуть нові — або підключіть ⭐ Pro без обмежень.",
+    err: "Помилка, спробуйте ще раз.", net: "Немає зв'язку. Спробуйте ще раз.", img_err: "Не вдалося відкрити картинку",
+    quiz_t: "🧠 Тренажер", quiz_s: "Напишіть тему — я складу тест і одразу покажу, де помилки.",
+    quiz_ph: "Наприклад: квадратні рівняння", quiz_go: "Почати тест", quiz_wait: "Складаю тест… ⏳",
+    quiz_examples: ["Квадратні рівняння", "Закони Ньютона", "Дієприслівниковий зворот", "Історія України XX ст.", "Present Perfect", "Будова клітини"],
+    q_of: (i, n) => `Питання ${i} з ${n}`, next: "Далі →", finish: "Результат",
+    score: (c, n) => `🏁 Правильно: ${c} з ${n}`, again: "Ще тест", other: "Інша тема",
+    hist_empty: "Тут будуть ваші питання й відповіді.", hist_clear: "🗑 Очистити історію", hist_confirm: "Очистити всю історію?",
+    free: "🆓 Безкоштовно", plan_title: "Як будете користуватися?", plan_sub: "Pro можна купити будь-коли",
+    free_list: (n) => `✔️ ${n} питань на день\n✔️ Короткі відповіді\n✔️ Прості задачі`,
+    pro_list: "✅ Без ліміту\n✅ Найрозумніший ШІ\n✅ Детально, по кроках\n✅ Тести по 10 питань",
+    days: (n) => `${n} днів`, buy_pro: "⭐ Купити Pro", use_free: "Користуватися безкоштовно",
+    pay_sub: (n) => `${n} днів без обмежень`, pay_stars: (n) => `⭐ Оплатити ${n} зірок`, pay_card: (n) => `💳 Переказ ${n} ₽`,
+    promo_h: "🎟 Промокод", apply: "OK", invite_h: "🎁 Запросити друга",
+    invite_txt: (n) => `+3 дні Pro за кожного друга, який відкриє бота за посиланням. Вже запросили: ${n}`,
+    share: "📤 Поділитися посиланням", share_text: "Розв'язую задачі й готуюся до НМТ з цим ботом 👇",
+    close: "Закрити", cancel: "Скасувати", ok: "Добре",
+    step1: (n) => `Крок 1. Перекажіть ${n} ₽:`, step2: "Крок 2. Зробіть скриншот переказу й надішліть його:",
+    send_shot: "📸 Надіслати скриншот", sending: "Надсилаю…",
+    shot_sent: "Скриншот надіслано! Ми перевіримо оплату й увімкнемо Pro.\nВам прийде повідомлення від бота.",
+    paid: "🎉 Дякуємо! Pro увімкнено.", inv_err: "Не вдалося створити рахунок", card_na: "Оплата переказом недоступна",
+    settings: "⚙️ Налаштування", s_lang: "Мова", s_theme: "Тема", s_exam: "Підготовка до іспиту",
+    th_auto: "Як у Telegram", th_light: "☀️ Світла", th_dark: "🌙 Темна", oge: "🇷🇺 ОДЕ", ege: "🇷🇺 ЄДІ",
+    exam_note: "У режимі іспиту відповіді й тести — у форматі обраного іспиту.",
+    st_pro: (d) => `⭐ <b>Pro</b> до ${d}`, st_trial: (d) => `🎁 <b>Пробний Pro</b> до ${d}`,
+    st_free: (l, n) => `🆓 Залишилось <b>${l}</b> з ${n} сьогодні`,
+    subjects: ["Будь-який", "Математика", "Алгебра", "Геометрія", "Фізика", "Хімія", "Біологія", "Українська мова", "Українська література",
+      "Зарубіжна література", "Історія України", "Всесвітня історія", "Англійська мова", "Географія", "Інформатика", "Правознавство", "Економіка", "Креслення", "Опір матеріалів"],
+    c_area: "📏 Площа приміщення", c_len: "Довжина, м", c_wid: "Ширина, м", c_wallh: "Висота стін, м", c_open: "Прорізи (вікна, двері), м²",
+    c_conc: "🧱 Бетон", c_clen: "Довжина (для стрічки — периметр), м", c_thick: "Висота / товщина, м", c_count: "К-сть однакових елементів",
+    c_conc_note: "Запас 5%. Цемент для бетону М200 ≈ 290 кг/м³ (мішок 50 кг).",
+    c_brick: "🏗 Цегла для стіни", c_walllen: "Довжина стін, м", c_height: "Висота, м", c_masonry: "Товщина кладки, цеглин", c_bricktype: "Цегла", c_open2: "Прорізи, м²",
+    c_brick_note: "Витрата з урахуванням швів 10 мм + 5% на бій.",
+    c_tile: "🔲 Плитка", c_area_m2: "Площа, м²", c_reserve: "Запас, %", c_tl: "Плитка: довжина, см", c_tw: "Плитка: ширина, см", c_pack: "Штук в упаковці",
+    r_floor: "Підлога / стеля", r_perim: "Периметр", r_walls: "Стіни (без прорізів)", r_vol: "Об'єм кімнати", r_cvol: "Об'єм", r_res: "З запасом 5%",
+    r_cement: "Цемент (М200)", r_bags: "мішків", r_masonry: "Площа кладки", r_bricks: "Цегли", r_pcs: "шт", r_tiles: "Плиток", r_packs: "Упаковок", r_area_res: "Площа з запасом",
+    kg: "кг", m: "м",
+  },
+  en: {
+    tab_ask: "📚 Ask", tab_quiz: "🧠 Tests", tab_hist: "🕘 History", tab_calc: "🧮 Calcs",
+    empty_t: "I can help with any subject",
+    empty_s: "1️⃣ Pick a subject (optional)\n2️⃣ Type a question or tap 📎 to snap the task\n3️⃣ Tap ➤ and get the answer\n\n📐 I can draw too: “draw a 4×5 m room plan”, “plot y = x²”",
+    new_q: "↺ New question", photo_att: "Photo attached", remove: "remove",
+    ph_ask: "Type a question…", ph_check: "Paste the task and your solution…", ph_summary: "Text or photo to summarize…",
+    m_ask: "💬 Question", m_check: "✅ Check homework", m_summary: "📝 Notes",
+    photo_default: "Solve the task in the photo.", check_default: "Check the solution in the photo.", summary_default: "Make study notes from the photo.",
+    subj: "Subject", thinking: "Thinking… ⏳", restart: "OK, let's start over! What's your question?",
+    a_simpler: "🔍 Simpler", a_similar: "📝 Similar", a_check: "✅ Check mine",
+    q_simpler: "Explain it more simply, like for a school student.", q_similar: "Give me a similar problem to practice.",
+    open: "🔍 Open", png: "⬇️ PNG",
+    limit: "😔 You've used today's free questions.\nNew ones tomorrow — or get ⭐ Pro with no limits.",
+    err: "Error, please try again.", net: "No connection. Please try again.", img_err: "Couldn't open the image",
+    quiz_t: "🧠 Practice", quiz_s: "Type a topic — I'll make a test and show your mistakes right away.",
+    quiz_ph: "e.g. quadratic equations", quiz_go: "Start test", quiz_wait: "Making a test… ⏳",
+    quiz_examples: ["Quadratic equations", "Newton's laws", "Present Perfect", "World War II", "Cell structure", "Photosynthesis"],
+    q_of: (i, n) => `Question ${i} of ${n}`, next: "Next →", finish: "Result",
+    score: (c, n) => `🏁 Correct: ${c} of ${n}`, again: "Another test", other: "Other topic",
+    hist_empty: "Your questions and answers will appear here.", hist_clear: "🗑 Clear history", hist_confirm: "Clear all history?",
+    free: "🆓 Free", plan_title: "How will you use it?", plan_sub: "You can get Pro any time",
+    free_list: (n) => `✔️ ${n} questions a day\n✔️ Short answers\n✔️ Simple tasks`,
+    pro_list: "✅ No limits\n✅ Smartest AI\n✅ Step by step\n✅ 10-question tests",
+    days: (n) => `${n} days`, buy_pro: "⭐ Get Pro", use_free: "Use for free",
+    pay_sub: (n) => `${n} days unlimited`, pay_stars: (n) => `⭐ Pay ${n} stars`, pay_card: (n) => `💳 Bank transfer ${n} ₽`,
+    promo_h: "🎟 Promo code", apply: "OK", invite_h: "🎁 Invite a friend",
+    invite_txt: (n) => `+3 days of Pro for every friend who opens the bot via your link. Invited so far: ${n}`,
+    share: "📤 Share link", share_text: "I solve homework and prep for exams with this bot 👇",
+    close: "Close", cancel: "Cancel", ok: "OK",
+    step1: (n) => `Step 1. Transfer ${n} ₽:`, step2: "Step 2. Take a screenshot of the transfer and send it:",
+    send_shot: "📸 Send screenshot", sending: "Sending…",
+    shot_sent: "Screenshot sent! We'll check the payment and turn on Pro.\nThe bot will message you.",
+    paid: "🎉 Thank you! Pro is on.", inv_err: "Couldn't create the invoice", card_na: "Bank transfer isn't available",
+    settings: "⚙️ Settings", s_lang: "Language", s_theme: "Theme", s_exam: "Exam prep",
+    th_auto: "Like Telegram", th_light: "☀️ Light", th_dark: "🌙 Dark", oge: "🇷🇺 OGE", ege: "🇷🇺 EGE",
+    exam_note: "In exam mode, answers and tests follow the chosen exam format.",
+    st_pro: (d) => `⭐ <b>Pro</b> until ${d}`, st_trial: (d) => `🎁 <b>Pro trial</b> until ${d}`,
+    st_free: (l, n) => `🆓 <b>${l}</b> of ${n} left today`,
+    subjects: ["Any", "Math", "Algebra", "Geometry", "Physics", "Chemistry", "Biology", "English", "Literature", "History", "Geography",
+      "Computer science", "Economics", "Ukrainian", "Russian", "Technical drawing", "Strength of materials"],
+    c_area: "📏 Room area", c_len: "Length, m", c_wid: "Width, m", c_wallh: "Wall height, m", c_open: "Openings (windows, doors), m²",
+    c_conc: "🧱 Concrete", c_clen: "Length (strip footing — perimeter), m", c_thick: "Height / thickness, m", c_count: "Number of identical parts",
+    c_conc_note: "5% reserve. Cement for M200 concrete ≈ 290 kg/m³ (50 kg bag).",
+    c_brick: "🏗 Bricks for a wall", c_walllen: "Wall length, m", c_height: "Height, m", c_masonry: "Wall thickness, bricks", c_bricktype: "Brick", c_open2: "Openings, m²",
+    c_brick_note: "Includes 10 mm joints + 5% for breakage.",
+    c_tile: "🔲 Tiles", c_area_m2: "Area, m²", c_reserve: "Reserve, %", c_tl: "Tile length, cm", c_tw: "Tile width, cm", c_pack: "Tiles per pack",
+    r_floor: "Floor / ceiling", r_perim: "Perimeter", r_walls: "Walls (minus openings)", r_vol: "Room volume", r_cvol: "Volume", r_res: "With 5% reserve",
+    r_cement: "Cement (M200)", r_bags: "bags", r_masonry: "Masonry area", r_bricks: "Bricks", r_pcs: "pcs", r_tiles: "Tiles", r_packs: "Packs", r_area_res: "Area with reserve",
+    kg: "kg", m: "m",
+  },
+};
+const LOCALE = { ru: "ru-RU", uk: "uk-UA", en: "en-GB" };
+const userLang = tg?.initDataUnsafe?.user?.language_code || navigator.language || "ru";
+let lang = localStorage.getItem("lang") || (userLang.startsWith("uk") ? "uk" : /^(ru|be|kk)/.test(userLang) ? "ru" : userLang.startsWith("en") ? "en" : "ru");
+const t = (k, ...a) => { const v = L[lang][k] ?? L.ru[k]; return typeof v === "function" ? v(...a) : v; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const dateStr = (ms) => new Date(ms).toLocaleDateString(LOCALE[lang], { day: "numeric", month: "long" });
+
+let me = null;
 async function call(path, payload = {}) {
   const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ initData: tg?.initData || "", ...payload }) });
-  const data = await res.json().catch(() => ({ error: "Ошибка сети" }));
+  const data = await res.json().catch(() => ({ error: t("net") }));
   return { status: res.status, ...data };
 }
 
-// --- тариф ---
+// ---------- тема ----------
+let theme = localStorage.getItem("theme") || "auto";
+function applyTheme() {
+  if (theme === "auto") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", theme);
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  try { if (bg && tg?.setBackgroundColor) { tg.setBackgroundColor(bg); tg.setHeaderColor(bg); } } catch {}
+  segActive("segTheme", theme);
+}
+
+// ---------- язык интерфейса ----------
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i]").forEach((el) => { const v = t(el.dataset.i); if (typeof v === "string") el.textContent = v; });
+  $("freeList").textContent = t("free_list", me?.free_daily ?? 10);
+  $("promoIn").placeholder = "PROMO";
+  renderSubjects(); renderModes(); renderStatus(); renderHistory();
+  if (!$("chat").children.length || $("empty")) showEmpty();
+  if (!quiz) renderQuizStart();
+  runCalcs();
+  segActive("segLang", lang);
+}
+function segActive(id, v) { document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle("active", b.dataset.v === (v ?? ""))); }
+
+// ---------- тариф ----------
 function renderStatus() {
   if (!me) return;
   document.querySelectorAll(".pStars").forEach((e) => e.textContent = me.price_stars);
   document.querySelectorAll(".pRub").forEach((e) => e.textContent = me.price_rub);
-  document.querySelectorAll(".pDays").forEach((e) => e.textContent = me.pro_days);
-  document.querySelectorAll(".freeN").forEach((e) => e.textContent = me.free_daily);
+  $("pDaysTxt").textContent = t("days", me.pro_days);
+  $("paySub").textContent = t("pay_sub", me.pro_days);
+  $("payStars").textContent = t("pay_stars", me.price_stars);
+  $("payCard").textContent = t("pay_card", me.price_rub);
+  $("step1").textContent = t("step1", me.price_rub);
   $("payCard").hidden = !me.has_card;
-  if (me.plan === "pro") {
-    $("badge").innerHTML = `⭐ <b>Pro</b> до ${new Date(me.pro_until).toLocaleDateString("ru-RU")}`;
-    $("probtn").hidden = true;
-  } else {
-    $("badge").innerHTML = `🆓 Бесплатно · осталось <b>${me.left}</b> из ${me.free_daily} сегодня`;
-    $("probtn").hidden = false;
-  }
+  $("inviteTxt").textContent = t("invite_txt", me.refs || 0);
+  $("refLink").textContent = me.ref_link || "";
+  const exam = me.exam ? " · 🎓 " + ({ nmt: "НМТ", oge: lang === "uk" ? "ОДЕ" : "ОГЭ", ege: lang === "uk" ? "ЄДІ" : "ЕГЭ" }[me.exam]) : "";
+  if (me.plan === "pro") $("badge").innerHTML = (me.trial ? t("st_trial", dateStr(me.pro_until)) : t("st_pro", dateStr(me.pro_until))) + exam;
+  else $("badge").innerHTML = t("st_free", me.left, me.free_daily) + exam;
+  $("probtn").hidden = me.plan === "pro" && !me.trial;
+  segActive("segExam", me.exam || "");
 }
 async function loadMe() {
   const r = await call("/api/me");
   if (r.error) { $("badge").textContent = r.error; return; }
-  me = r; renderStatus();
+  me = r;
+  if (!localStorage.getItem("lang") && me.lang && L[me.lang]) lang = me.lang;
+  applyLang();
   if (me.plan !== "pro" && !localStorage.getItem("planChosen")) $("planSheet").classList.add("show");
 }
 
@@ -287,22 +526,24 @@ function openPay() {
   $("paySheet").classList.add("show");
 }
 document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => b.closest(".overlay").classList.remove("show"));
+document.querySelectorAll(".overlay").forEach((o) => o.addEventListener("click", (e) => { if (e.target === o) o.classList.remove("show"); }));
 $("probtn").onclick = openPay;
+$("gear").onclick = () => $("setSheet").classList.add("show");
 $("choosePro").onclick = () => { localStorage.setItem("planChosen", "1"); openPay(); };
 $("chooseFree").onclick = () => { localStorage.setItem("planChosen", "1"); $("planSheet").classList.remove("show"); };
 
 $("payStars").onclick = async () => {
   const r = await call("/api/invoice");
-  if (!r.link) return alertMsg(r.error || "Не удалось создать счёт");
+  if (!r.link) return alertMsg(r.error || t("inv_err"));
   if (tg?.openInvoice) {
     tg.openInvoice(r.link, (status) => {
-      if (status === "paid") { $("paySheet").classList.remove("show"); alertMsg("🎉 Спасибо! Pro включён."); setTimeout(loadMe, 1500); }
+      if (status === "paid") { $("paySheet").classList.remove("show"); alertMsg(t("paid")); setTimeout(loadMe, 1500); }
     });
   } else location.href = r.link;
 };
 $("payCard").onclick = async () => {
   const r = await call("/api/card");
-  if (!r.details) return alertMsg(r.error || "Оплата переводом недоступна");
+  if (!r.details) return alertMsg(r.error || t("card_na"));
   $("cardDetails").textContent = r.details;
   $("payChoose").hidden = true; $("payCardBox").hidden = false;
 };
@@ -310,66 +551,124 @@ $("sendReceipt").onclick = () => $("receiptFile").click();
 $("receiptFile").onchange = async () => {
   const f = $("receiptFile").files[0]; $("receiptFile").value = "";
   if (!f) return;
-  $("sendReceipt").disabled = true; $("sendReceipt").textContent = "Отправляю…";
+  $("sendReceipt").disabled = true; $("sendReceipt").textContent = t("sending");
   try {
     const r = await call("/api/receipt", { image: await compress(f) });
     if (r.ok) { $("payCardBox").hidden = true; $("payDone").hidden = false; }
-    else alertMsg(r.error || "Не удалось отправить");
-  } catch { alertMsg("Не удалось открыть картинку"); }
-  $("sendReceipt").disabled = false; $("sendReceipt").textContent = "📸 Отправить скриншот";
+    else alertMsg(r.error || t("err"));
+  } catch { alertMsg(t("img_err")); }
+  $("sendReceipt").disabled = false; $("sendReceipt").textContent = t("send_shot");
+};
+$("promoBtn").onclick = async () => {
+  const code = $("promoIn").value.trim();
+  if (!code) return;
+  const r = await call("/api/promo", { code });
+  alertMsg(r.text || r.error || t("err"));
+  if (r.ok) { $("promoIn").value = ""; $("paySheet").classList.remove("show"); loadMe(); }
+};
+$("shareBtn").onclick = () => {
+  if (!me?.ref_link) return;
+  const url = `https://t.me/share/url?url=${encodeURIComponent(me.ref_link)}&text=${encodeURIComponent(t("share_text"))}`;
+  tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
 };
 
-// --- вкладки ---
-document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === b));
-  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + b.dataset.page));
-  tg?.HapticFeedback?.selectionChanged();
+// ---------- настройки ----------
+document.querySelectorAll("#segLang button").forEach((b) => b.onclick = () => {
+  lang = b.dataset.v; localStorage.setItem("lang", lang); applyLang();
+  call("/api/settings", { lang });
+});
+document.querySelectorAll("#segTheme button").forEach((b) => b.onclick = () => {
+  theme = b.dataset.v; localStorage.setItem("theme", theme); applyTheme();
+});
+document.querySelectorAll("#segExam button").forEach((b) => b.onclick = () => {
+  const exam = b.dataset.v || null;
+  if (me) { me.exam = exam; renderStatus(); }
+  call("/api/settings", { exam });
 });
 
-// --- предметы ---
-const SUBJECTS = ["Любой", "Математика", "Геометрия", "Физика", "Химия", "Биология", "Русский язык", "Українська мова",
-  "Английский", "Литература", "История", "Обществознание", "География", "Информатика", "Экономика", "Черчение", "Сопромат"];
-let subject = "Любой";
-SUBJECTS.forEach((s) => {
-  const b = document.createElement("button");
-  b.className = "chip" + (s === subject ? " active" : ""); b.textContent = s;
-  b.onclick = () => { subject = s; document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === b)); };
-  $("subjects").appendChild(b);
-});
+// ---------- вкладки ----------
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x.dataset.page === name));
+  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + name));
+}
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => { showTab(b.dataset.page); tg?.HapticFeedback?.selectionChanged(); });
 
-// --- чат ---
+// ---------- предметы и режимы ----------
+let subjectIdx = 0, mode = "ask";
+function renderSubjects() {
+  const box = $("subjects"); box.innerHTML = "";
+  t("subjects").forEach((s, i) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (i === subjectIdx ? " active" : ""); b.textContent = s;
+    b.onclick = () => { subjectIdx = i; renderSubjects(); };
+    box.appendChild(b);
+  });
+}
+function renderModes() {
+  const box = $("modes"); box.innerHTML = "";
+  ["ask", "check", "summary"].forEach((m) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (m === mode ? " active" : ""); b.textContent = t("m_" + m);
+    b.onclick = () => { mode = m; renderModes(); input.focus(); };
+    box.appendChild(b);
+  });
+  $("input").placeholder = t("ph_" + mode);
+}
+
+// ---------- ответы: markdown → html ----------
+function md(src) {
+  let s = esc(String(src).replace(/\\[()[\]]/g, ""));
+  const blocks = [];
+  s = s.replace(/```[a-z]*\n?([\s\S]*?)```/g, (_, c) => `\u0000${blocks.push(`<pre>${c.trim()}</pre>`) - 1}\u0000`);
+  s = s.replace(/^[ \t]*#{1,6}[ \t]+(.+)$/gm, "<b>$1</b>")
+    .replace(/^[ \t]*[-*][ \t]+/gm, "• ")
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/__(.+?)__/g, "<b>$1</b>")
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<i>$2</i>")
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\|\|([\s\S]+?)\|\|/g, '<span class="spoiler">$1</span>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[i]);
+}
+document.addEventListener("click", (e) => { if (e.target.classList?.contains("spoiler")) e.target.classList.add("open"); });
+
+// ---------- чат ----------
 const chat = $("chat"), input = $("input"), sendBtn = $("send");
-let history = [], image = null, busy = false;
+let convo = { id: null, msgs: [] }, image = null, busy = false;
 
-function bubble(cls, text, img) {
+function showEmpty() {
+  chat.innerHTML = `<div class="empty" id="empty"><div class="big">🎓</div><b>${esc(t("empty_t"))}</b><div class="steps">${esc(t("empty_s"))}</div></div>`;
+}
+function bubble(cls, text, img, html) {
   $("empty")?.remove();
   const d = document.createElement("div");
   d.className = "msg " + cls;
   if (img) { const i = document.createElement("img"); i.src = img; d.appendChild(i); }
-  if (text) d.appendChild(document.createTextNode(text));
+  if (html) d.insertAdjacentHTML("beforeend", html);
+  else if (text) d.appendChild(document.createTextNode(text));
   chat.appendChild(d);
   chat.scrollTop = chat.scrollHeight;
   return d;
 }
+function answerActions() {
+  chat.querySelectorAll(".actions").forEach((a) => a.remove());
+  const box = document.createElement("div"); box.className = "actions";
+  [["a_simpler", () => send({ text: t("q_simpler"), task: "simpler" })],
+   ["a_similar", () => send({ text: t("q_similar"), task: "similar" })],
+   ["a_check", () => { mode = "check"; renderModes(); input.focus(); }]].forEach(([k, fn]) => {
+    const b = document.createElement("button"); b.textContent = t(k); b.onclick = fn; box.appendChild(b);
+  });
+  chat.appendChild(box); chat.scrollTop = chat.scrollHeight;
+}
 
-// Показываем чертёж (SVG в <img> — скрипты внутри не выполняются) + кнопки «открыть» и «скачать».
+// Чертёж: SVG в <img> (скрипты внутри не выполняются) + «открыть» и «скачать PNG».
 function drawing(svg) {
   const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-  const box = document.createElement("div");
-  box.className = "drawing";
-  const img = document.createElement("img");
-  img.src = url; img.alt = "Чертёж";
-  img.onclick = () => openFull(url);
-  const acts = document.createElement("div");
-  acts.className = "acts";
-  const open = document.createElement("button"); open.className = "linkbtn"; open.textContent = "🔍 Открыть";
-  open.onclick = () => openFull(url);
-  const png = document.createElement("button"); png.className = "linkbtn"; png.textContent = "⬇️ Скачать PNG";
-  png.onclick = () => downloadPng(svg);
-  acts.append(open, png);
-  box.append(img, acts);
-  chat.appendChild(box);
-  chat.scrollTop = chat.scrollHeight;
+  const box = document.createElement("div"); box.className = "drawing";
+  const img = document.createElement("img"); img.src = url; img.alt = "SVG"; img.onclick = () => openFull(url);
+  const acts = document.createElement("div"); acts.className = "acts";
+  const open = document.createElement("button"); open.className = "linkbtn"; open.textContent = t("open"); open.onclick = () => openFull(url);
+  const png = document.createElement("button"); png.className = "linkbtn"; png.textContent = t("png"); png.onclick = () => downloadPng(svg);
+  acts.append(open, png); box.append(img, acts);
+  chat.appendChild(box); chat.scrollTop = chat.scrollHeight;
 }
 function openFull(url) {
   const w = window.open();
@@ -383,7 +682,7 @@ function downloadPng(svg) {
     c.width = 1600; c.height = Math.round((img.height || 600) * k);
     const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
-    const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = "chertezh.png"; a.click();
+    const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = "drawing.png"; a.click();
   };
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
@@ -395,8 +694,7 @@ function compress(file) {
       const k = Math.min(1, 1600 / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      const ctx = c.getContext("2d");
-      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
       ctx.drawImage(img, 0, 0, c.width, c.height);
       resolve(c.toDataURL("image/jpeg", 0.88));
       URL.revokeObjectURL(img.src);
@@ -411,88 +709,198 @@ $("file").onchange = async () => {
   const f = $("file").files[0]; $("file").value = "";
   if (!f) return;
   try { image = await compress(f); $("previewImg").src = image; $("preview").style.display = "flex"; }
-  catch { alertMsg("Не удалось открыть картинку"); }
+  catch { alertMsg(t("img_err")); }
 };
 $("removeImg").onclick = () => { image = null; $("preview").style.display = "none"; };
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
 input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) { e.preventDefault(); send(); } });
-sendBtn.onclick = send;
+sendBtn.onclick = () => send();
 $("newtask").onclick = () => {
-  history = []; chat.innerHTML = ""; $("newtask").hidden = true;
-  bubble("bot", "Хорошо, начнём заново! Какой вопрос?");
+  convo = { id: null, msgs: [] }; chat.innerHTML = ""; $("newtask").hidden = true;
+  bubble("bot", t("restart"));
 };
 
-async function send() {
+// opts: { text, task } — для кнопок «Проще» / «Похожая»
+async function send(opts = {}) {
   if (busy) return;
-  const typed = input.value.trim();
-  if (!typed && !image) return;
-  let text = typed || "Реши задание на фото.";
-  if (subject !== "Любой") text = `Предмет: ${subject}.\n${text}`;
-  const img = image;
+  const typed = opts.text ?? input.value.trim();
+  const img = opts.text ? null : image;
+  if (!typed && !img) return;
+  const task = opts.task || (mode === "ask" ? null : mode);
+  let text = typed || (mode === "check" ? t("check_default") : mode === "summary" ? t("summary_default") : t("photo_default"));
+  if (subjectIdx > 0 && !opts.text) text = `${t("subj")}: ${t("subjects")[subjectIdx]}.\n${text}`;
   bubble("user", typed, img);
-  input.value = ""; input.style.height = "auto";
-  image = null; $("preview").style.display = "none";
-  history.push({ role: "user", text: img ? "[прикреплено фото]\n" + text : text });
+  if (!opts.text) { input.value = ""; input.style.height = "auto"; image = null; $("preview").style.display = "none"; }
+  const history = convo.msgs.map((m) => ({ role: m.role, text: m.text }));
+  history.push({ role: "user", text: img ? "[фото]\n" + text : text });
+  chat.querySelectorAll(".actions").forEach((a) => a.remove());
 
   busy = true; sendBtn.disabled = true;
-  const wait = bubble("bot typing", "Думаю… ⏳");
+  const wait = bubble("bot typing", t("thinking"));
   try {
-    const r = await call("/api/solve", { messages: history, image: img });
+    const r = await call("/api/solve", { messages: history.slice(-20), image: img, task });
     wait.remove();
     if (r.answer || r.svgs?.length) {
-      history.push({ role: "assistant", text: r.full || r.answer });
-      if (r.answer) bubble("bot", r.answer);
+      convo.msgs.push({ role: "user", text: history[history.length - 1].text, shown: typed });
+      convo.msgs.push({ role: "assistant", text: r.full || r.answer, answer: r.answer, svgs: r.svgs || [] });
+      if (r.answer) bubble("bot", "", null, md(r.answer));
       (r.svgs || []).forEach(drawing);
+      answerActions();
       $("newtask").hidden = false;
+      if (mode !== "ask") { mode = "ask"; renderModes(); }
+      saveConvo();
       if (me && r.plan === "free") { me.left = r.left; renderStatus(); }
       tg?.HapticFeedback?.notificationOccurred("success");
     } else if (r.status === 402) {
-      history.pop();
-      bubble("err", "😔 Бесплатные вопросы на сегодня закончились.\nЗавтра будут новые — или подключите ⭐ Pro без ограничений.");
+      bubble("err", t("limit"));
       if (me) { me.left = 0; renderStatus(); }
       openPay();
-    } else {
-      history.pop();
-      bubble("err", r.error || "Ошибка, попробуйте ещё раз.");
-    }
+    } else bubble("err", r.error || t("err"));
   } catch {
-    wait.remove(); history.pop();
-    bubble("err", "Нет связи. Попробуйте ещё раз.");
+    wait.remove(); bubble("err", t("net"));
   } finally {
     busy = false; sendBtn.disabled = false;
   }
 }
 
-// --- калькуляторы ---
-const fmt = (x, d = 2) => Number.isFinite(x) ? x.toLocaleString("ru-RU", { maximumFractionDigits: d }) : "—";
+// ---------- история (хранится на телефоне) ----------
+const loadHist = () => { try { return JSON.parse(localStorage.getItem("hist") || "[]"); } catch { return []; } };
+function saveConvo() {
+  if (!convo.id) convo.id = Date.now();
+  let h = [{ id: convo.id, ts: Date.now(), msgs: convo.msgs.slice(-30) }, ...loadHist().filter((x) => x.id !== convo.id)].slice(0, 40);
+  while (h.length) {
+    try { localStorage.setItem("hist", JSON.stringify(h)); break; } catch { h = h.slice(0, -1); } // переполнение — удаляем самое старое
+  }
+  renderHistory();
+}
+function renderHistory() {
+  const box = $("histBox"); const h = loadHist();
+  if (!h.length) { box.innerHTML = `<div class="empty"><div class="big">🕘</div>${esc(t("hist_empty"))}</div>`; return; }
+  box.innerHTML = "";
+  h.forEach((item) => {
+    const first = item.msgs.find((m) => m.role === "user");
+    const b = document.createElement("button"); b.className = "hitem";
+    b.innerHTML = `<small>${esc(new Date(item.ts).toLocaleString(LOCALE[lang], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><span>${esc((first?.shown || first?.text || "📷").slice(0, 120))}</span>`;
+    b.onclick = () => openConvo(item);
+    box.appendChild(b);
+  });
+  const clr = document.createElement("button"); clr.className = "bigbtn ghost"; clr.textContent = t("hist_clear");
+  clr.onclick = () => {
+    const doIt = () => { localStorage.removeItem("hist"); renderHistory(); };
+    tg?.showConfirm ? tg.showConfirm(t("hist_confirm"), (ok) => ok && doIt()) : confirm(t("hist_confirm")) && doIt();
+  };
+  box.appendChild(clr);
+}
+function openConvo(item) {
+  convo = { id: item.id, msgs: item.msgs };
+  chat.innerHTML = "";
+  for (const m of item.msgs) {
+    if (m.role === "user") bubble("user", m.shown || m.text);
+    else { if (m.answer) bubble("bot", "", null, md(m.answer)); (m.svgs || []).forEach(drawing); }
+  }
+  if (!item.msgs.length) showEmpty(); else { answerActions(); $("newtask").hidden = false; }
+  showTab("solve");
+}
+
+// ---------- тренажёр ----------
+let quiz = null;
+function renderQuizStart(topic = "") {
+  quiz = null;
+  const box = $("quizBox");
+  box.innerHTML = `<div class="empty" style="margin:12px 0"><div class="big">🧠</div><b>${esc(t("quiz_t"))}</b>${esc(t("quiz_s"))}</div>
+    <input class="textin" id="qTopic" placeholder="${esc(t("quiz_ph"))}" value="${esc(topic)}">
+    <button class="bigbtn main" id="qGo">${esc(t("quiz_go"))}</button>
+    <div class="chips" id="qEx" style="flex-wrap:wrap;padding:12px 0"></div>`;
+  t("quiz_examples").forEach((ex) => {
+    const c = document.createElement("button"); c.className = "chip"; c.textContent = ex;
+    c.onclick = () => { $("qTopic").value = ex; startQuiz(); };
+    $("qEx").appendChild(c);
+  });
+  $("qGo").onclick = startQuiz;
+  $("qTopic").onkeydown = (e) => { if (e.key === "Enter") startQuiz(); };
+}
+async function startQuiz() {
+  const topic = $("qTopic").value.trim();
+  if (!topic) return $("qTopic").focus();
+  const box = $("quizBox");
+  box.innerHTML = `<div class="empty" style="margin-top:40px">${esc(t("quiz_wait"))}</div>`;
+  try {
+    const r = await call("/api/quiz", { topic });
+    if (r.status === 402) { renderQuizStart(topic); quizErr(t("limit")); if (me) { me.left = 0; renderStatus(); } return openPay(); }
+    if (!r.quiz?.length) { renderQuizStart(topic); return quizErr(r.error || t("err")); }
+    if (me && r.plan === "free") { me.left = r.left; renderStatus(); }
+    quiz = { topic, items: r.quiz, i: 0, correct: 0 };
+    renderQuestion();
+  } catch { renderQuizStart(topic); quizErr(t("net")); }
+}
+function quizErr(text) {
+  const d = document.createElement("div"); d.className = "msg err"; d.style.margin = "12px auto"; d.textContent = text;
+  $("quizBox").appendChild(d);
+}
+function renderQuestion() {
+  const q = quiz.items[quiz.i], n = quiz.items.length;
+  const box = $("quizBox"); box.innerHTML = "";
+  const card = document.createElement("div"); card.className = "qcard";
+  card.innerHTML = `<div class="num">${esc(t("q_of", quiz.i + 1, n))}</div><div class="q">${esc(q.question)}</div>`;
+  const next = document.createElement("button"); next.className = "bigbtn main"; next.hidden = true;
+  next.textContent = quiz.i + 1 < n ? t("next") : t("finish");
+  next.onclick = () => { quiz.i++; quiz.i < n ? renderQuestion() : renderScore(); };
+  q.options.forEach((o, idx) => {
+    const b = document.createElement("button"); b.className = "opt"; b.textContent = o;
+    b.onclick = () => {
+      if (!next.hidden) return;
+      card.querySelectorAll(".opt")[q.correct].classList.add("right");
+      if (idx === q.correct) { quiz.correct++; tg?.HapticFeedback?.notificationOccurred("success"); }
+      else { b.classList.add("wrong"); tg?.HapticFeedback?.notificationOccurred("error"); }
+      if (q.explanation) { const e = document.createElement("div"); e.className = "expl"; e.textContent = "💡 " + q.explanation; card.appendChild(e); }
+      next.hidden = false;
+    };
+    card.appendChild(b);
+  });
+  box.append(card, next);
+}
+function renderScore() {
+  const n = quiz.items.length, c = quiz.correct, topic = quiz.topic;
+  const box = $("quizBox");
+  box.innerHTML = `<div class="empty" style="margin-top:30px"><div class="big">${c === n ? "🏆" : c >= n * 0.7 ? "👍" : "💪"}</div><div class="score">${esc(t("score", c, n))}</div></div>`;
+  const again = document.createElement("button"); again.className = "bigbtn main"; again.textContent = t("again");
+  again.onclick = () => { renderQuizStart(topic); startQuiz(); };
+  const other = document.createElement("button"); other.className = "bigbtn ghost"; other.textContent = t("other");
+  other.onclick = () => renderQuizStart();
+  box.append(again, other);
+}
+
+// ---------- калькуляторы ----------
+const fmt = (x, d = 2) => Number.isFinite(x) ? x.toLocaleString(LOCALE[lang], { maximumFractionDigits: d }) : "—";
 const calcs = {
   area: (v) => {
     const floor = v.l * v.w, walls = 2 * (v.l + v.w) * v.h - v.o;
-    return `Пол / потолок: ${fmt(floor)} м²\nПериметр: ${fmt(2 * (v.l + v.w))} м\nСтены (без проёмов): ${fmt(Math.max(walls, 0))} м²\nОбъём комнаты: ${fmt(floor * v.h)} м³`;
+    return `${t("r_floor")}: ${fmt(floor)} м²\n${t("r_perim")}: ${fmt(2 * (v.l + v.w))} ${t("m")}\n${t("r_walls")}: ${fmt(Math.max(walls, 0))} м²\n${t("r_vol")}: ${fmt(floor * v.h)} м³`;
   },
   concrete: (v) => {
-    const vol = v.l * v.w * v.h * (v.n || 1), withReserve = vol * 1.05, cement = withReserve * 290;
-    return `Объём: ${fmt(vol)} м³\nС запасом 5%: ${fmt(withReserve)} м³\nЦемент (М200): ≈ ${fmt(cement, 0)} кг ≈ ${fmt(Math.ceil(cement / 50), 0)} мешков`;
+    const vol = v.l * v.w * v.h * (v.n || 1), res = vol * 1.05, cement = res * 290;
+    return `${t("r_cvol")}: ${fmt(vol)} м³\n${t("r_res")}: ${fmt(res)} м³\n${t("r_cement")}: ≈ ${fmt(cement, 0)} ${t("kg")} ≈ ${fmt(Math.ceil(cement / 50), 0)} ${t("r_bags")}`;
   },
   brick: (v) => {
     const s = Math.max(v.l * v.h - v.o, 0), n = s * v.k * (v.t / 0.5) * 1.05; // норма k — на 1 м² кладки в 0,5 кирпича
-    return `Площадь кладки: ${fmt(s)} м²\nКирпича: ≈ ${fmt(Math.ceil(n), 0)} шт`;
+    return `${t("r_masonry")}: ${fmt(s)} м²\n${t("r_bricks")}: ≈ ${fmt(Math.ceil(n), 0)} ${t("r_pcs")}`;
   },
   tile: (v) => {
     const one = (v.a / 100) * (v.b / 100), n = Math.ceil((v.s * (1 + v.z / 100)) / one);
-    return `Плиток: ${fmt(n, 0)} шт\nУпаковок: ${fmt(Math.ceil(n / v.p), 0)}\nПлощадь с запасом: ${fmt(v.s * (1 + v.z / 100))} м²`;
+    return `${t("r_tiles")}: ${fmt(n, 0)} ${t("r_pcs")}\n${t("r_packs")}: ${fmt(Math.ceil(n / v.p), 0)}\n${t("r_area_res")}: ${fmt(v.s * (1 + v.z / 100))} м²`;
   },
 };
-document.querySelectorAll("[data-calc]").forEach((card) => {
-  const run = () => {
-    const v = {};
-    card.querySelectorAll("input, select").forEach((el) => v[el.name] = parseFloat(String(el.value).replace(",", ".")) || 0);
-    card.querySelector(".result").textContent = calcs[card.dataset.calc](v);
-  };
-  card.addEventListener("input", run);
-  run();
-});
+function runCalc(card) {
+  const v = {};
+  card.querySelectorAll("input, select").forEach((el) => v[el.name] = parseFloat(String(el.value).replace(",", ".")) || 0);
+  card.querySelector(".result").textContent = calcs[card.dataset.calc](v);
+}
+function runCalcs() { document.querySelectorAll("[data-calc]").forEach(runCalc); }
+document.querySelectorAll("[data-calc]").forEach((card) => card.addEventListener("input", () => runCalc(card)));
 
+applyTheme();
+tg?.onEvent?.("themeChanged", applyTheme);
+applyLang();
 loadMe();
 </script>
 </body>

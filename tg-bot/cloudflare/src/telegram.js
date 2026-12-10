@@ -1,3 +1,5 @@
+import { mdToHtml, mdToPlain } from "./md.js";
+
 // Обёртки над Telegram Bot API.
 
 export async function tg(env, method, body) {
@@ -25,21 +27,25 @@ export async function sendPhotoDataUrl(env, chatId, dataUrl, caption, replyMarku
   return res.json();
 }
 
-const TG_LIMIT = 4000;
+const TG_LIMIT = 3500;
 
+// Длинный ответ: режем по абзацам, форматируем Markdown -> HTML; если HTML не принят — отправляем простым текстом.
 export async function sendLong(env, chatId, text, extra = {}) {
   const parts = [];
   while (text.length > 0) {
     let cut = text.length;
     if (text.length > TG_LIMIT) {
-      cut = text.lastIndexOf("\n", TG_LIMIT);
+      cut = text.lastIndexOf("\n\n", TG_LIMIT);
+      if (cut < TG_LIMIT / 2) cut = text.lastIndexOf("\n", TG_LIMIT);
       if (cut < TG_LIMIT / 2) cut = TG_LIMIT;
     }
     parts.push(text.slice(0, cut));
     text = text.slice(cut).replace(/^\n+/, "");
   }
   for (let i = 0; i < parts.length; i++) {
-    await tg(env, "sendMessage", { chat_id: chatId, text: parts[i], ...(i === parts.length - 1 ? extra : {}) });
+    const more = i === parts.length - 1 ? extra : {};
+    const r = await tg(env, "sendMessage", { chat_id: chatId, text: mdToHtml(parts[i]), parse_mode: "HTML", ...more });
+    if (!r.ok) await tg(env, "sendMessage", { chat_id: chatId, text: mdToPlain(parts[i]), ...more });
   }
 }
 
@@ -65,5 +71,18 @@ export async function sendBytes(env, method, field, chatId, bytes, filename, mim
   const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, { method: "POST", body: form });
   const data = await res.json().catch(() => ({ ok: false }));
   if (!data.ok) console.error(`Telegram ${method} failed:`, data.description);
+  return data;
+}
+
+// Несколько документов одним сообщением-альбомом (SVG + DXF).
+export async function sendDocGroup(env, chatId, files, caption) {
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  const media = files.map((f, i) => ({ type: "document", media: `attach://f${i}`, ...(i === files.length - 1 && caption ? { caption } : {}) }));
+  form.append("media", JSON.stringify(media));
+  files.forEach((f, i) => form.append(`f${i}`, new Blob([f.bytes], { type: f.mime }), f.name));
+  const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMediaGroup`, { method: "POST", body: form });
+  const data = await res.json().catch(() => ({ ok: false }));
+  if (!data.ok) console.error("Telegram sendMediaGroup failed:", data.description);
   return data;
 }
