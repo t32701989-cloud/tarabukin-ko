@@ -1,10 +1,15 @@
 // Один Durable Object на чат: очередь заданий и история диалога.
 // Каждое задание обрабатывается в отдельном вызове alarm() — так не упираемся в лимит 50 запросов на вызов.
 import { DurableObject } from "cloudflare:workers";
-import { solve, makeQuiz, transcribe, isLimitError } from "./ai.js";
+import { solve, makeQuiz, makeCards, makePlan, speak, transcribe, isLimitError } from "./ai.js";
 import { tg, sendLong, downloadFile, sendBytes, sendDocGroup } from "./telegram.js";
 import { extractSvgs, svgToPng, svgToDxf, sanitize } from "./svg.js";
-import { t } from "./i18n.js";
+import { expandPlots, parseSpec, plotSvg } from "./plot.js";
+import { makePdf } from "./pdf.js";
+import { t, date } from "./i18n.js";
+
+const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const registry = (env) => env.REGISTRY.get(env.REGISTRY.idFromName("global"));
 
 const MAX_HISTORY = 20;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -19,6 +24,7 @@ export class ChatSession extends DurableObject {
   }
 
   // job: { type: "ask", msg, ctx } | { type: "action", chatId, action, ctx } | { type: "quiz", chatId, userId, topic, count, ctx }
+  //    | { type: "review" | "plan" | "cards" | "plot", chatId, userId, text?, ctx }
   async enqueue(job) {
     const queue = (await this.ctx.storage.get("queue")) || [];
     queue.push(job);
@@ -37,6 +43,11 @@ export class ChatSession extends DurableObject {
     const chatId = job.chatId ?? job.msg?.chat?.id;
     try {
       if (job.type === "quiz") await this.runQuiz(job);
+      else if (job.type === "review") await this.runReview(job);
+      else if (job.type === "plan") await this.runPlan(job);
+      else if (job.type === "cards") await this.runCards(job, job.text);
+      else if (job.type === "plot") await this.runPlot(job);
+      else if (job.type === "action" && ["pdf", "cards", "tts"].includes(job.action)) await this.runAnswerTool(job);
       else await this.process(job);
     } catch (e) {
       console.error("job failed", e?.stack || e);
@@ -119,11 +130,14 @@ export class ChatSession extends DurableObject {
     return messages;
   }
 
-  answerButtons(lang) {
-    return { inline_keyboard: [
-      [{ text: t(lang, "btn_simpler"), callback_data: "act:simpler" }, { text: t(lang, "btn_similar"), callback_data: "act:similar" }],
-      [{ text: t(lang, "btn_check"), callback_data: "act:check" }],
-    ] };
+  answerButtons(lang, group) {
+    const rows = [[{ text: t(lang, "btn_simpler"), callback_data: "act:simpler" }, { text: t(lang, "btn_similar"), callback_data: "act:similar" }]];
+    if (group) return { inline_keyboard: rows };
+    rows.push([{ text: t(lang, "btn_check"), callback_data: "act:check" }, { text: t(lang, "btn_pdf"), callback_data: "act:pdf" }]);
+    rows.push(lang === "en"
+      ? [{ text: t(lang, "btn_cards"), callback_data: "act:cards" }, { text: t(lang, "btn_tts"), callback_data: "act:tts" }]
+      : [{ text: t(lang, "btn_cards"), callback_data: "act:cards" }]);
+    return { inline_keyboard: rows };
   }
 
   async process(job) {
@@ -166,16 +180,24 @@ export class ChatSession extends DurableObject {
     }
     stopTyping();
 
-    const { text, svgs } = extractSvgs(answer);
-    const buttons = this.answerButtons(lang);
+    const { text, svgs } = extractSvgs(expandPlots(answer, lang));
+    const buttons = this.answerButtons(lang, ctx.group);
     if (text) await sendLong(this.env, chatId, text, svgs.length ? {} : { reply_markup: buttons });
     for (let i = 0; i < Math.min(svgs.length, 2); i++) await this.sendDrawing(chatId, svgs[i], i + 1, lang);
     if (svgs.length) await tg(this.env, "sendMessage", { chat_id: chatId, text: "👇", reply_markup: buttons });
   }
 
-  // Чертёж: PNG-картинка + файлы SVG и DXF одним альбомом.
+  // Чертёж: PNG-картинка + файлы SVG и DXF одним альбомом. График функции — только картинка.
   async sendDrawing(chatId, svgRaw, n, lang) {
     const svg = sanitize(svgRaw);
+    if (svg.includes('data-plot="1"')) {
+      try {
+        const r = await sendBytes(this.env, "sendPhoto", "photo", chatId, await svgToPng(svg), `grafik-${n}.png`, "image/png", t(lang, "plot_caption"));
+        if (r.ok) return;
+      } catch (e) {
+        console.error("plot render failed", e?.message);
+      }
+    }
     let rendered = false;
     try {
       const png = await svgToPng(svg);
@@ -222,9 +244,129 @@ export class ChatSession extends DurableObject {
         explanation: q.explanation || undefined,
         is_anonymous: false,
       });
-      if (r.ok) polls.push({ id: r.result.poll.id, correct: q.correct });
+      if (r.ok) polls.push({ id: r.result.poll.id, correct: q.correct, q });
     }
-    const reg = this.env.REGISTRY.get(this.env.REGISTRY.idFromName("global"));
-    await reg.startQuiz(userId, chatId, polls);
+    await registry(this.env).startQuiz(userId, chatId, polls, "quiz");
   }
+
+  // Повтор ошибок: вопросы, в которых ошибся раньше, снова приходят викторинами.
+  async runReview(job) {
+    const { chatId, userId, ctx } = job;
+    const reg = registry(this.env);
+    const r = await reg.getReview(userId, 10);
+    if (!r.items.length) {
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "review_none", r.next ? date(r.next, ctx.lang) : null) });
+      return;
+    }
+    await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "review_start", r.items.length) });
+    const polls = [];
+    for (let i = 0; i < r.items.length; i++) {
+      const m = r.items[i];
+      const res = await tg(this.env, "sendPoll", {
+        chat_id: chatId, question: `🔁 ${i + 1}/${r.items.length}. ${m.question}`.slice(0, 300),
+        options: m.options.map((o) => ({ text: o })), type: "quiz", correct_option_id: m.correct,
+        explanation: m.explanation || undefined, is_anonymous: false,
+      });
+      if (res.ok) polls.push({ id: res.result.poll.id, correct: m.correct, mid: m.id });
+    }
+    await reg.startQuiz(userId, chatId, polls, "review");
+  }
+
+  // План подготовки: ИИ выделяет дату, предмет и темы, реестр раскладывает их по дням.
+  async runPlan(job) {
+    const { chatId, userId, ctx, text } = job;
+    await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "plan_wait") });
+    const stop = this.startTyping(chatId);
+    let plan = null;
+    try {
+      const p = await makePlan(this.env, ctx, text);
+      if (p) plan = await registry(this.env).setPlan(userId, p);
+    } catch (e) {
+      console.error("plan failed", e?.message);
+    }
+    stop();
+    if (!plan) { await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "plan_fail") }); return; }
+    await tg(this.env, "sendMessage", {
+      chat_id: chatId, parse_mode: "HTML", text: t(ctx.lang, "plan_text", plan, planList(plan, ctx.lang)),
+      reply_markup: { inline_keyboard: [[{ text: t(ctx.lang, "btn_plan_delete"), callback_data: "plan:delete" }]] },
+    });
+  }
+
+  // Карточки: из темы или из последнего ответа бота.
+  async runCards(job, source) {
+    const { chatId, ctx } = job;
+    const stop = this.startTyping(chatId);
+    let cards = [];
+    try { cards = await makeCards(this.env, ctx, source, ctx.plan === "pro" ? 15 : 8); } catch (e) { console.error("cards failed", e?.message); }
+    stop();
+    if (!cards.length) { await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "cards_fail") }); return; }
+    const blocks = cards.map((c, i) => `${i + 1}. ❓ <b>${escHtml(c.q)}</b>\n💡 <tg-spoiler>${escHtml(c.a)}</tg-spoiler>`);
+    let msg = t(ctx.lang, "cards_head", cards.length);
+    for (const b of blocks) {
+      if (msg.length + b.length > 3800) { await tg(this.env, "sendMessage", { chat_id: chatId, text: msg, parse_mode: "HTML" }); msg = ""; }
+      msg += (msg ? "\n\n" : "") + b;
+    }
+    if (msg) await tg(this.env, "sendMessage", { chat_id: chatId, text: msg, parse_mode: "HTML" });
+  }
+
+  // Точный график по команде /plot.
+  async runPlot(job) {
+    const { chatId, ctx, text } = job;
+    let svg;
+    try { svg = plotSvg(parseSpec(text), { sep: ctx.lang === "en" ? "," : ";" }); } catch (e) {
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "plot_fail", e.message) });
+      return;
+    }
+    const r = await sendBytes(this.env, "sendPhoto", "photo", chatId, await svgToPng(svg), "grafik.png", "image/png", t(ctx.lang, "plot_caption"));
+    if (!r.ok) await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "error") });
+  }
+
+  // Кнопки под ответом: PDF, карточки, озвучка — по последнему ответу.
+  async runAnswerTool(job) {
+    const { chatId, ctx, action } = job;
+    const lang = ctx.lang;
+    const history = (await this.ctx.storage.get("history")) || [];
+    const lastA = [...history].reverse().find((h) => h.role === "assistant");
+    const lastQ = [...history].reverse().find((h) => h.role === "user");
+    if (!lastA) { await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "nothing_yet") }); return; }
+    if (action === "cards") return this.runCards(job, lastA.text);
+    if (action === "tts") {
+      try {
+        const mp3 = await speak(this.env, extractSvgs(lastA.text).text);
+        const r = await sendBytes(this.env, "sendAudio", "audio", chatId, mp3, "answer.mp3", "audio/mpeg");
+        if (r.ok) return;
+      } catch (e) { console.error("tts failed", e?.message); }
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "tts_fail") });
+      return;
+    }
+    // PDF
+    const stop = this.startTyping(chatId, "upload_document");
+    try {
+      const pdf = await answerPdf(lastA.text, lastQ?.text || "", lang);
+      stop();
+      const r = await sendBytes(this.env, "sendDocument", "document", chatId, pdf, "konspekt.pdf", "application/pdf", t(lang, "pdf_caption"));
+      if (r.ok) return;
+    } catch (e) {
+      stop();
+      console.error("pdf failed", e?.stack || e);
+    }
+    await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "pdf_fail") });
+  }
+
+}
+
+export async function answerPdf(answer, question, lang) {
+  const { text, svgs } = extractSvgs(expandPlots(answer, lang));
+  const images = [];
+  for (const svg of svgs.slice(0, 3)) { try { images.push(await svgToPng(svg)); } catch (e) { console.error("pdf svg", e?.message); } }
+  const topic = String(question).split("\n").find((l) => l.trim() && !/^\[/.test(l))?.trim().slice(0, 70) || "";
+  return makePdf({ title: topic ? `${t(lang, "pdf_title")}: ${topic}` : t(lang, "pdf_title"), subtitle: `${date(Date.now(), lang)} · @qarek_bot`, text, images });
+}
+
+export function planList(plan, lang) {
+  const label = (x) => (x.topic === "🎯 mock" ? t(lang, "plan_mock") : x.topic === "🔁 review" ? t(lang, "plan_review") : x.topic);
+  const fmt = (d) => new Date(d).toLocaleDateString({ uk: "uk-UA", ru: "ru-RU", en: "en-GB" }[lang] || "ru-RU", { day: "numeric", month: "short" });
+  const items = plan.days.slice(0, 14).map((x) => `• ${fmt(x.d)} — ${escHtml(label(x))}`);
+  if (plan.days.length > 14) items.push(`… +${plan.days.length - 14}`);
+  return items.join("\n");
 }

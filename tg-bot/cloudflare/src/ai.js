@@ -20,12 +20,21 @@ const BASE_PROMPT = `Ты — дружелюбный помощник по уч�
 - Если на фото что-то не видно или данных не хватает — скажи, что именно уточнить. Не выдумывай данные.
 - Начертательная геометрия и проекционное черчение: сначала перепиши исходные данные с чертежа (точки и их проекции A′, A″, оси, фигуры, размеры), затем опиши построение по шагам с этими обозначениями (линии связи, точки 1′, 2′ → 1″, 2″, конкурирующие точки для видимости). Рисуй только эпюр по этим данным, а не общую схему.
 
+Графики функций:
+- Если нужен график функции (y = f(x)), НЕ рисуй его в SVG. Вставь блок \`\`\`plot, сервер сам построит точный график, отметит нули и точки пересечения:
+\`\`\`plot
+y = x^2 - 4x + 3
+y = 2x - 1
+x: -2..6
+\`\`\`
+  По одной функции на строке, до 5 функций. Степень — ^, умножение можно не писать (2x), функции: sqrt, abs, sin, cos, tg, ctg, arcsin, arctg, ln, lg, log2, exp, константы pi и e. Строка x: от..до — интервал, где видно всё важное. Можно y: от..до.
+- Исследование функции, вершину параболы, нули и т.д. объясняй текстом, а картинку отдавай блоком plot.
+
 Чертежи и рисунки:
-- Если просят начертить, нарисовать или построить чертёж, план, эскиз детали, схему (электрическую, узла, механизма), эпюр, график функции, геометрическую фигуру, диаграмму — нарисуй это в SVG.
+- Если просят начертить, нарисовать или построить чертёж, план, эскиз детали, схему (электрическую, узла, механизма), эпюр, геометрическую фигуру, диаграмму — нарисуй это в SVG.
 - Вставь в ответ ровно один блок \`\`\`svg ... \`\`\` с полным кодом <svg>. Код не объясняй и не пиши в нём комментариев — пользователь увидит готовую картинку.
 - SVG: атрибут viewBox, белый фон (<rect width="100%" height="100%" fill="white"/>), чёрные линии, без внешних ссылок, картинок, скриптов и transform у групп. Текст: font-family="sans-serif", font-size не меньше 14, подписи не налезают на линии.
 - Чертёж оформляй по ЕСКД/ГОСТ: основные линии толще (2–3), размерные и выносные тонкие (1) со стрелками (marker), размеры подписаны над размерной линией в мм; осевые — штрихпунктир (stroke-dasharray="12 3 2 3"); невидимые контуры — штриховые (stroke-dasharray="6 4"). Для планов — стены, проёмы, размеры, названия помещений и площади.
-- Графики: оси со стрелками и подписями, сетка, деления с числами, отмеченные ключевые точки. Координаты точек вычисляй точно по формуле и соблюдай масштаб.
 - Пропорции соблюдай: масштабируй реальные размеры в координаты viewBox единым коэффициентом (1 единица = 1 мм, если влезает).
 - Перед SVG коротко (1–3 строки) напиши, что изображено и в каком масштабе.`;
 
@@ -45,6 +54,8 @@ const TASK_RULE = {
   simpler: "Пользователь не понял последний ответ. Объясни то же самое намного проще, как ученику младше: короткие предложения, бытовые примеры, без сложных терминов. Не повторяй старое объяснение дословно.",
   similar: "Придумай ОДНУ похожую задачу на ту же тему и того же уровня, чтобы пользователь потренировался. Дай только условие, а ответ напиши в самом конце отдельной строкой «Ответ: ||…||». Не решай её подробно.",
   check: "Пользователь прислал СВОЁ решение домашнего задания. Проверь его как учитель: найди каждую ошибку (в вычислениях, логике, оформлении, орфографии), укажи, где именно она, объясни, как правильно, и поставь итог: «Верно» / «Есть ошибки (N)». Если всё верно — похвали и скажи, что можно улучшить. Если решения на фото нет, а есть только условие — скажи об этом.",
+  tutor: "РЕЖИМ «ПО ШАГАМ». Не давай полное решение сразу. Объясни, с чего начать, и дай ТОЛЬКО первый шаг или наводящий вопрос, затем остановись и жди ответа ученика. Когда ученик отвечает — проверь его ответ, похвали или мягко поправь и дай следующий шаг. Полное решение показывай, только если ученик прямо попросит («покажи решение») или ошибётся на одном шаге 3 раза. Пиши коротко, 2–6 предложений за раз.",
+  essay: "Пользователь прислал СОЧИНЕНИЕ, ЭССЕ, ИЗЛОЖЕНИЕ или письмо. Оцени его как экзаменатор. Если выбран экзамен — по официальным критериям этого экзамена (ЕГЭ по русскому — критерии К1–К10; ОГЭ по русскому — критерии сочинения 13.x/9.x; ЕГЭ/ОГЭ/НМТ по английскому — критерии письменной части; НМТ/ЗНО по украинскому — критерии власного висловлення), назови каждый критерий, поставь баллы и коротко объясни, почему. Если экзамен не выбран — оцени по критериям: содержание и тема, аргументы и примеры, логика и структура, речь и стиль, грамотность (орфография, пунктуация, грамматика) и поставь итоговую оценку (по 12-балльной шкале для украинского пользователя, по 5-балльной для русского, в процентах для английского). Затем выпиши ошибки списком «было → надо» и дай 3 главных совета, как улучшить. В конце — общий балл. Если правила подсчёта баллов точно не знаешь — так и скажи, что оценка примерная.",
   summary: "Сделай краткий конспект присланного материала: тема, 5–10 главных пунктов списком, ключевые определения, формулы и даты, в конце — 3 вопроса для самопроверки. Пиши сжато, чтобы удобно было повторять.",
 };
 
@@ -175,19 +186,61 @@ async function describeImages(env, messages) {
 export async function solve(env, ctx, messages) {
   const system = systemPrompt(ctx);
   const hasImage = messages.some((m) => Array.isArray(m.content) && m.content.some((c) => c.type === "image_url"));
+  const check = ctx.plan === "pro" && !NO_VERIFY.has(ctx.task);
   if (ctx.plan === "pro") {
     const claude = await tryClaude(env, system, messages);
     if (claude) return claude;
-    if (!hasImage) return runCloudflare(env, CF_PRO.text, system, messages, 4096);
+    if (!hasImage) {
+      const a = await runCloudflare(env, CF_PRO.text, system, messages, 4096);
+      return check ? verify(env, ctx.lang, messages, a) : a;
+    }
     // Pro с фото без Claude: 1) модель со зрением выписывает всё с картинки, 2) сильная модель решает по этим данным.
     try {
-      return await runCloudflare(env, CF_PRO.text, system, await describeImages(env, messages), 6000);
+      const described = await describeImages(env, messages);
+      const a = await runCloudflare(env, CF_PRO.text, system, described, 6000);
+      return check ? verify(env, ctx.lang, described, a) : a;
     } catch (e) {
       console.error("pro two-step failed, single model:", e?.message);
       return runCloudflare(env, CF_PRO.image, system, messages, 4096);
     }
   }
   return runCloudflare(env, hasImage ? CF_FREE.image : CF_FREE.text, system, messages, 3000);
+}
+
+// ---------- Перепроверка решения (Pro) ----------
+
+const VERIFY_NOTE = {
+  ok: { ru: "✔️ Ответ перепроверен.", uk: "✔️ Відповідь перевірено ще раз.", en: "✔️ Answer double-checked." },
+  fixed: { ru: "🔁 При перепроверке нашлась ошибка — ответ исправлен.", uk: "🔁 Під час перевірки знайшлася помилка — відповідь виправлено.", en: "🔁 A mistake was found on re-check — the answer is corrected." },
+};
+const NO_VERIFY = new Set(["simpler", "summary", "tutor", "similar", "essay"]);
+
+const VERIFY_PROMPT = `Ты — строгий проверяющий учитель. Тебе дан вопрос ученика и решение, которое написал другой ассистент.
+Реши задачу заново сам, независимо, и сравни: пересчитай каждое вычисление, проверь логику, формулы, единицы измерения и то, что решена именно та задача, о которой спрашивали.
+Если решение полностью верно — ответь одним словом: OK
+Если есть ошибка — первой строкой напиши FIXED, а дальше полностью исправленное решение в том же формате и на том же языке, что и исходное, как будто это твой первый ответ (не упоминай проверку). Блоки \`\`\`svg и \`\`\`plot перенеси без изменений.
+Если задача не требует вычислений и решения (вопрос по теории, сочинение, перевод), ответь OK.`;
+
+async function verify(env, lang, messages, answer) {
+  const last = messages[messages.length - 1];
+  const question = typeof last.content === "string" ? last.content : last.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
+  try {
+    const out = (await runCloudflare(env, CF_PRO.text, VERIFY_PROMPT,
+      [{ role: "user", content: `ВОПРОС УЧЕНИКА:\n${question.slice(0, 12000)}\n\nРЕШЕНИЕ:\n${answer.slice(0, 12000)}` }], 6000)).trim();
+    const l = VERIFY_NOTE.ok[lang] ? lang : "ru";
+    if (/^FIXED/i.test(out)) {
+      let fixed = out.replace(/^FIXED[:.\s]*/i, "").trim();
+      if (fixed.length < Math.min(200, answer.length * 0.3)) return answer;
+      // если проверяющий потерял чертёж — возвращаем исходный
+      const blocks = answer.match(/```(?:svg|plot)[\s\S]*?```/gi) || [];
+      if (blocks.length && !/```(?:svg|plot)/i.test(fixed)) fixed += "\n\n" + blocks.join("\n\n");
+      return `${fixed}\n\n${VERIFY_NOTE.fixed[l]}`;
+    }
+    if (/^OK\b/i.test(out)) return `${answer}\n\n${VERIFY_NOTE.ok[l]}`;
+  } catch (e) {
+    console.error("verify failed", e?.message);
+  }
+  return answer;
 }
 
 // ---------- Тесты (тренажёр) ----------
@@ -228,6 +281,74 @@ export async function makeQuiz(env, { plan, lang, exam }, topic, count) {
     quiz = parseQuiz(text);
   }
   return quiz.slice(0, count);
+}
+
+// Пробный вариант: Pro — 20 заданий (два запроса параллельно), бесплатно — 10.
+export async function makeMock(env, ctx, subject) {
+  if (ctx.plan !== "pro") return makeQuiz(env, ctx, `${subject}. Пробный вариант экзамена: задания по всем основным темам программы`, 10);
+  const parts = await Promise.all([
+    makeQuiz(env, ctx, `${subject}. Пробный вариант экзамена, часть 1: базовые задания по разным темам программы`, 10).catch(() => []),
+    makeQuiz(env, ctx, `${subject}. Пробный вариант экзамена, часть 2: задания среднего и высокого уровня по другим темам программы`, 10).catch(() => []),
+  ]);
+  return parts.flat();
+}
+
+// ---------- Карточки ----------
+
+function parseJsonArray(text) {
+  const raw = String(text).replace(/```(?:json)?/g, "");
+  const a = raw.indexOf("["), b = raw.lastIndexOf("]");
+  if (a < 0 || b < a) return [];
+  try { const v = JSON.parse(raw.slice(a, b + 1)); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+
+const LANG_NAME = { uk: "українською мовою", ru: "на русском языке", en: "in English" };
+
+export async function makeCards(env, { plan, lang, exam }, source, count = 12) {
+  const system = `Ты делаешь карточки для запоминания (флеш-карточки). Пиши ${LANG_NAME[lang] || LANG_NAME.ru}.` +
+    (exam && EXAM_RULE[exam] ? `\n${EXAM_RULE[exam]}` : "") +
+    `\nВерни ТОЛЬКО JSON-массив из ${count} объектов: [{"q": "вопрос или термин (до 150 символов)", "a": "короткий ответ или определение (до 250 символов)"}]. ` +
+    "Самое важное: определения, формулы, даты, правила. Формулы символами Unicode (x², √, π), без LaTeX.";
+  const messages = [{ role: "user", content: `Материал или тема:\n${String(source).slice(0, 15000)}` }];
+  const text = await runCloudflare(env, plan === "pro" ? CF_PRO.text : CF_FREE.text, system, messages, 3000);
+  return parseJsonArray(text)
+    .map((c) => ({ q: String(c.q ?? c.question ?? "").trim().slice(0, 200), a: String(c.a ?? c.answer ?? "").trim().slice(0, 300) }))
+    .filter((c) => c.q && c.a)
+    .slice(0, count);
+}
+
+// ---------- План подготовки ----------
+
+export async function makePlan(env, { plan, lang, exam }, request) {
+  const today = new Date().toISOString().slice(0, 10);
+  const system = `Ты составляешь план подготовки к экзамену. Сегодня ${today}. Пиши ${LANG_NAME[lang] || LANG_NAME.ru}.` +
+    (exam && EXAM_RULE[exam] ? `\n${EXAM_RULE[exam]}` : "") +
+    `\nИз сообщения ученика определи дату экзамена, предмет и слабые темы. Верни ТОЛЬКО JSON-объект:
+{"date": "YYYY-MM-DD", "subject": "предмет", "topics": ["тема 1", "тема 2", ...]}
+topics — от 10 до 40 конкретных тем программы экзамена в порядке изучения: сначала слабые темы ученика, затем остальные важные темы, последние — повторение и решение вариантов. Если дата не указана — "date": "". Если в дате нет года — ближайшая будущая.`;
+  const text = await runCloudflare(env, plan === "pro" ? CF_PRO.text : CF_FREE.text, system, [{ role: "user", content: String(request).slice(0, 3000) }], 2500);
+  const raw = text.replace(/```(?:json)?/g, "");
+  const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+  if (a < 0 || b < a) return null;
+  try {
+    const v = JSON.parse(raw.slice(a, b + 1));
+    const topics = (v.topics || []).map((x) => String(x).trim().slice(0, 120)).filter(Boolean).slice(0, 40);
+    return topics.length ? { date: String(v.date || ""), subject: String(v.subject || "").slice(0, 60), topics } : null;
+  } catch { return null; }
+}
+
+// ---------- Озвучка (Workers AI умеет только английский и несколько других языков, русского и украинского нет) ----------
+
+export async function speak(env, text) {
+  const clean = String(text)
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/[*_`#|>]/g, "")
+    .replace(/\n{2,}/g, ". ")
+    .slice(0, 1500);
+  const r = await env.AI.run("@cf/myshell-ai/melotts", { prompt: clean, lang: "en" });
+  const b64 = typeof r === "string" ? r : r?.audio;
+  if (!b64) throw new Error("no audio");
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
 // ---------- Голос ----------

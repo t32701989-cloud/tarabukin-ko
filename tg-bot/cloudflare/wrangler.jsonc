@@ -17,5 +17,6 @@
   "ai": { "binding": "AI" },
   "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
   "vars": { "OWNER_USERNAMES": "realisesit" },
+  "triggers": { "crons": ["0 15 * * *"] },
   "observability": { "enabled": true }
 }

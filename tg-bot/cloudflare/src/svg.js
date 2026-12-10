@@ -2,9 +2,10 @@
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm";
 import fontData from "../fonts/DejaVuSans.ttf";
+import boldData from "../fonts/DejaVuSans-Bold.ttf";
 
 let ready = null;
-const font = new Uint8Array(fontData);
+const fonts = [new Uint8Array(fontData), new Uint8Array(boldData)];
 
 const SVG_BLOCK = /```(?:svg|xml|html)?\s*(<svg[\s\S]*?<\/svg>)\s*```|(<svg[\s\S]*?<\/svg>)/gi;
 
@@ -42,7 +43,7 @@ export async function svgToPng(svg) {
   const resvg = new Resvg(svg, {
     background: "#ffffff",
     fitTo: { mode: "width", value: 1600 },
-    font: { fontBuffers: [font], defaultFontFamily: "DejaVu Sans", sansSerifFamily: "DejaVu Sans", loadSystemFonts: false },
+    font: { fontBuffers: fonts, defaultFontFamily: "DejaVu Sans", sansSerifFamily: "DejaVu Sans", loadSystemFonts: false },
   });
   const png = resvg.render().asPng();
   return png;

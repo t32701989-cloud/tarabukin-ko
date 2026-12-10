@@ -31,8 +31,9 @@
     color: #3a2600; font-weight: 700; font-size: 13px; }
   .gear { border: 0; background: var(--bg2); border-radius: 50%; width: 32px; height: 32px; font-size: 16px; }
 
-  .tabs { display: flex; gap: 5px; padding: 10px 12px 8px; }
-  .tab { flex: 1; border: 0; padding: 8px 2px; border-radius: 10px; background: var(--bg2); color: var(--text); font-weight: 600; font-size: 13px; }
+  .tabs { display: flex; gap: 4px; padding: 10px 10px 8px; }
+  .tab { flex: 1; border: 0; padding: 5px 1px 4px; border-radius: 10px; background: var(--bg2); color: var(--text); font-weight: 600; font-size: 11px; line-height: 1.2; }
+  .tab .ti { display: block; font-size: 17px; }
   .tab.active { background: var(--accent); color: var(--accent-text); }
 
   .page { display: none; flex: 1; min-height: 0; flex-direction: column; }
@@ -91,6 +92,33 @@
   .score { text-align: center; font-size: 18px; margin: 12px 0; }
   .textin { width: 100%; border: 0; border-radius: 10px; padding: 11px 12px; background: var(--bg2); color: var(--text); font: inherit; outline: none; }
 
+  .subnav { display: flex; gap: 5px; padding: 0 12px 8px; flex: none; }
+  .subnav button { flex: 1; border: 0; border-radius: 10px; padding: 7px 2px; background: var(--bg2); font-size: 12px; font-weight: 600; }
+  .subnav button.active { background: var(--accent); color: var(--accent-text); }
+  .timer { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 4px 0 8px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--hint); }
+  .bar { flex: 1; height: 6px; background: var(--bg2); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); transition: width .5s; }
+  .bar.gold i { background: linear-gradient(90deg, #ffcc4d, var(--gold)); }
+  .opt.chosen { border-color: var(--accent); }
+  .flash { min-height: 190px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: 17px;
+    background: var(--bg2); border-radius: 16px; cursor: pointer; white-space: pre-wrap; }
+  .flash.back { background: rgba(31,157,85,.12); }
+  .row2 { display: flex; gap: 8px; } .row2 .bigbtn { flex: 1; }
+  .stat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+  .stat div { background: var(--bg2); border-radius: 12px; padding: 10px 4px; text-align: center; font-size: 12px; color: var(--hint); }
+  .stat b { display: block; font-size: 20px; color: var(--text); }
+  .badges { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .badges span { background: var(--bg2); border-radius: 10px; padding: 7px 8px; font-size: 12px; }
+  .badges span.off { opacity: .35; filter: grayscale(1); }
+  .lb { background: var(--bg2); border-radius: 12px; padding: 6px 12px; }
+  .lb div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--bg); font-size: 14px; }
+  .lb div:last-child { border: 0; } .lb .me { font-weight: 700; color: var(--accent); }
+  .h3 { font-weight: 700; margin: 16px 0 8px; }
+  .planday { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--bg2); font-size: 14px; }
+  .planday small { color: var(--hint); flex: none; width: 52px; }
+  .planday.today { font-weight: 700; }
+  textarea.textin { resize: vertical; min-height: 70px; border-radius: 10px; }
+
   /* история */
   .hitem { display: block; width: 100%; text-align: left; border: 0; background: var(--bg2); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
   .hitem small { display: block; color: var(--hint); font-size: 12px; }
@@ -140,10 +168,11 @@
     <button class="gear" id="gear" title="Settings">⚙️</button>
   </div>
   <div class="tabs">
-    <button class="tab active" data-page="solve" data-i="tab_ask"></button>
-    <button class="tab" data-page="quiz" data-i="tab_quiz"></button>
-    <button class="tab" data-page="hist" data-i="tab_hist"></button>
-    <button class="tab" data-page="calc" data-i="tab_calc"></button>
+    <button class="tab active" data-page="solve"><span class="ti">📚</span><span data-i="tab_ask"></span></button>
+    <button class="tab" data-page="quiz"><span class="ti">🧠</span><span data-i="tab_quiz"></span></button>
+    <button class="tab" data-page="prog"><span class="ti">🏆</span><span data-i="tab_prog"></span></button>
+    <button class="tab" data-page="hist"><span class="ti">🕘</span><span data-i="tab_hist"></span></button>
+    <button class="tab" data-page="calc"><span class="ti">🧮</span><span data-i="tab_calc"></span></button>
   </div>
 
   <!-- ===== Вопрос ===== -->
@@ -165,7 +194,16 @@
 
   <!-- ===== Тренажёр ===== -->
   <section class="page" id="page-quiz">
+    <div class="subnav" id="testNav">
+      <button data-v="test" class="active" data-i="sub_test"></button><button data-v="mock" data-i="sub_mock"></button>
+      <button data-v="cards" data-i="sub_cards"></button><button data-v="review" data-i="sub_review"></button>
+    </div>
     <div class="scroll" id="quizBox"></div>
+  </section>
+
+  <!-- ===== Успехи ===== -->
+  <section class="page" id="page-prog">
+    <div class="scroll" id="progBox"></div>
   </section>
 
   <!-- ===== История ===== -->
@@ -249,6 +287,7 @@
       <div id="payChoose">
         <button class="bigbtn gold" id="payStars"></button>
         <button class="bigbtn main" id="payCard"></button>
+        <button class="bigbtn ghost" id="giftBtn" data-i="gift_btn"></button>
         <h4 data-i="promo_h"></h4>
         <div class="inline"><input class="textin" id="promoIn" autocapitalize="characters"><button id="promoBtn" data-i="apply"></button></div>
         <h4 data-i="invite_h"></h4>
@@ -453,6 +492,98 @@ const L = {
     kg: "kg", m: "m",
   },
 };
+// ---------- тексты новых разделов ----------
+const L2 = {
+  ru: {
+    tab_ask: "Вопрос", tab_quiz: "Тесты", tab_prog: "Успехи", tab_hist: "История", tab_calc: "Расчёты",
+    m_tutor: "🪜 По шагам", m_essay: "✍️ Сочинение", ph_tutor: "Напишите задачу — разберём по шагам…", ph_essay: "Вставьте текст сочинения или прикрепите фото…",
+    tutor_default: "Разберём задание на фото по шагам.", essay_default: "Проверь сочинение на фото.",
+    a_tts: "🔊", a_pdf: "📄 PDF", a_cards: "🃏 Карточки", tts_na: "Озвучка не поддерживается на этом устройстве.", pdf_wait: "Делаю PDF…",
+    sub_test: "🧠 Тест", sub_mock: "🎯 Пробник", sub_cards: "🃏 Карточки", sub_review: "🔁 Ошибки",
+    mock_t: "🎯 Пробный вариант", mock_s: "Задания в формате экзамена и таймер. Ответы и разбор — в конце.", mock_ph: "Предмет: математика, история, английский…",
+    mock_go: "Начать", mock_wait: "Составляю вариант… это может занять минуту ⏳", finish_now: "Завершить", time_up: "⏰ Время вышло!",
+    mock_nmt: (s) => `≈ ${s} баллов по шкале 100–200`, mock_nmt_fail: "Порог, скорее всего, не пройден", mock_ege: (s) => `≈ ${s} тестовых баллов из 100`,
+    mock_grade: (g) => `Оценка ≈ ${g}`, approx: "Оценка примерная: точная шкала зависит от года и предмета.",
+    right_answer: "Правильно", your_answer: "Ваш ответ", no_answer: "нет ответа", wrong_list: "Разбор ошибок", saved_review: "Ошибки сохранены во вкладке «🔁 Ошибки» — повторим через 2 дня.",
+    cards_t: "🃏 Карточки", cards_s: "Тема или текст — сделаю карточки для запоминания.", cards_ph: "Например: неправильные глаголы",
+    cards_go: "Сделать карточки", cards_wait: "Делаю карточки… ⏳", flip: "нажмите, чтобы перевернуть", know: "✅ Знаю", again_card: "🔁 Ещё раз",
+    cards_done: (n) => `🎉 Все ${n} карточек выучены!`, cards_left: (k, n) => `Выучено ${k} из ${n}`,
+    review_t: "🔁 Работа над ошибками", review_s: "Вопросы, где вы ошиблись в тестах, возвращаются через 2 дня. Ответите верно — вопрос уйдёт из списка.",
+    review_go: "Повторить", review_empty: "Сейчас повторять нечего 👍", review_next: (d) => `Следующие вопросы будут ${d}.`, review_total: (n) => `Всего на повторении: ${n}`,
+    lvl: (n) => `Уровень ${n}`, pts: "очков", to_next: (n) => `до следующего уровня: ${n}`, week: "за неделю", streak: "серия, дн.", best: "рекорд",
+    st_q: "вопросов", st_tests: "тестов", st_mocks: "пробников", badges_h: "🎖 Значки", top_h: "🥇 Рейтинг недели", friends_h: "👥 Среди друзей",
+    invite_more: "Пригласите друзей, чтобы соревноваться с ними.", nobody: "Пока никого — будьте первым!",
+    plan_h: "📅 План подготовки", plan_ph: "Экзамен, дата и слабые темы: «НМТ математика, 20 мая, тригонометрия»", plan_make: "Составить план",
+    plan_wait: "Составляю план… ⏳", plan_today: "Сегодня", plan_quiz: "🧠 Тест", plan_explain: "📚 Объясни", plan_del: "Удалить план",
+    plan_mock: "🎯 Пробный вариант", plan_review: "🔁 Повтор ошибок", plan_rest: "Сегодня по плану отдых 😌", plan_exam: (d) => `Экзамен: ${d}`,
+    plan_q: (t) => `Объясни тему «${t}» для подготовки к экзамену: главное, формулы/правила, типичные задания и ошибки.`,
+    gift_btn: "🎁 Подарить Pro другу", gift_paid: "🎁 Готово! Ссылка-подарок пришла в чат с ботом — перешлите её другу.",
+    pts_added: (n) => `+${n} очков`,
+    badges: { first: "🐣 Первый вопрос", q50: "📚 50 вопросов", q500: "🎓 500 вопросов", streak3: "🔥 3 дня подряд", streak7: "🔥 Неделя подряд",
+      streak30: "🌋 Месяц подряд", quiz1: "🧠 Первый тест", quiz10: "🧠 10 тестов", perfect: "🏆 Тест без ошибок", mock: "🎯 Пробный вариант",
+      review: "🔁 10 исправленных ошибок", friend: "🤝 Пригласил друга", friends5: "👥 5 друзей" },
+  },
+  uk: {
+    tab_ask: "Питання", tab_quiz: "Тести", tab_prog: "Успіхи", tab_hist: "Історія", tab_calc: "Розрахунки",
+    m_tutor: "🪜 По кроках", m_essay: "✍️ Твір", ph_tutor: "Напишіть задачу — розберемо по кроках…", ph_essay: "Вставте текст твору або додайте фото…",
+    tutor_default: "Розберімо завдання на фото по кроках.", essay_default: "Перевір твір на фото.",
+    a_tts: "🔊", a_pdf: "📄 PDF", a_cards: "🃏 Картки", tts_na: "Озвучення не підтримується на цьому пристрої.", pdf_wait: "Роблю PDF…",
+    sub_test: "🧠 Тест", sub_mock: "🎯 Пробник", sub_cards: "🃏 Картки", sub_review: "🔁 Помилки",
+    mock_t: "🎯 Пробний варіант", mock_s: "Завдання у форматі іспиту й таймер. Відповіді й розбір — наприкінці.", mock_ph: "Предмет: математика, історія України, англійська…",
+    mock_go: "Почати", mock_wait: "Складаю варіант… це може зайняти хвилину ⏳", finish_now: "Завершити", time_up: "⏰ Час вийшов!",
+    mock_nmt: (s) => `≈ ${s} балів за шкалою 100–200`, mock_nmt_fail: "Поріг, найімовірніше, не подолано", mock_ege: (s) => `≈ ${s} тестових балів зі 100`,
+    mock_grade: (g) => `Оцінка ≈ ${g}`, approx: "Оцінка приблизна: точна шкала залежить від року й предмета.",
+    right_answer: "Правильно", your_answer: "Ваша відповідь", no_answer: "немає відповіді", wrong_list: "Розбір помилок", saved_review: "Помилки збережено у вкладці «🔁 Помилки» — повторимо через 2 дні.",
+    cards_t: "🃏 Картки", cards_s: "Тема або текст — зроблю картки для запам'ятовування.", cards_ph: "Наприклад: неправильні дієслова",
+    cards_go: "Зробити картки", cards_wait: "Роблю картки… ⏳", flip: "натисніть, щоб перевернути", know: "✅ Знаю", again_card: "🔁 Ще раз",
+    cards_done: (n) => `🎉 Усі ${n} карток вивчено!`, cards_left: (k, n) => `Вивчено ${k} з ${n}`,
+    review_t: "🔁 Робота над помилками", review_s: "Питання, де ви помилилися в тестах, повертаються через 2 дні. Відповісте правильно — питання зникне зі списку.",
+    review_go: "Повторити", review_empty: "Зараз повторювати нічого 👍", review_next: (d) => `Наступні питання будуть ${d}.`, review_total: (n) => `Усього на повторенні: ${n}`,
+    lvl: (n) => `Рівень ${n}`, pts: "балів", to_next: (n) => `до наступного рівня: ${n}`, week: "за тиждень", streak: "серія, дн.", best: "рекорд",
+    st_q: "питань", st_tests: "тестів", st_mocks: "пробників", badges_h: "🎖 Значки", top_h: "🥇 Рейтинг тижня", friends_h: "👥 Серед друзів",
+    invite_more: "Запросіть друзів, щоб змагатися з ними.", nobody: "Поки нікого — будьте першим!",
+    plan_h: "📅 План підготовки", plan_ph: "Іспит, дата й слабкі теми: «НМТ математика, 20 травня, тригонометрія»", plan_make: "Скласти план",
+    plan_wait: "Складаю план… ⏳", plan_today: "Сьогодні", plan_quiz: "🧠 Тест", plan_explain: "📚 Поясни", plan_del: "Видалити план",
+    plan_mock: "🎯 Пробний варіант", plan_review: "🔁 Повторення помилок", plan_rest: "Сьогодні за планом відпочинок 😌", plan_exam: (d) => `Іспит: ${d}`,
+    plan_q: (t) => `Поясни тему «${t}» для підготовки до іспиту: головне, формули/правила, типові завдання й помилки.`,
+    gift_btn: "🎁 Подарувати Pro другу", gift_paid: "🎁 Готово! Посилання-подарунок прийшло в чат з ботом — перешліть його другу.",
+    pts_added: (n) => `+${n} балів`,
+    badges: { first: "🐣 Перше питання", q50: "📚 50 питань", q500: "🎓 500 питань", streak3: "🔥 3 дні поспіль", streak7: "🔥 Тиждень поспіль",
+      streak30: "🌋 Місяць поспіль", quiz1: "🧠 Перший тест", quiz10: "🧠 10 тестів", perfect: "🏆 Тест без помилок", mock: "🎯 Пробний варіант",
+      review: "🔁 10 виправлених помилок", friend: "🤝 Запросив друга", friends5: "👥 5 друзів" },
+  },
+  en: {
+    tab_ask: "Ask", tab_quiz: "Tests", tab_prog: "Progress", tab_hist: "History", tab_calc: "Calcs",
+    m_tutor: "🪜 Step by step", m_essay: "✍️ Essay", ph_tutor: "Type a problem — we'll go step by step…", ph_essay: "Paste your essay or attach a photo…",
+    tutor_default: "Let's go through the task in the photo step by step.", essay_default: "Check the essay in the photo.",
+    a_tts: "🔊", a_pdf: "📄 PDF", a_cards: "🃏 Cards", tts_na: "Text-to-speech isn't supported on this device.", pdf_wait: "Making PDF…",
+    sub_test: "🧠 Test", sub_mock: "🎯 Mock", sub_cards: "🃏 Cards", sub_review: "🔁 Mistakes",
+    mock_t: "🎯 Mock exam", mock_s: "Exam-style tasks and a timer. Answers and explanations at the end.", mock_ph: "Subject: math, history, English…",
+    mock_go: "Start", mock_wait: "Making your mock exam… may take a minute ⏳", finish_now: "Finish", time_up: "⏰ Time's up!",
+    mock_nmt: (s) => `≈ ${s} points on the 100–200 scale`, mock_nmt_fail: "Probably below the pass threshold", mock_ege: (s) => `≈ ${s} test points out of 100`,
+    mock_grade: (g) => `Grade ≈ ${g}`, approx: "Approximate: the official scale depends on the year and subject.",
+    right_answer: "Correct", your_answer: "Your answer", no_answer: "no answer", wrong_list: "Mistakes explained", saved_review: "Mistakes are saved in “🔁 Mistakes” — we'll review them in 2 days.",
+    cards_t: "🃏 Flashcards", cards_s: "A topic or text — I'll make flashcards to memorize.", cards_ph: "e.g. irregular verbs",
+    cards_go: "Make flashcards", cards_wait: "Making flashcards… ⏳", flip: "tap to flip", know: "✅ Know it", again_card: "🔁 Again",
+    cards_done: (n) => `🎉 All ${n} cards learned!`, cards_left: (k, n) => `Learned ${k} of ${n}`,
+    review_t: "🔁 Mistake review", review_s: "Questions you got wrong come back after 2 days. Answer correctly and they leave the list.",
+    review_go: "Review", review_empty: "Nothing to review right now 👍", review_next: (d) => `Next questions: ${d}.`, review_total: (n) => `In review: ${n}`,
+    lvl: (n) => `Level ${n}`, pts: "points", to_next: (n) => `to next level: ${n}`, week: "this week", streak: "day streak", best: "best",
+    st_q: "questions", st_tests: "tests", st_mocks: "mocks", badges_h: "🎖 Badges", top_h: "🥇 Weekly leaderboard", friends_h: "👥 Friends",
+    invite_more: "Invite friends to compete with them.", nobody: "Nobody yet — be the first!",
+    plan_h: "📅 Study plan", plan_ph: "Exam, date and weak topics: “NMT math, May 20, trigonometry”", plan_make: "Make a plan",
+    plan_wait: "Making your plan… ⏳", plan_today: "Today", plan_quiz: "🧠 Test", plan_explain: "📚 Explain", plan_del: "Delete plan",
+    plan_mock: "🎯 Mock exam", plan_review: "🔁 Review mistakes", plan_rest: "Rest day today 😌", plan_exam: (d) => `Exam: ${d}`,
+    plan_q: (t) => `Explain the topic “${t}” for exam prep: key ideas, formulas/rules, typical tasks and mistakes.`,
+    gift_btn: "🎁 Gift Pro to a friend", gift_paid: "🎁 Done! The gift link is in your chat with the bot — forward it to your friend.",
+    pts_added: (n) => `+${n} points`,
+    badges: { first: "🐣 First question", q50: "📚 50 questions", q500: "🎓 500 questions", streak3: "🔥 3-day streak", streak7: "🔥 7-day streak",
+      streak30: "🌋 30-day streak", quiz1: "🧠 First test", quiz10: "🧠 10 tests", perfect: "🏆 Perfect test", mock: "🎯 Mock exam",
+      review: "🔁 10 mistakes fixed", friend: "🤝 Invited a friend", friends5: "👥 5 friends" },
+  },
+};
+for (const l of Object.keys(L2)) Object.assign(L[l], L2[l]);
+
 const LOCALE = { ru: "ru-RU", uk: "uk-UA", en: "en-GB" };
 const userLang = tg?.initDataUnsafe?.user?.language_code || navigator.language || "ru";
 let lang = localStorage.getItem("lang") || (userLang.startsWith("uk") ? "uk" : /^(ru|be|kk)/.test(userLang) ? "ru" : userLang.startsWith("en") ? "en" : "ru");
@@ -486,7 +617,8 @@ function applyLang() {
   $("promoIn").placeholder = "PROMO";
   renderSubjects(); renderModes(); renderStatus(); renderHistory();
   if (!$("chat").children.length || $("empty")) showEmpty();
-  if (!quiz) renderQuizStart();
+  if (!quiz && !testBusy) renderTests();
+  if ($("page-prog").classList.contains("active")) renderProgress();
   runCalcs();
   segActive("segLang", lang);
 }
@@ -559,6 +691,12 @@ $("receiptFile").onchange = async () => {
   } catch { alertMsg(t("img_err")); }
   $("sendReceipt").disabled = false; $("sendReceipt").textContent = t("send_shot");
 };
+$("giftBtn").onclick = async () => {
+  const r = await call("/api/invoice", { gift: true });
+  if (!r.link) return alertMsg(r.error || t("inv_err"));
+  if (tg?.openInvoice) tg.openInvoice(r.link, (status) => { if (status === "paid") { $("paySheet").classList.remove("show"); alertMsg(t("gift_paid")); } });
+  else location.href = r.link;
+};
 $("promoBtn").onclick = async () => {
   const code = $("promoIn").value.trim();
   if (!code) return;
@@ -590,6 +728,7 @@ document.querySelectorAll("#segExam button").forEach((b) => b.onclick = () => {
 function showTab(name) {
   document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x.dataset.page === name));
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + name));
+  if (name === "prog") renderProgress();
 }
 document.querySelectorAll(".tab").forEach((b) => b.onclick = () => { showTab(b.dataset.page); tg?.HapticFeedback?.selectionChanged(); });
 
@@ -606,7 +745,7 @@ function renderSubjects() {
 }
 function renderModes() {
   const box = $("modes"); box.innerHTML = "";
-  ["ask", "check", "summary"].forEach((m) => {
+  ["ask", "tutor", "check", "essay", "summary"].forEach((m) => {
     const b = document.createElement("button");
     b.className = "chip" + (m === mode ? " active" : ""); b.textContent = t("m_" + m);
     b.onclick = () => { mode = m; renderModes(); input.focus(); };
@@ -653,10 +792,34 @@ function answerActions() {
   const box = document.createElement("div"); box.className = "actions";
   [["a_simpler", () => send({ text: t("q_simpler"), task: "simpler" })],
    ["a_similar", () => send({ text: t("q_similar"), task: "similar" })],
-   ["a_check", () => { mode = "check"; renderModes(); input.focus(); }]].forEach(([k, fn]) => {
+   ["a_check", () => { mode = "check"; renderModes(); input.focus(); }],
+   ["a_tts", speakLast], ["a_pdf", pdfLast],
+   ["a_cards", () => { const a = lastAnswer(); if (!a) return; showTab("quiz"); setTestMode("cards"); startCards(a.answer || a.text); }]].forEach(([k, fn]) => {
     const b = document.createElement("button"); b.textContent = t(k); b.onclick = fn; box.appendChild(b);
   });
   chat.appendChild(box); chat.scrollTop = chat.scrollHeight;
+}
+
+const lastAnswer = () => [...convo.msgs].reverse().find((m) => m.role === "assistant");
+const lastQuestion = () => [...convo.msgs].reverse().find((m) => m.role === "user");
+// Озвучка средствами телефона (работает на любом языке, бесплатно).
+function speakLast() {
+  const a = lastAnswer(); if (!a) return;
+  const synth = window.speechSynthesis;
+  if (!synth) return alertMsg(t("tts_na"));
+  if (synth.speaking) { synth.cancel(); return; }
+  const plain = (a.answer || "").replace(/\|\|/g, "").replace(/[*_`#>]/g, "").replace(/📐[^\n]*/g, "");
+  const u = new SpeechSynthesisUtterance(plain.slice(0, 4000));
+  u.lang = LOCALE[lang];
+  const v = synth.getVoices().find((x) => x.lang?.toLowerCase().startsWith(lang));
+  if (v) u.voice = v;
+  synth.speak(u);
+}
+async function pdfLast() {
+  const a = lastAnswer(); if (!a) return;
+  tg?.HapticFeedback?.impactOccurred?.("light");
+  const r = await call("/api/pdf", { text: a.text, question: lastQuestion()?.shown || lastQuestion()?.text || "" }).catch(() => ({ error: t("net") }));
+  alertMsg(r.text || r.error || t("err"));
 }
 
 // Чертёж: SVG в <img> (скрипты внутри не выполняются) + «открыть» и «скачать PNG».
@@ -727,7 +890,7 @@ async function send(opts = {}) {
   const img = opts.text ? null : image;
   if (!typed && !img) return;
   const task = opts.task || (mode === "ask" ? null : mode);
-  let text = typed || (mode === "check" ? t("check_default") : mode === "summary" ? t("summary_default") : t("photo_default"));
+  let text = typed || t({ check: "check_default", summary: "summary_default", tutor: "tutor_default", essay: "essay_default" }[mode] || "photo_default");
   if (subjectIdx > 0 && !opts.text) text = `${t("subj")}: ${t("subjects")[subjectIdx]}.\n${text}`;
   bubble("user", typed, img);
   if (!opts.text) { input.value = ""; input.style.height = "auto"; image = null; $("preview").style.display = "none"; }
@@ -747,7 +910,7 @@ async function send(opts = {}) {
       (r.svgs || []).forEach(drawing);
       answerActions();
       $("newtask").hidden = false;
-      if (mode !== "ask") { mode = "ask"; renderModes(); }
+      if (["check", "essay", "summary"].includes(mode)) { mode = "ask"; renderModes(); }
       saveConvo();
       if (me && r.plan === "free") { me.left = r.left; renderStatus(); }
       tg?.HapticFeedback?.notificationOccurred("success");
@@ -802,72 +965,288 @@ function openConvo(item) {
   showTab("solve");
 }
 
-// ---------- тренажёр ----------
-let quiz = null;
-function renderQuizStart(topic = "") {
-  quiz = null;
-  const box = $("quizBox");
-  box.innerHTML = `<div class="empty" style="margin:12px 0"><div class="big">🧠</div><b>${esc(t("quiz_t"))}</b>${esc(t("quiz_s"))}</div>
-    <input class="textin" id="qTopic" placeholder="${esc(t("quiz_ph"))}" value="${esc(topic)}">
-    <button class="bigbtn main" id="qGo">${esc(t("quiz_go"))}</button>
-    <div class="chips" id="qEx" style="flex-wrap:wrap;padding:12px 0"></div>`;
-  t("quiz_examples").forEach((ex) => {
-    const c = document.createElement("button"); c.className = "chip"; c.textContent = ex;
-    c.onclick = () => { $("qTopic").value = ex; startQuiz(); };
-    $("qEx").appendChild(c);
-  });
-  $("qGo").onclick = startQuiz;
-  $("qTopic").onkeydown = (e) => { if (e.key === "Enter") startQuiz(); };
+// ---------- тесты: тренажёр, пробник, карточки, ошибки ----------
+let quiz = null, testMode = "test", testBusy = false, mockTimer = null;
+document.querySelectorAll("#testNav button").forEach((b) => b.onclick = () => { if (testBusy) return; setTestMode(b.dataset.v); });
+function setTestMode(m) {
+  testMode = m; quiz = null; clearInterval(mockTimer);
+  document.querySelectorAll("#testNav button").forEach((x) => x.classList.toggle("active", x.dataset.v === m));
+  renderTests();
 }
-async function startQuiz() {
-  const topic = $("qTopic").value.trim();
-  if (!topic) return $("qTopic").focus();
-  const box = $("quizBox");
-  box.innerHTML = `<div class="empty" style="margin-top:40px">${esc(t("quiz_wait"))}</div>`;
-  try {
-    const r = await call("/api/quiz", { topic });
-    if (r.status === 402) { renderQuizStart(topic); quizErr(t("limit")); if (me) { me.left = 0; renderStatus(); } return openPay(); }
-    if (!r.quiz?.length) { renderQuizStart(topic); return quizErr(r.error || t("err")); }
-    if (me && r.plan === "free") { me.left = r.left; renderStatus(); }
-    quiz = { topic, items: r.quiz, i: 0, correct: 0 };
-    renderQuestion();
-  } catch { renderQuizStart(topic); quizErr(t("net")); }
+function renderTests(prefill = "") {
+  if (testMode === "mock") return startScreen("mock_t", "mock_s", "mock_ph", "mock_go", startMock, prefill || (me?.exam ? "" : ""));
+  if (testMode === "cards") return startScreen("cards_t", "cards_s", "cards_ph", "cards_go", startCards, prefill);
+  if (testMode === "review") return reviewScreen();
+  return renderQuizStart(prefill);
+}
+function startScreen(tk, sk, phk, gok, fn, prefill = "") {
+  quiz = null;
+  $("quizBox").innerHTML = `<div class="empty" style="margin:12px 0"><b>${esc(t(tk))}</b>${esc(t(sk))}</div>
+    <input class="textin" id="qTopic" placeholder="${esc(t(phk))}" value="${esc(prefill)}">
+    <button class="bigbtn main" id="qGo">${esc(t(gok))}</button>`;
+  $("qGo").onclick = fn;
+  $("qTopic").onkeydown = (e) => { if (e.key === "Enter") fn(); };
+}
+function renderQuizStart(topic = "") {
+  startScreen("quiz_t", "quiz_s", "quiz_ph", "quiz_go", startQuiz, topic);
+  const ex = document.createElement("div"); ex.className = "chips"; ex.style.cssText = "flex-wrap:wrap;padding:12px 0";
+  t("quiz_examples").forEach((e) => {
+    const c = document.createElement("button"); c.className = "chip"; c.textContent = e;
+    c.onclick = () => { $("qTopic").value = e; startQuiz(); };
+    ex.appendChild(c);
+  });
+  $("quizBox").appendChild(ex);
 }
 function quizErr(text) {
   const d = document.createElement("div"); d.className = "msg err"; d.style.margin = "12px auto"; d.textContent = text;
   $("quizBox").appendChild(d);
 }
+function waitBox(k) { $("quizBox").innerHTML = `<div class="empty" style="margin-top:40px">${esc(t(k))}</div>`; }
+
+// Запрос к API с общей обработкой лимита и ошибок.
+async function gen(path, payload, waitKey, back) {
+  const topic = payload.topic;
+  testBusy = true; waitBox(waitKey);
+  try {
+    const r = await call(path, payload);
+    if (r.status === 402) { back(topic); quizErr(t("limit")); if (me) { me.left = 0; renderStatus(); } openPay(); return null; }
+    if (r.error) { back(topic); quizErr(r.error); return null; }
+    if (me && r.plan === "free") { me.left = r.left; renderStatus(); }
+    return r;
+  } catch { back(topic); quizErr(t("net")); return null; }
+  finally { testBusy = false; }
+}
+
+async function startQuiz() {
+  const topic = $("qTopic").value.trim();
+  if (!topic) return $("qTopic").focus();
+  const r = await gen("/api/quiz", { topic }, "quiz_wait", renderQuizStart);
+  if (!r?.quiz?.length) return;
+  quiz = { kind: "quiz", topic, items: r.quiz, i: 0, correct: 0, wrong: [] };
+  renderQuestion();
+}
+async function startMock() {
+  const topic = $("qTopic").value.trim();
+  if (!topic) return $("qTopic").focus();
+  const r = await gen("/api/mock", { topic }, "mock_wait", (x) => startScreen("mock_t", "mock_s", "mock_ph", "mock_go", startMock, x));
+  if (!r?.quiz?.length) return;
+  quiz = { kind: "mock", topic, exam: r.exam, items: r.quiz, i: 0, answers: [], deadline: Date.now() + r.quiz.length * 120000 };
+  testBusy = true;
+  mockTimer = setInterval(() => { if (quiz?.kind === "mock") { tickMock(); if (Date.now() >= quiz.deadline) { alertMsg(t("time_up")); finishMock(); } } }, 1000);
+  renderQuestion();
+}
+async function reviewScreen() {
+  waitBox("thinking");
+  const r = await call("/api/review").catch(() => ({}));
+  const items = r.items || [];
+  const box = $("quizBox");
+  box.innerHTML = `<div class="empty" style="margin:12px 0"><div class="big">🔁</div><b>${esc(t("review_t"))}</b>${esc(t("review_s"))}</div>`;
+  if (!items.length) {
+    box.insertAdjacentHTML("beforeend", `<div class="score">${esc(t("review_empty"))}</div>` +
+      (r.next ? `<div class="note" style="text-align:center">${esc(t("review_next", dateStr(r.next)))}</div>` : ""));
+    return;
+  }
+  box.insertAdjacentHTML("beforeend", `<div class="note" style="text-align:center">${esc(t("review_total", r.total))}</div>`);
+  const go = document.createElement("button"); go.className = "bigbtn main"; go.textContent = `${t("review_go")} (${items.length})`;
+  go.onclick = () => { quiz = { kind: "review", items, i: 0, correct: 0, ok: [], bad: [] }; renderQuestion(); };
+  box.appendChild(go);
+}
+
+function tickMock() {
+  const el = $("mockTime"); if (!el || !quiz) return;
+  const left = Math.max(0, quiz.deadline - Date.now()), total = quiz.items.length * 120000;
+  el.textContent = `⏱ ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}`;
+  $("mockBar").style.width = (100 * left / total) + "%";
+}
+
 function renderQuestion() {
-  const q = quiz.items[quiz.i], n = quiz.items.length;
+  const q = quiz.items[quiz.i], n = quiz.items.length, mock = quiz.kind === "mock";
   const box = $("quizBox"); box.innerHTML = "";
+  if (mock) {
+    box.insertAdjacentHTML("beforeend", `<div class="timer"><span id="mockTime"></span><div class="bar"><i id="mockBar"></i></div><button class="linkbtn" id="mockEnd">${esc(t("finish_now"))}</button></div>`);
+    $("mockEnd").onclick = finishMock; tickMock();
+  }
   const card = document.createElement("div"); card.className = "qcard";
   card.innerHTML = `<div class="num">${esc(t("q_of", quiz.i + 1, n))}</div><div class="q">${esc(q.question)}</div>`;
   const next = document.createElement("button"); next.className = "bigbtn main"; next.hidden = true;
   next.textContent = quiz.i + 1 < n ? t("next") : t("finish");
-  next.onclick = () => { quiz.i++; quiz.i < n ? renderQuestion() : renderScore(); };
+  next.onclick = () => { quiz.i++; quiz.i < n ? renderQuestion() : mock ? finishMock() : renderScore(); };
   q.options.forEach((o, idx) => {
     const b = document.createElement("button"); b.className = "opt"; b.textContent = o;
+    if (mock && quiz.answers[quiz.i] === idx) b.classList.add("chosen");
     b.onclick = () => {
+      if (mock) { // в пробнике ответ не показываем — только отмечаем выбор
+        quiz.answers[quiz.i] = idx;
+        card.querySelectorAll(".opt").forEach((x, j) => x.classList.toggle("chosen", j === idx));
+        next.hidden = false; return;
+      }
       if (!next.hidden) return;
       card.querySelectorAll(".opt")[q.correct].classList.add("right");
-      if (idx === q.correct) { quiz.correct++; tg?.HapticFeedback?.notificationOccurred("success"); }
-      else { b.classList.add("wrong"); tg?.HapticFeedback?.notificationOccurred("error"); }
+      const ok = idx === q.correct;
+      if (ok) quiz.correct++; else b.classList.add("wrong");
+      if (quiz.kind === "review") (ok ? quiz.ok : quiz.bad).push(q.id); else if (!ok) quiz.wrong.push(q);
+      tg?.HapticFeedback?.notificationOccurred(ok ? "success" : "error");
       if (q.explanation) { const e = document.createElement("div"); e.className = "expl"; e.textContent = "💡 " + q.explanation; card.appendChild(e); }
       next.hidden = false;
     };
     card.appendChild(b);
   });
   box.append(card, next);
+  if (mock && quiz.answers[quiz.i] !== undefined) next.hidden = false;
 }
+
+async function sendResult(payload) {
+  try {
+    const r = await call("/api/quizresult", payload);
+    if (r.added) { const d = document.createElement("div"); d.className = "note"; d.style.textAlign = "center"; d.textContent = "⭐ " + t("pts_added", r.added); $("quizBox").prepend(d); }
+  } catch {}
+}
+
 function renderScore() {
-  const n = quiz.items.length, c = quiz.correct, topic = quiz.topic;
+  const n = quiz.items.length, c = quiz.correct, topic = quiz.topic, kind = quiz.kind;
   const box = $("quizBox");
   box.innerHTML = `<div class="empty" style="margin-top:30px"><div class="big">${c === n ? "🏆" : c >= n * 0.7 ? "👍" : "💪"}</div><div class="score">${esc(t("score", c, n))}</div></div>`;
+  if (kind === "review") sendResult({ correct: c, total: n, review_ok: quiz.ok, review_bad: quiz.bad });
+  else {
+    sendResult({ correct: c, total: n, wrong: quiz.wrong });
+    if (quiz.wrong.length) box.insertAdjacentHTML("beforeend", `<div class="note" style="text-align:center">${esc(t("saved_review"))}</div>`);
+  }
   const again = document.createElement("button"); again.className = "bigbtn main"; again.textContent = t("again");
-  again.onclick = () => { renderQuizStart(topic); startQuiz(); };
+  again.onclick = () => (kind === "review" ? setTestMode("review") : (renderQuizStart(topic), startQuiz()));
   const other = document.createElement("button"); other.className = "bigbtn ghost"; other.textContent = t("other");
-  other.onclick = () => renderQuizStart();
+  other.onclick = () => setTestMode(kind === "review" ? "review" : "test");
   box.append(again, other);
+  quiz = null;
+}
+
+// Перевод доли верных ответов в примерный балл экзамена.
+function examScore(pct, exam) {
+  const grade5 = pct < 0.35 ? 2 : pct < 0.6 ? 3 : pct < 0.85 ? 4 : 5;
+  if (exam === "nmt") return pct < 0.25 ? t("mock_nmt_fail") : t("mock_nmt", Math.round(100 + ((pct - 0.25) / 0.75) * 100));
+  if (exam === "ege") return t("mock_ege", Math.round(pct * 100));
+  if (exam === "oge") return t("mock_grade", grade5);
+  if (lang === "uk") return t("mock_grade", `${Math.max(1, Math.round(pct * 12))}/12`);
+  if (lang === "ru") return t("mock_grade", grade5);
+  return `${Math.round(pct * 100)}%`;
+}
+function finishMock() {
+  if (!quiz || quiz.kind !== "mock") return;
+  clearInterval(mockTimer); testBusy = false;
+  const items = quiz.items, n = items.length;
+  const wrong = items.filter((q, i) => quiz.answers[i] !== q.correct);
+  const c = n - wrong.length, pct = c / n;
+  const box = $("quizBox");
+  box.innerHTML = `<div class="empty" style="margin-top:20px"><div class="big">🎯</div><div class="score">${esc(t("score", c, n))}</div>
+    <b>${esc(examScore(pct, quiz.exam))}</b><div class="note">${esc(t("approx"))}</div></div>`;
+  sendResult({ correct: c, total: n, wrong, mock: true });
+  if (wrong.length) {
+    box.insertAdjacentHTML("beforeend", `<div class="h3">${esc(t("wrong_list"))}</div>`);
+    items.forEach((q, i) => {
+      if (quiz.answers[i] === q.correct) return;
+      const a = quiz.answers[i];
+      box.insertAdjacentHTML("beforeend", `<div class="qcard"><div class="q">${esc(q.question)}</div>
+        <div class="opt wrong">${esc(t("your_answer"))}: ${esc(a === undefined ? t("no_answer") : q.options[a])}</div>
+        <div class="opt right">${esc(t("right_answer"))}: ${esc(q.options[q.correct])}</div>
+        ${q.explanation ? `<div class="expl">💡 ${esc(q.explanation)}</div>` : ""}</div>`);
+    });
+    box.insertAdjacentHTML("beforeend", `<div class="note" style="text-align:center">${esc(t("saved_review"))}</div>`);
+  }
+  const again = document.createElement("button"); again.className = "bigbtn main"; again.textContent = t("again");
+  const topic = quiz.topic;
+  again.onclick = () => { startScreen("mock_t", "mock_s", "mock_ph", "mock_go", startMock, topic); startMock(); };
+  box.appendChild(again);
+  quiz = null;
+}
+
+// Карточки: перевернуть, «знаю» / «ещё раз».
+async function startCards(source) {
+  const topic = typeof source === "string" ? source : $("qTopic").value.trim();
+  if (!topic) return $("qTopic")?.focus();
+  const back = (x) => startScreen("cards_t", "cards_s", "cards_ph", "cards_go", startCards, x?.slice?.(0, 200) || "");
+  const r = await gen("/api/cards", { topic }, "cards_wait", back);
+  if (!r?.cards?.length) return;
+  quiz = { kind: "cards", deck: r.cards.slice(), total: r.cards.length, known: 0, topic };
+  renderCard();
+}
+function renderCard() {
+  const box = $("quizBox");
+  if (!quiz.deck.length) {
+    box.innerHTML = `<div class="empty" style="margin-top:40px"><div class="big">🎉</div><div class="score">${esc(t("cards_done", quiz.total))}</div></div>`;
+    const again = document.createElement("button"); again.className = "bigbtn ghost"; again.textContent = t("other");
+    again.onclick = () => setTestMode("cards"); box.appendChild(again); quiz = null; return;
+  }
+  const c = quiz.deck[0];
+  box.innerHTML = `<div class="timer"><span>${esc(t("cards_left", quiz.known, quiz.total))}</span><div class="bar gold"><i style="width:${100 * quiz.known / quiz.total}%"></i></div></div>`;
+  const f = document.createElement("div"); f.className = "flash"; f.textContent = c.q;
+  const hint = document.createElement("div"); hint.className = "note"; hint.style.textAlign = "center"; hint.textContent = t("flip");
+  const row = document.createElement("div"); row.className = "row2"; row.hidden = true;
+  const again = document.createElement("button"); again.className = "bigbtn ghost"; again.textContent = t("again_card");
+  const know = document.createElement("button"); know.className = "bigbtn main"; know.textContent = t("know");
+  f.onclick = () => { const back = f.classList.toggle("back"); f.textContent = back ? c.a : c.q; row.hidden = false; };
+  again.onclick = () => { quiz.deck.push(quiz.deck.shift()); renderCard(); };
+  know.onclick = () => { quiz.deck.shift(); quiz.known++; renderCard(); };
+  row.append(again, know);
+  box.append(f, hint, row);
+}
+
+// ---------- успехи: очки, значки, рейтинг, план ----------
+async function renderProgress() {
+  const box = $("progBox");
+  box.innerHTML = `<div class="empty" style="margin-top:40px">${esc(t("thinking"))}</div>`;
+  const [r, pl] = await Promise.all([call("/api/profile").catch(() => ({})), call("/api/plan").catch(() => ({}))]);
+  if (!r.profile) { box.innerHTML = `<div class="msg err" style="margin:20px auto">${esc(r.error || t("net"))}</div>`; return; }
+  const p = r.profile, b = r.board;
+  const prevLvl = 20 * (p.level - 1) ** 2, pct = Math.min(100, 100 * (p.points - prevLvl) / Math.max(1, p.next_level - prevLvl));
+  const lbRows = (rows) => rows.map((x, i) => `<div class="${x.me ? "me" : ""}"><span>${["🥇", "🥈", "🥉"][i] || i + 1 + "."} ${esc(x.name)}</span><span>${x.pts}</span></div>`).join("");
+  let html = `<div class="empty" style="padding:8px 0 0"><div class="big">🏆</div><b>${esc(t("lvl", p.level))} · ${p.points} ${esc(t("pts"))}</b></div>
+    <div class="timer" style="position:static"><div class="bar gold"><i style="width:${pct}%"></i></div><span>${esc(t("to_next", Math.max(0, p.next_level - p.points)))}</span></div>
+    <div class="stat"><div><b>🔥 ${p.streak}</b>${esc(t("streak"))}</div><div><b>${p.wpts}</b>${esc(t("week"))}</div><div><b>${p.best_streak}</b>${esc(t("best"))}</div>
+    <div><b>${p.total}</b>${esc(t("st_q"))}</div><div><b>${p.quizzes}</b>${esc(t("st_tests"))}</div><div><b>${p.mocks}</b>${esc(t("st_mocks"))}</div></div>
+    <div class="h3">${esc(t("badges_h"))} (${p.badges.length}/13)</div><div class="badges">` +
+    Object.entries(t("badges")).map(([k, v]) => `<span class="${p.badges.includes(k) ? "" : "off"}">${esc(v)}</span>`).join("") + `</div>
+    <div class="h3">${esc(t("top_h"))}</div><div class="lb">${b.top.length ? lbRows(b.top) : esc(t("nobody"))}${b.rank > 10 ? `<div class="me"><span>${b.rank}. ${esc(b.my.name)}</span><span>${b.my.pts}</span></div>` : ""}</div>
+    <div class="h3">${esc(t("friends_h"))}</div>` + (b.friends.length ? `<div class="lb">${lbRows(b.friends)}</div>` : `<div class="note">${esc(t("invite_more"))}</div>`) +
+    `<div class="h3">${esc(t("plan_h"))}</div><div id="planBox"></div>`;
+  box.innerHTML = html;
+  renderPlan(pl.plan);
+}
+function planLabel(x) { return x.topic === "🎯 mock" ? t("plan_mock") : x.topic === "🔁 review" ? t("plan_review") : x.topic; }
+function renderPlan(plan) {
+  const box = $("planBox"); if (!box) return;
+  if (!plan) {
+    box.innerHTML = `<textarea class="textin" id="planIn" placeholder="${esc(t("plan_ph"))}"></textarea><button class="bigbtn main" id="planGo">${esc(t("plan_make"))}</button>`;
+    $("planGo").onclick = async () => {
+      const text = $("planIn").value.trim(); if (!text) return $("planIn").focus();
+      box.innerHTML = `<div class="note">${esc(t("plan_wait"))}</div>`;
+      const r = await call("/api/plan", { text }).catch(() => ({ error: t("net") }));
+      if (r.status === 402) { openPay(); return renderPlan(null); }
+      if (r.error) { alertMsg(r.error); return renderPlan(null); }
+      renderPlan(r.plan);
+    };
+    return;
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const todayItem = plan.days.find((x) => x.d === today);
+  const fmtD = (d) => new Date(d).toLocaleDateString(LOCALE[lang], { day: "numeric", month: "short" });
+  box.innerHTML = `<div class="note">${esc(plan.subject)}${plan.date ? " · " + esc(t("plan_exam", fmtD(plan.date))) : ""}</div>` +
+    plan.days.filter((x) => x.d >= today).slice(0, 10).map((x) => `<div class="planday ${x.d === today ? "today" : ""}"><small>${x.d === today ? esc(t("plan_today")) : fmtD(x.d)}</small><span>${esc(planLabel(x))}</span></div>`).join("");
+  if (todayItem) {
+    const row = document.createElement("div"); row.className = "row2";
+    const qz = document.createElement("button"); qz.className = "bigbtn main"; qz.textContent = t("plan_quiz");
+    const ex = document.createElement("button"); ex.className = "bigbtn ghost"; ex.textContent = t("plan_explain");
+    const topic = `${plan.subject}: ${todayItem.topic}`;
+    qz.onclick = () => {
+      showTab("quiz");
+      if (todayItem.topic === "🎯 mock") { setTestMode("mock"); $("qTopic").value = plan.subject; return; }
+      if (todayItem.topic === "🔁 review") return setTestMode("review");
+      setTestMode("test"); $("qTopic").value = topic; startQuiz();
+    };
+    ex.onclick = () => { showTab("solve"); send({ text: t("plan_q", topic) }); };
+    row.append(qz, ex); box.appendChild(row);
+  } else box.insertAdjacentHTML("beforeend", `<div class="note">${esc(t("plan_rest"))}</div>`);
+  const del = document.createElement("button"); del.className = "bigbtn ghost"; del.textContent = t("plan_del");
+  del.onclick = async () => { await call("/api/plan", { delete: true }); renderPlan(null); };
+  box.appendChild(del);
 }
 
 // ---------- калькуляторы ----------
@@ -902,6 +1281,7 @@ applyTheme();
 tg?.onEvent?.("themeChanged", applyTheme);
 applyLang();
 loadMe();
+if (location.hash === "#mock") { showTab("quiz"); setTestMode("mock"); }
 </script>
 </body>
 </html>
