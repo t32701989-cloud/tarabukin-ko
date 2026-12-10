@@ -21,3 +21,11 @@ https://drawings-solver-bot.timoha-game.workers.dev
 npm install
 npx wrangler deploy
 ```
+
+## Мини-приложение
+Адрес: https://drawings-solver-bot.timoha-game.workers.dev/app. Открывается кнопкой «📐 Открыть» в меню бота.
+- **Решить задачу**: чат с ИИ, можно прикрепить фото. Перед отправкой фото сжимается до 1600 px.
+- **Калькуляторы**: площадь помещения, бетон, кирпич, плитка.
+
+Сервер принимает запросы только из Telegram, так как проверяет подпись `initData`.
+Аватарка бота лежит в файле `tg-bot/avatar.png`.

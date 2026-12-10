@@ -16,6 +16,7 @@
  */
 
 import { DurableObject } from "cloudflare:workers";
+import APP_HTML from "./app.html";
 
 // Модели Workers AI: основная понимает изображения; запасная — если основная недоступна.
 const MODELS = ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"];
@@ -93,6 +94,82 @@ async function webhookSecret(env) {
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
 }
 
+// ---------- ИИ ----------
+
+async function runModel(env, messages) {
+  let lastError;
+  for (const model of MODELS) {
+    try {
+      const r = await env.AI.run(model, { messages, max_tokens: MAX_TOKENS, temperature: 0.2 });
+      const text = (r?.response ?? r?.choices?.[0]?.message?.content ?? "").toString().trim();
+      if (text) return text;
+      lastError = new Error(`empty response from ${model}: ${JSON.stringify(r).slice(0, 300)}`);
+    } catch (e) {
+      lastError = e;
+    }
+    console.error("model failed", model, lastError?.message);
+  }
+  throw lastError;
+}
+
+// ---------- Мини-приложение ----------
+
+async function hmac(key, data) {
+  const k = await crypto.subtle.importKey("raw", typeof key === "string" ? new TextEncoder().encode(key) : key,
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(data)));
+}
+
+// Проверка подписи initData от Telegram: https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
+async function verifyInitData(env, initData) {
+  const params = new URLSearchParams(initData || "");
+  const hash = params.get("hash");
+  if (!hash) return null;
+  params.delete("hash");
+  const dataCheck = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join("\n");
+  const secret = await hmac("WebAppData", env.TELEGRAM_BOT_TOKEN);
+  const calc = [...(await hmac(secret, dataCheck))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (calc !== hash) return null;
+  if (Date.now() / 1000 - Number(params.get("auth_date")) > 24 * 3600) return null;
+  try { return JSON.parse(params.get("user")); } catch { return null; }
+}
+
+function allowedUser(env, userId) {
+  const list = (env.ALLOWED_USERS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  return list.length === 0 || list.includes(String(userId));
+}
+
+async function apiSolve(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const user = await verifyInitData(env, body.initData);
+  if (!user) return Response.json({ error: "Откройте приложение из Telegram." }, { status: 401 });
+  if (!allowedUser(env, user.id)) return Response.json({ error: "Доступ закрыт." }, { status: 403 });
+
+  const history = (Array.isArray(body.messages) ? body.messages : []).slice(-MAX_HISTORY);
+  if (!history.length || history[history.length - 1].role !== "user") {
+    return Response.json({ error: "Пустой запрос." }, { status: 400 });
+  }
+  const messages = [{ role: "system", content: SYSTEM_PROMPT }];
+  history.forEach((m, i) => {
+    const text = String(m.text || "").slice(0, 20000);
+    const role = m.role === "assistant" ? "assistant" : "user";
+    const isLast = i === history.length - 1;
+    if (isLast && typeof body.image === "string" && body.image.startsWith("data:image/")) {
+      if (body.image.length > MAX_IMAGE_BYTES * 1.4) throw new UserError("Изображение слишком большое.");
+      messages.push({ role, content: [{ type: "text", text }, { type: "image_url", image_url: { url: body.image } }] });
+    } else {
+      messages.push({ role, content: text });
+    }
+  });
+  try {
+    return Response.json({ answer: await runModel(env, messages) });
+  } catch (e) {
+    console.error("miniapp AI error", e?.stack || e);
+    const limit = /limit|quota|neurons|429/i.test(String(e?.message));
+    return Response.json({ error: limit ? "Дневной бесплатный лимит ИИ исчерпан. Попробуйте завтра." : "Сервис временно недоступен, попробуйте ещё раз." }, { status: 503 });
+  }
+}
+
 // ---------- Worker ----------
 
 export default {
@@ -116,8 +193,23 @@ export default {
           { command: "help", description: "Как пользоваться ботом" },
         ],
       });
+      await tg(env, "setChatMenuButton", {
+        menu_button: { type: "web_app", text: "📐 Открыть", web_app: { url: `${url.origin}/app` } },
+      });
       const me = await tg(env, "getMe", {});
       return Response.json({ webhook, bot: me.result?.username });
+    }
+
+    if (url.pathname === "/app") {
+      return new Response(APP_HTML, { headers: { "content-type": "text/html; charset=utf-8" } });
+    }
+
+    if (url.pathname === "/api/solve" && request.method === "POST") {
+      try {
+        return await apiSolve(request, env);
+      } catch (e) {
+        return Response.json({ error: e instanceof UserError ? e.message : "Ошибка запроса." }, { status: 400 });
+      }
     }
 
     if (url.pathname === "/webhook" && request.method === "POST") {
@@ -252,21 +344,6 @@ export class ChatSession extends DurableObject {
     return messages;
   }
 
-  async runModel(messages) {
-    let lastError;
-    for (const model of MODELS) {
-      try {
-        const r = await this.env.AI.run(model, { messages, max_tokens: MAX_TOKENS, temperature: 0.2 });
-        const text = (r?.response ?? r?.choices?.[0]?.message?.content ?? "").toString().trim();
-        if (text) return text;
-        lastError = new Error(`empty response from ${model}: ${JSON.stringify(r).slice(0, 300)}`);
-      } catch (e) {
-        lastError = e;
-      }
-      console.error("model failed", model, lastError?.message);
-    }
-    throw lastError;
-  }
 
   async process(msg) {
     const chatId = msg.chat.id;
@@ -284,7 +361,7 @@ export class ChatSession extends DurableObject {
       if (entry.file?.mime === "application/pdf") entry.pdfText = await this.pdfToText(entry.file);
       const history = (await this.ctx.storage.get("history")) || [];
       history.push(entry);
-      answer = await this.runModel(await this.buildMessages(history));
+      answer = await runModel(this.env, await this.buildMessages(history));
       history.push({ role: "assistant", text: answer });
       while (history.length > MAX_HISTORY || (history.length && history[0].role !== "user")) history.shift();
       await this.ctx.storage.put("history", history);

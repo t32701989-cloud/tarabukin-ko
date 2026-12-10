@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Бот-инженер</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f1f3f7);
+    --text: var(--tg-theme-text-color, #111111);
+    --hint: var(--tg-theme-hint-color, #8a8f98);
+    --accent: var(--tg-theme-button-color, #1a5fc4);
+    --accent-text: var(--tg-theme-button-text-color, #ffffff);
+    --link: var(--tg-theme-link-color, #1a5fc4);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
+
+  .tabs { display: flex; gap: 6px; padding: 10px 12px 8px; background: var(--bg); position: sticky; top: 0; z-index: 2; }
+  .tab { flex: 1; border: 0; padding: 9px 6px; border-radius: 10px; background: var(--bg2); color: var(--text);
+    font: inherit; font-weight: 600; cursor: pointer; }
+  .tab.active { background: var(--accent); color: var(--accent-text); }
+
+  .page { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  .page.active { display: flex; }
+
+  /* --- чат --- */
+  #chat { flex: 1; overflow-y: auto; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 88%; padding: 9px 12px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: var(--bg2); border-bottom-left-radius: 4px; }
+  .msg.err { align-self: center; background: #fde8e8; color: #a11; font-size: 14px; }
+  .msg img { display: block; max-width: 100%; border-radius: 8px; margin-bottom: 6px; }
+  .typing { color: var(--hint); font-style: italic; }
+  .empty { margin: auto; text-align: center; color: var(--hint); padding: 20px; }
+  .empty b { display: block; color: var(--text); font-size: 17px; margin-bottom: 6px; }
+  .examples { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+  .example { border: 1px solid var(--bg2); background: var(--bg2); color: var(--text); border-radius: 10px;
+    padding: 8px 10px; text-align: left; font: inherit; font-size: 14px; cursor: pointer; }
+
+  .composer { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--bg2); }
+  .preview { display: none; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 13px; color: var(--hint); }
+  .preview img { height: 48px; border-radius: 6px; }
+  .preview button { border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; }
+  .row { display: flex; gap: 6px; align-items: flex-end; }
+  .iconbtn { flex: none; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--bg2);
+    color: var(--text); font-size: 20px; cursor: pointer; }
+  .iconbtn.send { background: var(--accent); color: var(--accent-text); }
+  .iconbtn:disabled { opacity: .5; }
+  textarea { flex: 1; resize: none; border: 0; border-radius: 20px; padding: 10px 14px; background: var(--bg2);
+    color: var(--text); font: inherit; max-height: 140px; outline: none; }
+  .newtask[hidden] { display: none; }
+  .newtask { display: block; margin: 0 auto 6px; border: 0; background: none; color: var(--link); font: inherit; font-size: 13px; cursor: pointer; }
+
+  /* --- калькуляторы --- */
+  #calc { overflow-y: auto; padding: 4px 12px 24px; }
+  .card { background: var(--bg2); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 16px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  label { display: flex; flex-direction: column; font-size: 12px; color: var(--hint); gap: 3px; }
+  input, select { border: 0; border-radius: 8px; padding: 8px 10px; background: var(--bg); color: var(--text); font: inherit; width: 100%; }
+  .result { margin-top: 10px; padding: 9px 10px; background: var(--bg); border-radius: 8px; font-weight: 600; white-space: pre-line; }
+  .note { font-size: 12px; color: var(--hint); margin-top: 6px; }
+</style>
+</head>
+<body>
+  <div class="tabs">
+    <button class="tab active" data-page="solve">🧠 Решить задачу</button>
+    <button class="tab" data-page="calc">🧮 Калькуляторы</button>
+  </div>
+
+  <!-- ===== Решить задачу ===== -->
+  <section class="page active" id="page-solve">
+    <div id="chat">
+      <div class="empty" id="empty">
+        <b>📐 Бот-инженер</b>
+        Напишите условие задачи или прикрепите фото чертежа.
+        <div class="examples">
+          <button class="example">Балка 6 м, нагрузка 10 кН/м, шарнирно оперта. Найди максимальный момент.</button>
+          <button class="example">Сколько бетона нужно на ленточный фундамент 10×8 м, ширина 0,4 м, высота 0,8 м?</button>
+          <button class="example">Найди площадь треугольника со сторонами 5, 6 и 7 см.</button>
+        </div>
+      </div>
+    </div>
+    <div class="composer">
+      <button class="newtask" id="newtask" hidden>↺ Новая задача</button>
+      <div class="preview" id="preview"><img id="previewImg" alt=""><span>Фото прикреплено</span><button id="removeImg">убрать</button></div>
+      <div class="row">
+        <button class="iconbtn" id="attach" title="Прикрепить фото">📎</button>
+        <input type="file" id="file" accept="image/*" hidden>
+        <textarea id="input" rows="1" placeholder="Условие задачи или вопрос…"></textarea>
+        <button class="iconbtn send" id="send" title="Отправить">➤</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Калькуляторы ===== -->
+  <section class="page" id="page-calc">
+    <div id="calc">
+      <div class="card" data-calc="area">
+        <h3>📏 Площадь помещения</h3>
+        <div class="grid">
+          <label>Длина, м<input type="number" inputmode="decimal" name="l" value="5"></label>
+          <label>Ширина, м<input type="number" inputmode="decimal" name="w" value="4"></label>
+          <label>Высота стен, м<input type="number" inputmode="decimal" name="h" value="2.7"></label>
+          <label>Проёмы (окна, двери), м²<input type="number" inputmode="decimal" name="o" value="3.5"></label>
+        </div>
+        <div class="result"></div>
+      </div>
+
+      <div class="card" data-calc="concrete">
+        <h3>🧱 Бетон</h3>
+        <div class="grid">
+          <label>Длина (для ленты — периметр), м<input type="number" inputmode="decimal" name="l" value="36"></label>
+          <label>Ширина, м<input type="number" inputmode="decimal" name="w" value="0.4"></label>
+          <label>Высота / толщина, м<input type="number" inputmode="decimal" name="h" value="0.8"></label>
+          <label>Кол-во одинаковых элементов<input type="number" inputmode="numeric" name="n" value="1"></label>
+        </div>
+        <div class="result"></div>
+        <div class="note">Запас 5%. Цемент для бетона М200 ≈ 290 кг/м³ (мешок 50 кг).</div>
+      </div>
+
+      <div class="card" data-calc="brick">
+        <h3>🏗 Кирпич для стены</h3>
+        <div class="grid">
+          <label>Длина стен, м<input type="number" inputmode="decimal" name="l" value="10"></label>
+          <label>Высота, м<input type="number" inputmode="decimal" name="h" value="3"></label>
+          <label>Толщина кладки<select name="t">
+            <option value="0.5">0,5 кирпича (120 мм)</option>
+            <option value="1" selected>1 кирпич (250 мм)</option>
+            <option value="1.5">1,5 кирпича (380 мм)</option>
+            <option value="2">2 кирпича (510 мм)</option></select></label>
+          <label>Кирпич<select name="k">
+            <option value="51">Одинарный 250×120×65</option>
+            <option value="39">Полуторный 250×120×88</option>
+            <option value="26">Двойной 250×120×138</option></select></label>
+          <label>Проёмы, м²<input type="number" inputmode="decimal" name="o" value="2"></label>
+        </div>
+        <div class="result"></div>
+        <div class="note">Расход с учётом швов 10 мм + 5% на бой.</div>
+      </div>
+
+      <div class="card" data-calc="tile">
+        <h3>🔲 Плитка</h3>
+        <div class="grid">
+          <label>Площадь, м²<input type="number" inputmode="decimal" name="s" value="12"></label>
+          <label>Запас, %<input type="number" inputmode="decimal" name="z" value="10"></label>
+          <label>Плитка: длина, см<input type="number" inputmode="decimal" name="a" value="60"></label>
+          <label>Плитка: ширина, см<input type="number" inputmode="decimal" name="b" value="60"></label>
+          <label>Штук в упаковке<input type="number" inputmode="numeric" name="p" value="4"></label>
+        </div>
+        <div class="result"></div>
+      </div>
+    </div>
+  </section>
+
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+
+// --- вкладки ---
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === b));
+  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + b.dataset.page));
+  tg?.HapticFeedback?.selectionChanged();
+});
+
+// --- решение задач ---
+const chat = document.getElementById("chat"), input = document.getElementById("input");
+const sendBtn = document.getElementById("send"), fileInput = document.getElementById("file");
+const preview = document.getElementById("preview"), previewImg = document.getElementById("previewImg");
+const newTaskBtn = document.getElementById("newtask");
+let history = [], image = null, busy = false;
+
+function bubble(cls, text, img) {
+  document.getElementById("empty")?.remove();
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  if (img) { const i = document.createElement("img"); i.src = img; d.appendChild(i); }
+  if (text) d.appendChild(document.createTextNode(text));
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+  return d;
+}
+
+// Сжимаем фото до 1600 px по длинной стороне (JPEG) — быстрее загрузка, меньше лимит.
+function compress(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL("image/jpeg", 0.88));
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+document.getElementById("attach").onclick = () => fileInput.click();
+fileInput.onchange = async () => {
+  const f = fileInput.files[0]; fileInput.value = "";
+  if (!f) return;
+  try { image = await compress(f); previewImg.src = image; preview.style.display = "flex"; }
+  catch { tg?.showAlert ? tg.showAlert("Не удалось открыть изображение") : alert("Не удалось открыть изображение"); }
+};
+document.getElementById("removeImg").onclick = () => { image = null; preview.style.display = "none"; };
+
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
+input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) { e.preventDefault(); send(); } });
+sendBtn.onclick = send;
+document.querySelectorAll(".example").forEach((b) => b.onclick = () => { input.value = b.textContent; send(); });
+newTaskBtn.onclick = () => {
+  history = []; chat.innerHTML = ""; newTaskBtn.hidden = true;
+  bubble("bot", "Начинаем новую задачу. Пишите условие или прикрепите фото.");
+};
+
+async function send() {
+  if (busy) return;
+  let text = input.value.trim();
+  if (!text && !image) return;
+  if (!text) text = "Разбери это изображение: реши задачу или проанализируй чертёж.";
+  const img = image;
+  bubble("user", input.value.trim(), img);
+  input.value = ""; input.style.height = "auto";
+  image = null; preview.style.display = "none";
+  history.push({ role: "user", text: img ? "[прикреплено изображение]\n" + text : text });
+
+  busy = true; sendBtn.disabled = true;
+  const wait = bubble("bot typing", "Решаю… это может занять до минуты");
+  try {
+    const res = await fetch("/api/solve", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ initData: tg?.initData || "", messages: history, image: img }),
+    });
+    const data = await res.json();
+    wait.remove();
+    if (data.answer) {
+      history.push({ role: "assistant", text: data.answer });
+      bubble("bot", data.answer);
+      newTaskBtn.hidden = false;
+      tg?.HapticFeedback?.notificationOccurred("success");
+    } else {
+      history.pop();
+      bubble("err", data.error || "Ошибка, попробуйте ещё раз.");
+    }
+  } catch {
+    wait.remove(); history.pop();
+    bubble("err", "Нет связи с сервером. Попробуйте ещё раз.");
+  } finally {
+    busy = false; sendBtn.disabled = false;
+  }
+}
+
+// --- калькуляторы ---
+const fmt = (x, d = 2) => Number.isFinite(x) ? x.toLocaleString("ru-RU", { maximumFractionDigits: d }) : "—";
+const calcs = {
+  area: (v) => {
+    const floor = v.l * v.w, walls = 2 * (v.l + v.w) * v.h - v.o;
+    return `Пол / потолок: ${fmt(floor)} м²\nПериметр: ${fmt(2 * (v.l + v.w))} м\nСтены (без проёмов): ${fmt(Math.max(walls, 0))} м²\nОбъём комнаты: ${fmt(floor * v.h)} м³`;
+  },
+  concrete: (v) => {
+    const vol = v.l * v.w * v.h * (v.n || 1), withReserve = vol * 1.05, cement = withReserve * 290;
+    return `Объём: ${fmt(vol)} м³\nС запасом 5%: ${fmt(withReserve)} м³\nЦемент (М200): ≈ ${fmt(cement, 0)} кг ≈ ${fmt(Math.ceil(cement / 50), 0)} мешков`;
+  },
+  brick: (v) => {
+    const s = Math.max(v.l * v.h - v.o, 0), n = s * v.k * (v.t / 0.5) * 1.05; // норма k — на 1 м² кладки в 0,5 кирпича
+    return `Площадь кладки: ${fmt(s)} м²\nКирпича: ≈ ${fmt(Math.ceil(n), 0)} шт`;
+  },
+  tile: (v) => {
+    const one = (v.a / 100) * (v.b / 100), n = Math.ceil((v.s * (1 + v.z / 100)) / one);
+    return `Плиток: ${fmt(n, 0)} шт\nУпаковок: ${fmt(Math.ceil(n / v.p), 0)}\nПлощадь с запасом: ${fmt(v.s * (1 + v.z / 100))} м²`;
+  },
+};
+document.querySelectorAll("[data-calc]").forEach((card) => {
+  const run = () => {
+    const v = {};
+    card.querySelectorAll("input, select").forEach((el) => v[el.name] = parseFloat(String(el.value).replace(",", ".")) || 0);
+    card.querySelector(".result").textContent = calcs[card.dataset.calc](v);
+  };
+  card.addEventListener("input", run);
+  run();
+});
+</script>
+</body>
+</html>
