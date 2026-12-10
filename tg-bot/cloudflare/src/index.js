@@ -164,6 +164,17 @@ async function redeem(env, reg, chatId, userId, lang, code, from) {
 
 // ---------- предметы и «Мои тесты» ----------
 
+// Кнопки предметов по 2 в ряд (без «Любой»), prefix — тип callback.
+function subjectRows(lang, prefix) {
+  const rows = [];
+  t(lang, "subjects").forEach((name, i) => {
+    if (i === 0) return;
+    const b = { text: name, callback_data: `${prefix}:${i}` };
+    if (!rows.length || rows[rows.length - 1].length >= 3) rows.push([b]); else rows[rows.length - 1].push(b);
+  });
+  return rows;
+}
+
 async function showSubjects(env, chatId, lang) {
   const cur = await chat(env, chatId).getSubject();
   const list = t(lang, "subjects");
@@ -211,6 +222,18 @@ async function handleCallback(env, cq) {
     return send(env, chatId, t(lang, "subj_set", name || t(lang, "subj_any"), n), { parse_mode: "HTML" });
   }
   if (data.startsWith("mt:")) return enqueueFree(env, chatId, st, { type: "quiz", chatId, userId, testId: data.slice(3) }, group);
+  if (data.startsWith("qs:")) {
+    const name = t(lang, "subjects")[+data.slice(3)];
+    if (!name) return;
+    await reg.update(userId, { state: "quiz_topic", quiz_subj: name });
+    return send(env, chatId, t(lang, "quiz_subj_set", name), { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: t(lang, "btn_any_topic"), callback_data: "qsany" }]] } });
+  }
+  if (data === "qsany") {
+    if (!st.quiz_subj) return;
+    await reg.update(userId, { state: null, quiz_subj: null });
+    const topic = `${st.quiz_subj}: разные основные темы школьной программы`;
+    return enqueueJob(env, chatId, cq.from, lang, { type: "quiz", chatId, userId, topic, count: quizCount(topic, st.plan) }, { group });
+  }
   if (data === "mtlist") return showMyTests(env, chatId, userId, lang);
   if (data === "mtdel") { await reg.deleteTests(userId); return send(env, chatId, t(lang, "mytests_cleared")); }
   if (data === "act:cards") return enqueueJob(env, chatId, cq.from, lang, { type: "action", chatId, action: "cards" }, { group });
@@ -405,8 +428,8 @@ async function handleMessage(env, msg, origin) {
     case "help": return send(env, chatId, t(lang, "help"));
     case "quiz":
       if (arg) return enqueueJob(env, chatId, from, lang, { type: "quiz", chatId, userId: from.id, topic: arg.slice(0, 300), count: quizCount(arg, st.plan) });
-      await reg.update(from.id, { state: "quiz_topic" });
-      return send(env, chatId, t(lang, "quiz_ask"), { reply_markup: { inline_keyboard: [[{ text: t(lang, "btn_mytests"), callback_data: "mtlist" }]] } });
+      await reg.update(from.id, { state: "quiz_topic", quiz_subj: null });
+      return send(env, chatId, t(lang, "quiz_pick"), { parse_mode: "HTML", reply_markup: { inline_keyboard: [...subjectRows(lang, "qs"), [{ text: t(lang, "btn_mytests"), callback_data: "mtlist" }]] } });
     case "subject": return showSubjects(env, chatId, lang);
     case "mytests": return showMyTests(env, chatId, from.id, lang);
     case "check": await reg.update(from.id, { state: "check" }); return send(env, chatId, t(lang, "check_ask"));
@@ -471,8 +494,9 @@ async function handleMessage(env, msg, origin) {
   }
   if (st.state === "quiz_topic" && (text || msg.voice)) {
     if (!text) return send(env, chatId, t(lang, "quiz_ask"));
-    await reg.update(from.id, { state: null });
-    return enqueueJob(env, chatId, from, lang, { type: "quiz", chatId, userId: from.id, topic: text.slice(0, 300), count: quizCount(text, st.plan) });
+    await reg.update(from.id, { state: null, quiz_subj: null });
+    const topic = (st.quiz_subj && !text.toLowerCase().includes(st.quiz_subj.toLowerCase()) ? `${st.quiz_subj}: ` : "") + text.slice(0, 300);
+    return enqueueJob(env, chatId, from, lang, { type: "quiz", chatId, userId: from.id, topic, count: quizCount(text, st.plan) });
   }
   const qm = !text.startsWith("/") && !msg.photo && text.length < 300 && text.match(QUIZ_RE);
   if (qm) return enqueueJob(env, chatId, from, lang, { type: "quiz", chatId, userId: from.id, topic: qm[1].slice(0, 300), count: quizCount(qm[1], st.plan) });

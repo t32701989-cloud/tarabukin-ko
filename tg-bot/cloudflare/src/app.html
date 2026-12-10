@@ -356,8 +356,8 @@ const L = {
     limit: "😔 Бесплатные вопросы на сегодня закончились.\nЗавтра будут новые — или подключите ⭐ Pro без ограничений.",
     err: "Ошибка, попробуйте ещё раз.", net: "Нет связи. Попробуйте ещё раз.", img_err: "Не удалось открыть картинку",
     quiz_t: "🧠 Тренажёр", quiz_s: "Тест на любую тему: напишите тему (можно несколько предметов), выберите класс и число вопросов.",
-    quiz_ph: "Например: история Украины и всемирная история", quiz_go: "Начать тест", quiz_wait: "Составляю тест… ⏳",
-    quiz_examples: ["Квадратные уравнения", "Законы Ньютона", "Причастный оборот", "Вторая мировая война", "Present Perfect", "Строение клетки"],
+    quiz_ph: "Тема (можно пусто, если выбран предмет)", quiz_go: "Начать тест", quiz_wait: "Составляю тест… ⏳",
+    quiz_examples: ["Квадратные уравнения, 8 класс", "Законы Ньютона", "Валентность, химия 8 класс", "Причастный оборот", "Строение клетки", "Present Perfect", "Вторая мировая война", "Климат России, география"],
     q_of: (i, n) => `Вопрос ${i} из ${n}`, next: "Дальше →", finish: "Результат",
     score: (c, n) => `🏁 Правильно: ${c} из ${n}`, again: "Ещё тест", other: "Другая тема",
     hist_empty: "Здесь будут ваши вопросы и ответы.", hist_clear: "🗑 Очистить историю", hist_confirm: "Очистить всю историю?",
@@ -406,8 +406,8 @@ const L = {
     limit: "😔 Безкоштовні питання на сьогодні закінчилися.\nЗавтра будуть нові — або підключіть ⭐ Pro без обмежень.",
     err: "Помилка, спробуйте ще раз.", net: "Немає зв'язку. Спробуйте ще раз.", img_err: "Не вдалося відкрити картинку",
     quiz_t: "🧠 Тренажер", quiz_s: "Тест на будь-яку тему: напишіть тему (можна кілька предметів), оберіть клас і кількість питань.",
-    quiz_ph: "Наприклад: історія України та всесвітня історія", quiz_go: "Почати тест", quiz_wait: "Складаю тест… ⏳",
-    quiz_examples: ["Квадратні рівняння", "Закони Ньютона", "Дієприслівниковий зворот", "Історія України XX ст.", "Present Perfect", "Будова клітини"],
+    quiz_ph: "Тема (можна порожньо, якщо обрано предмет)", quiz_go: "Почати тест", quiz_wait: "Складаю тест… ⏳",
+    quiz_examples: ["Квадратні рівняння, 8 клас", "Закони Ньютона", "Валентність, хімія 8 клас", "Дієприслівниковий зворот", "Будова клітини", "Present Perfect", "Історія України XX ст.", "Клімат України, географія"],
     q_of: (i, n) => `Питання ${i} з ${n}`, next: "Далі →", finish: "Результат",
     score: (c, n) => `🏁 Правильно: ${c} з ${n}`, again: "Ще тест", other: "Інша тема",
     hist_empty: "Тут будуть ваші питання й відповіді.", hist_clear: "🗑 Очистити історію", hist_confirm: "Очистити всю історію?",
@@ -456,7 +456,7 @@ const L = {
     limit: "😔 You've used today's free questions.\nNew ones tomorrow — or get ⭐ Pro with no limits.",
     err: "Error, please try again.", net: "No connection. Please try again.", img_err: "Couldn't open the image",
     quiz_t: "🧠 Practice", quiz_s: "A test on any topic: type a topic (several subjects are fine), pick a grade and number of questions.",
-    quiz_ph: "e.g. quadratic equations", quiz_go: "Start test", quiz_wait: "Making a test… ⏳",
+    quiz_ph: "Topic (can be empty if a subject is picked)", quiz_go: "Start test", quiz_wait: "Making a test… ⏳",
     quiz_examples: ["Quadratic equations", "Newton's laws", "Present Perfect", "World War II", "Cell structure", "Photosynthesis"],
     q_of: (i, n) => `Question ${i} of ${n}`, next: "Next →", finish: "Result",
     score: (c, n) => `🏁 Correct: ${c} of ${n}`, again: "Another test", other: "Other topic",
@@ -500,7 +500,7 @@ const L2 = {
     tutor_default: "Разберём задание на фото по шагам.", essay_default: "Проверь сочинение на фото.",
     a_tts: "🔊", a_pdf: "📄 PDF", a_cards: "🃏 Карточки", tts_na: "Озвучка не поддерживается на этом устройстве.", pdf_wait: "Делаю PDF…",
     sub_test: "🧠 Тест", sub_mock: "🎯 Пробник", sub_cards: "🃏 Карточки", sub_review: "🔁 Ошибки",
-    grade_l: "Класс", grade_any: "любой", grade_uni: "вуз", count_l: "Вопросов", grade_fmt: (g) => `${g} класс`, count_fmt: (n) => `${n} вопросов`,
+    any_topics: "разные основные темы программы", grade_l: "Класс", grade_any: "любой", grade_uni: "вуз", count_l: "Вопросов", grade_fmt: (g) => `${g} класс`, count_fmt: (n) => `${n} вопросов`,
     mt_t: "🗂 Мои тесты", mt_again: "пройти ещё раз", mt_del: "Удалить все", mt_n: (n) => `${n} вопр.`, mt_pro: "Больше 10 вопросов — в Pro",
     mock_t: "🎯 Пробный вариант", mock_s: "Задания в формате экзамена и таймер. Ответы и разбор — в конце.", mock_ph: "Предмет: математика, история, английский…",
     mock_go: "Начать", mock_wait: "Составляю вариант… это может занять минуту ⏳", finish_now: "Завершить", time_up: "⏰ Время вышло!",
@@ -531,7 +531,7 @@ const L2 = {
     tutor_default: "Розберімо завдання на фото по кроках.", essay_default: "Перевір твір на фото.",
     a_tts: "🔊", a_pdf: "📄 PDF", a_cards: "🃏 Картки", tts_na: "Озвучення не підтримується на цьому пристрої.", pdf_wait: "Роблю PDF…",
     sub_test: "🧠 Тест", sub_mock: "🎯 Пробник", sub_cards: "🃏 Картки", sub_review: "🔁 Помилки",
-    grade_l: "Клас", grade_any: "будь-який", grade_uni: "ВНЗ", count_l: "Питань", grade_fmt: (g) => `${g} клас`, count_fmt: (n) => `${n} питань`,
+    any_topics: "різні основні теми програми", grade_l: "Клас", grade_any: "будь-який", grade_uni: "ВНЗ", count_l: "Питань", grade_fmt: (g) => `${g} клас`, count_fmt: (n) => `${n} питань`,
     mt_t: "🗂 Мої тести", mt_again: "пройти ще раз", mt_del: "Видалити всі", mt_n: (n) => `${n} пит.`, mt_pro: "Більше 10 питань — у Pro",
     mock_t: "🎯 Пробний варіант", mock_s: "Завдання у форматі іспиту й таймер. Відповіді й розбір — наприкінці.", mock_ph: "Предмет: математика, історія України, англійська…",
     mock_go: "Почати", mock_wait: "Складаю варіант… це може зайняти хвилину ⏳", finish_now: "Завершити", time_up: "⏰ Час вийшов!",
@@ -562,7 +562,7 @@ const L2 = {
     tutor_default: "Let's go through the task in the photo step by step.", essay_default: "Check the essay in the photo.",
     a_tts: "🔊", a_pdf: "📄 PDF", a_cards: "🃏 Cards", tts_na: "Text-to-speech isn't supported on this device.", pdf_wait: "Making PDF…",
     sub_test: "🧠 Test", sub_mock: "🎯 Mock", sub_cards: "🃏 Cards", sub_review: "🔁 Mistakes",
-    grade_l: "Grade", grade_any: "any", grade_uni: "uni", count_l: "Questions", grade_fmt: (g) => `grade ${g}`, count_fmt: (n) => `${n} questions`,
+    any_topics: "various core topics of the curriculum", grade_l: "Grade", grade_any: "any", grade_uni: "uni", count_l: "Questions", grade_fmt: (g) => `grade ${g}`, count_fmt: (n) => `${n} questions`,
     mt_t: "🗂 My tests", mt_again: "retake", mt_del: "Delete all", mt_n: (n) => `${n} q.`, mt_pro: "More than 10 questions is Pro",
     mock_t: "🎯 Mock exam", mock_s: "Exam-style tasks and a timer. Answers and explanations at the end.", mock_ph: "Subject: math, history, English…",
     mock_go: "Start", mock_wait: "Making your mock exam… may take a minute ⏳", finish_now: "Finish", time_up: "⏰ Time's up!",
@@ -1021,7 +1021,7 @@ function startScreen(tk, sk, phk, gok, fn, prefill = "") {
   $("qGo").onclick = fn;
   $("qTopic").onkeydown = (e) => { if (e.key === "Enter") fn(); };
 }
-let qGrade = 0, qCount = 0;
+let qGrade = 0, qCount = 0, qSubj = 0;
 function renderQuizStart(topic = "") {
   startScreen("quiz_t", "quiz_s", "quiz_ph", "quiz_go", startQuiz, topic);
   const box = $("quizBox"), go = $("qGo");
@@ -1038,10 +1038,12 @@ function renderQuizStart(topic = "") {
     });
     return r;
   };
+  const subjRow = row(t("subj"), t("subjects").map((x, i) => [i, x]), qSubj, (v) => qSubj = v);
   const grades = [[0, t("grade_any")], ...Array.from({ length: 11 }, (_, i) => [i + 1, String(i + 1)]), [12, t("grade_uni")]];
   const counts = [[0, "auto"], [5, "5"], [10, "10"], [15, "15"], [20, "20"]];
-  opts.append(row(t("grade_l"), grades, qGrade, (v) => qGrade = v), row(t("count_l"), counts, qCount, (v) => qCount = v));
+  opts.append(subjRow, row(t("grade_l"), grades, qGrade, (v) => qGrade = v), row(t("count_l"), counts, qCount, (v) => qCount = v));
   box.insertBefore(opts, go);
+  const ac = subjRow.querySelector(".active"); if (ac) subjRow.scrollLeft = ac.offsetLeft - (subjRow.clientWidth - ac.offsetWidth) / 2;
   if (me?.plan !== "pro" && qCount > 10) { const n = document.createElement("div"); n.className = "note"; n.textContent = t("mt_pro"); box.insertBefore(n, go); }
   const ex = document.createElement("div"); ex.className = "chips"; ex.style.cssText = "flex-wrap:wrap;padding:12px 0";
   t("quiz_examples").forEach((e) => {
@@ -1103,8 +1105,9 @@ async function gen(path, payload, waitKey, back) {
 
 async function startQuiz() {
   const topic = $("qTopic").value.trim();
-  if (!topic) return $("qTopic").focus();
-  let full = topic;
+  if (!topic && !qSubj) return $("qTopic").focus();
+  const sname = qSubj ? t("subjects")[qSubj] : "";
+  let full = sname && !topic.toLowerCase().includes(sname.toLowerCase()) ? (topic ? `${sname}: ${topic}` : `${sname}: ${t("any_topics")}`) : topic;
   if (qGrade) full += ", " + (qGrade === 12 ? t("grade_uni") : t("grade_fmt", qGrade));
   if (qCount) full += ", " + t("count_fmt", qCount);
   const r = await gen("/api/quiz", { topic: full }, "quiz_wait", renderQuizStart);

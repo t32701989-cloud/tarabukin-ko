@@ -27,6 +27,9 @@ export const X = {
     mytests_none: "Сохранённых тестов пока нет. Нажмите «🧠 Тренажёр» и напишите тему, например: <i>История Украины, 8 класс, 10 вопросов</i>.",
     mytests_list: "🗂 <b>Мои тесты</b> — нажмите, чтобы пройти ещё раз:",
     mytests_saved: "💾 Тест сохранён в «Мои тесты» (/mytests) — его можно пройти ещё раз.",
+    quiz_pick: "🧠 <b>Тест на любую тему</b>\n\nВыберите предмет кнопкой — или сразу напишите тему, класс и число вопросов, например:\n• <i>квадратные уравнения, 8 класс</i>\n• <i>химия: валентность, 15 вопросов</i>\n• <i>Present Perfect</i>",
+    quiz_subj_set: (s) => `🧠 Тест: <b>${esc(s)}</b>\n\nНапишите тему и класс (например: <i>${esc(s)}, 7 класс, всё за первую четверть</i>) — или нажмите «Любые темы».`,
+    btn_any_topic: "🎲 Любые темы",
     btn_mytests: "🗂 Мои тесты", btn_mt_del: "🗑 Удалить все",
     mytests_cleared: "Список тестов очищен.",
     help:
@@ -104,6 +107,9 @@ export const X = {
     mytests_none: "Збережених тестів поки немає. Натисніть «🧠 Тренажер» і напишіть тему, наприклад: <i>Історія України, 8 клас, 10 питань</i>.",
     mytests_list: "🗂 <b>Мої тести</b> — натисніть, щоб пройти ще раз:",
     mytests_saved: "💾 Тест збережено в «Мої тести» (/mytests) — його можна пройти ще раз.",
+    quiz_pick: "🧠 <b>Тест на будь-яку тему</b>\n\nОберіть предмет кнопкою — або одразу напишіть тему, клас і кількість питань, наприклад:\n• <i>квадратні рівняння, 8 клас</i>\n• <i>хімія: валентність, 15 питань</i>\n• <i>Present Perfect</i>",
+    quiz_subj_set: (s) => `🧠 Тест: <b>${esc(s)}</b>\n\nНапишіть тему і клас (наприклад: <i>${esc(s)}, 7 клас, усе за першу чверть</i>) — або натисніть «Будь-які теми».`,
+    btn_any_topic: "🎲 Будь-які теми",
     btn_mytests: "🗂 Мої тести", btn_mt_del: "🗑 Видалити всі",
     mytests_cleared: "Список тестів очищено.",
     help:
@@ -181,6 +187,9 @@ export const X = {
     mytests_none: "No saved tests yet. Tap “🧠 Practice” and type a topic, e.g. <i>World War II, grade 9, 10 questions</i>.",
     mytests_list: "🗂 <b>My tests</b> — tap one to take it again:",
     mytests_saved: "💾 Test saved to “My tests” (/mytests) — you can retake it any time.",
+    quiz_pick: "🧠 <b>A test on any topic</b>\n\nPick a subject below — or just type a topic, grade and number of questions, e.g.:\n• <i>quadratic equations, grade 8</i>\n• <i>chemistry: valence, 15 questions</i>\n• <i>Present Perfect</i>",
+    quiz_subj_set: (s) => `🧠 Test: <b>${esc(s)}</b>\n\nType a topic and grade (e.g. <i>${esc(s)}, grade 7, first term</i>) — or tap “Any topics”.`,
+    btn_any_topic: "🎲 Any topics",
     btn_mytests: "🗂 My tests", btn_mt_del: "🗑 Delete all",
     mytests_cleared: "Test list cleared.",
     help:

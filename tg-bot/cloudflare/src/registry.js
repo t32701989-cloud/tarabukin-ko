@@ -116,7 +116,7 @@ export class Registry extends DurableObject {
       price_rub: cfg.price_rub,
       pro_days: cfg.pro_days,
       has_card: Boolean(cfg.pay_details),
-      state: u.state,
+      state: u.state, quiz_subj: u.quiz_subj || null,
       lang: u.lang,
       lang_code: u.lang_code,
       exam: u.exam,
