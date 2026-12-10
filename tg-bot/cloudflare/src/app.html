@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Бот-инженер</title>
+<title>Помощник по учёбе</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
@@ -14,49 +14,79 @@
     --accent: var(--tg-theme-button-color, #1a5fc4);
     --accent-text: var(--tg-theme-button-text-color, #ffffff);
     --link: var(--tg-theme-link-color, #1a5fc4);
+    --gold: #f5a623;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; }
+  button { font: inherit; cursor: pointer; }
 
-  .tabs { display: flex; gap: 6px; padding: 10px 12px 8px; background: var(--bg); position: sticky; top: 0; z-index: 2; }
-  .tab { flex: 1; border: 0; padding: 9px 6px; border-radius: 10px; background: var(--bg2); color: var(--text);
-    font: inherit; font-weight: 600; cursor: pointer; }
+  .status { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; }
+  .badge { flex: 1; font-size: 13px; color: var(--hint); }
+  .badge b { color: var(--text); }
+  .probtn { border: 0; border-radius: 20px; padding: 6px 14px; background: linear-gradient(135deg, #ffcc4d, var(--gold));
+    color: #3a2600; font-weight: 700; font-size: 13px; }
+
+  .tabs { display: flex; gap: 6px; padding: 10px 12px 8px; }
+  .tab { flex: 1; border: 0; padding: 9px 6px; border-radius: 10px; background: var(--bg2); color: var(--text); font-weight: 600; }
   .tab.active { background: var(--accent); color: var(--accent-text); }
 
   .page { display: none; flex: 1; min-height: 0; flex-direction: column; }
   .page.active { display: flex; }
 
-  /* --- чат --- */
-  #chat { flex: 1; overflow-y: auto; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .subjects { display: flex; gap: 6px; overflow-x: auto; padding: 0 12px 8px; scrollbar-width: none; }
+  .subjects::-webkit-scrollbar { display: none; }
+  .chip { flex: none; border: 0; border-radius: 16px; padding: 6px 12px; background: var(--bg2); color: var(--text); font-size: 13px; }
+  .chip.active { background: var(--accent); color: var(--accent-text); }
+
+  #chat { flex: 1; overflow-y: auto; padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
   .msg { max-width: 88%; padding: 9px 12px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
   .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; }
   .msg.bot { align-self: flex-start; background: var(--bg2); border-bottom-left-radius: 4px; }
-  .msg.err { align-self: center; background: #fde8e8; color: #a11; font-size: 14px; }
+  .msg.err { align-self: center; background: #fde8e8; color: #a11; font-size: 14px; text-align: center; }
   .msg img { display: block; max-width: 100%; border-radius: 8px; margin-bottom: 6px; }
   .typing { color: var(--hint); font-style: italic; }
-  .empty { margin: auto; text-align: center; color: var(--hint); padding: 20px; }
-  .empty b { display: block; color: var(--text); font-size: 17px; margin-bottom: 6px; }
-  .examples { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
-  .example { border: 1px solid var(--bg2); background: var(--bg2); color: var(--text); border-radius: 10px;
-    padding: 8px 10px; text-align: left; font: inherit; font-size: 14px; cursor: pointer; }
+  .empty { margin: auto; text-align: center; color: var(--hint); padding: 16px; }
+  .empty .big { font-size: 40px; }
+  .empty b { display: block; color: var(--text); font-size: 18px; margin: 4px 0 6px; }
+  .steps { text-align: left; display: inline-block; margin-top: 10px; color: var(--text); }
 
-  .composer { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--bg2); }
+  .composer { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--bg2); }
   .preview { display: none; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 13px; color: var(--hint); }
   .preview img { height: 48px; border-radius: 6px; }
-  .preview button { border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; }
+  .linkbtn { border: 0; background: none; color: var(--link); padding: 0; }
   .row { display: flex; gap: 6px; align-items: flex-end; }
-  .iconbtn { flex: none; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--bg2);
-    color: var(--text); font-size: 20px; cursor: pointer; }
+  .iconbtn { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--bg2); color: var(--text); font-size: 20px; }
   .iconbtn.send { background: var(--accent); color: var(--accent-text); }
   .iconbtn:disabled { opacity: .5; }
-  textarea { flex: 1; resize: none; border: 0; border-radius: 20px; padding: 10px 14px; background: var(--bg2);
+  textarea { flex: 1; resize: none; border: 0; border-radius: 22px; padding: 11px 14px; background: var(--bg2);
     color: var(--text); font: inherit; max-height: 140px; outline: none; }
+  .newtask { display: block; margin: 0 auto 6px; font-size: 13px; }
   .newtask[hidden] { display: none; }
-  .newtask { display: block; margin: 0 auto 6px; border: 0; background: none; color: var(--link); font: inherit; font-size: 13px; cursor: pointer; }
 
-  /* --- калькуляторы --- */
+  /* окна */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; z-index: 10; }
+  .overlay.show { display: flex; }
+  .sheet { width: 100%; max-height: 92vh; overflow-y: auto; background: var(--bg); border-radius: 18px 18px 0 0;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .sheet h2 { margin: 0 0 4px; font-size: 20px; text-align: center; }
+  .sheet .sub { text-align: center; color: var(--hint); margin-bottom: 14px; }
+  .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .plan { border: 2px solid var(--bg2); border-radius: 14px; padding: 12px 10px; background: var(--bg2); }
+  .plan.pro { border-color: var(--gold); background: rgba(245,166,35,.08); }
+  .plan h3 { margin: 0 0 6px; font-size: 16px; }
+  .plan ul { margin: 0; padding-left: 0; list-style: none; font-size: 13px; }
+  .plan li { margin: 4px 0; }
+  .price { font-weight: 700; margin-top: 8px; }
+  .bigbtn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 13px; font-weight: 700; margin-top: 8px; }
+  .bigbtn.gold { background: linear-gradient(135deg, #ffcc4d, var(--gold)); color: #3a2600; }
+  .bigbtn.main { background: var(--accent); color: var(--accent-text); }
+  .bigbtn.ghost { background: var(--bg2); color: var(--text); }
+  .details { background: var(--bg2); border-radius: 10px; padding: 12px; white-space: pre-wrap; font-weight: 600; user-select: all; }
+  .stepnum { color: var(--hint); font-size: 13px; margin: 12px 0 4px; }
+
+  /* калькуляторы */
   #calc { overflow-y: auto; padding: 4px 12px 24px; }
   .card { background: var(--bg2); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
   .card h3 { margin: 0 0 8px; font-size: 16px; }
@@ -68,31 +98,35 @@
 </style>
 </head>
 <body>
+  <div class="status">
+    <div class="badge" id="badge">Загрузка…</div>
+    <button class="probtn" id="probtn">⭐ Pro</button>
+  </div>
   <div class="tabs">
-    <button class="tab active" data-page="solve">🧠 Решить задачу</button>
+    <button class="tab active" data-page="solve">📚 Задать вопрос</button>
     <button class="tab" data-page="calc">🧮 Калькуляторы</button>
   </div>
 
-  <!-- ===== Решить задачу ===== -->
   <section class="page active" id="page-solve">
+    <div class="subjects" id="subjects"></div>
     <div id="chat">
       <div class="empty" id="empty">
-        <b>📐 Бот-инженер</b>
-        Напишите условие задачи или прикрепите фото чертежа.
-        <div class="examples">
-          <button class="example">Балка 6 м, нагрузка 10 кН/м, шарнирно оперта. Найди максимальный момент.</button>
-          <button class="example">Сколько бетона нужно на ленточный фундамент 10×8 м, ширина 0,4 м, высота 0,8 м?</button>
-          <button class="example">Найди площадь треугольника со сторонами 5, 6 и 7 см.</button>
+        <div class="big">🎓</div>
+        <b>Помогу с любым предметом</b>
+        <div class="steps">
+          1️⃣ Выберите предмет (можно не выбирать)<br>
+          2️⃣ Напишите вопрос или нажмите 📎 и сфоткайте задание<br>
+          3️⃣ Нажмите ➤ и получите ответ
         </div>
       </div>
     </div>
     <div class="composer">
-      <button class="newtask" id="newtask" hidden>↺ Новая задача</button>
-      <div class="preview" id="preview"><img id="previewImg" alt=""><span>Фото прикреплено</span><button id="removeImg">убрать</button></div>
+      <button class="linkbtn newtask" id="newtask" hidden>↺ Новый вопрос</button>
+      <div class="preview" id="preview"><img id="previewImg" alt=""><span>Фото прикреплено</span><button class="linkbtn" id="removeImg">убрать</button></div>
       <div class="row">
         <button class="iconbtn" id="attach" title="Прикрепить фото">📎</button>
         <input type="file" id="file" accept="image/*" hidden>
-        <textarea id="input" rows="1" placeholder="Условие задачи или вопрос…"></textarea>
+        <textarea id="input" rows="1" placeholder="Напишите вопрос…"></textarea>
         <button class="iconbtn send" id="send" title="Отправить">➤</button>
       </div>
     </div>
@@ -158,9 +192,128 @@
     </div>
   </section>
 
+  <!-- Окно выбора тарифа -->
+  <div class="overlay" id="planSheet">
+    <div class="sheet">
+      <h2>Как будете пользоваться?</h2>
+      <div class="sub">Pro можно купить в любой момент</div>
+      <div class="plans">
+        <div class="plan">
+          <h3>🆓 Бесплатно</h3>
+          <ul><li>✔️ <span class="freeN">10</span> вопросов в день</li><li>✔️ Короткие ответы</li><li>✔️ Простые задачи</li></ul>
+          <div class="price">0 ₽</div>
+        </div>
+        <div class="plan pro">
+          <h3>⭐ Pro</h3>
+          <ul><li>✅ Без лимита</li><li>✅ Самый умный ИИ</li><li>✅ Подробно, по шагам</li><li>✅ Сложные задачи и сочинения</li></ul>
+          <div class="price"><span class="pStars">150</span> ⭐ / <span class="pRub">100</span> ₽<br><small><span class="pDays">30</span> дней</small></div>
+        </div>
+      </div>
+      <button class="bigbtn gold" id="choosePro">⭐ Купить Pro</button>
+      <button class="bigbtn ghost" id="chooseFree">Пользоваться бесплатно</button>
+    </div>
+  </div>
+
+  <!-- Окно оплаты -->
+  <div class="overlay" id="paySheet">
+    <div class="sheet">
+      <h2>⭐ Оплата Pro</h2>
+      <div class="sub"><span class="pDays">30</span> дней без ограничений</div>
+      <div id="payChoose">
+        <button class="bigbtn gold" id="payStars">⭐ Оплатить <span class="pStars">150</span> звёзд</button>
+        <button class="bigbtn main" id="payCard">💳 Перевод <span class="pRub">100</span> ₽</button>
+        <button class="bigbtn ghost" data-close>Отмена</button>
+      </div>
+      <div id="payCardBox" hidden>
+        <div class="stepnum">Шаг 1. Переведите <b><span class="pRub">100</span> ₽</b>:</div>
+        <div class="details" id="cardDetails"></div>
+        <div class="stepnum">Шаг 2. Сделайте скриншот перевода и отправьте его:</div>
+        <input type="file" id="receiptFile" accept="image/*" hidden>
+        <button class="bigbtn main" id="sendReceipt">📸 Отправить скриншот</button>
+        <button class="bigbtn ghost" data-close>Отмена</button>
+      </div>
+      <div id="payDone" hidden>
+        <p style="text-align:center;font-size:40px;margin:8px 0">✅</p>
+        <p style="text-align:center">Скриншот отправлен! Мы проверим оплату и включим Pro.<br>Вам придёт сообщение от бота.</p>
+        <button class="bigbtn ghost" data-close>Хорошо</button>
+      </div>
+    </div>
+  </div>
+
 <script>
 const tg = window.Telegram?.WebApp;
 tg?.ready(); tg?.expand();
+const $ = (id) => document.getElementById(id);
+const alertMsg = (t) => tg?.showAlert ? tg.showAlert(t) : alert(t);
+let me = null;
+
+async function call(path, payload = {}) {
+  const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ initData: tg?.initData || "", ...payload }) });
+  const data = await res.json().catch(() => ({ error: "Ошибка сети" }));
+  return { status: res.status, ...data };
+}
+
+// --- тариф ---
+function renderStatus() {
+  if (!me) return;
+  document.querySelectorAll(".pStars").forEach((e) => e.textContent = me.price_stars);
+  document.querySelectorAll(".pRub").forEach((e) => e.textContent = me.price_rub);
+  document.querySelectorAll(".pDays").forEach((e) => e.textContent = me.pro_days);
+  document.querySelectorAll(".freeN").forEach((e) => e.textContent = me.free_daily);
+  $("payCard").hidden = !me.has_card;
+  if (me.plan === "pro") {
+    $("badge").innerHTML = `⭐ <b>Pro</b> до ${new Date(me.pro_until).toLocaleDateString("ru-RU")}`;
+    $("probtn").hidden = true;
+  } else {
+    $("badge").innerHTML = `🆓 Бесплатно · осталось <b>${me.left}</b> из ${me.free_daily} сегодня`;
+    $("probtn").hidden = false;
+  }
+}
+async function loadMe() {
+  const r = await call("/api/me");
+  if (r.error) { $("badge").textContent = r.error; return; }
+  me = r; renderStatus();
+  if (me.plan !== "pro" && !localStorage.getItem("planChosen")) $("planSheet").classList.add("show");
+}
+
+function openPay() {
+  $("planSheet").classList.remove("show");
+  $("payChoose").hidden = false; $("payCardBox").hidden = true; $("payDone").hidden = true;
+  $("paySheet").classList.add("show");
+}
+document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => b.closest(".overlay").classList.remove("show"));
+$("probtn").onclick = openPay;
+$("choosePro").onclick = () => { localStorage.setItem("planChosen", "1"); openPay(); };
+$("chooseFree").onclick = () => { localStorage.setItem("planChosen", "1"); $("planSheet").classList.remove("show"); };
+
+$("payStars").onclick = async () => {
+  const r = await call("/api/invoice");
+  if (!r.link) return alertMsg(r.error || "Не удалось создать счёт");
+  if (tg?.openInvoice) {
+    tg.openInvoice(r.link, (status) => {
+      if (status === "paid") { $("paySheet").classList.remove("show"); alertMsg("🎉 Спасибо! Pro включён."); setTimeout(loadMe, 1500); }
+    });
+  } else location.href = r.link;
+};
+$("payCard").onclick = async () => {
+  const r = await call("/api/card");
+  if (!r.details) return alertMsg(r.error || "Оплата переводом недоступна");
+  $("cardDetails").textContent = r.details;
+  $("payChoose").hidden = true; $("payCardBox").hidden = false;
+};
+$("sendReceipt").onclick = () => $("receiptFile").click();
+$("receiptFile").onchange = async () => {
+  const f = $("receiptFile").files[0]; $("receiptFile").value = "";
+  if (!f) return;
+  $("sendReceipt").disabled = true; $("sendReceipt").textContent = "Отправляю…";
+  try {
+    const r = await call("/api/receipt", { image: await compress(f) });
+    if (r.ok) { $("payCardBox").hidden = true; $("payDone").hidden = false; }
+    else alertMsg(r.error || "Не удалось отправить");
+  } catch { alertMsg("Не удалось открыть картинку"); }
+  $("sendReceipt").disabled = false; $("sendReceipt").textContent = "📸 Отправить скриншот";
+};
 
 // --- вкладки ---
 document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
@@ -169,15 +322,23 @@ document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
   tg?.HapticFeedback?.selectionChanged();
 });
 
-// --- решение задач ---
-const chat = document.getElementById("chat"), input = document.getElementById("input");
-const sendBtn = document.getElementById("send"), fileInput = document.getElementById("file");
-const preview = document.getElementById("preview"), previewImg = document.getElementById("previewImg");
-const newTaskBtn = document.getElementById("newtask");
+// --- предметы ---
+const SUBJECTS = ["Любой", "Математика", "Геометрия", "Физика", "Химия", "Биология", "Русский язык", "Українська мова",
+  "Английский", "Литература", "История", "Обществознание", "География", "Информатика", "Экономика", "Черчение", "Сопромат"];
+let subject = "Любой";
+SUBJECTS.forEach((s) => {
+  const b = document.createElement("button");
+  b.className = "chip" + (s === subject ? " active" : ""); b.textContent = s;
+  b.onclick = () => { subject = s; document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === b)); };
+  $("subjects").appendChild(b);
+});
+
+// --- чат ---
+const chat = $("chat"), input = $("input"), sendBtn = $("send");
 let history = [], image = null, busy = false;
 
 function bubble(cls, text, img) {
-  document.getElementById("empty")?.remove();
+  $("empty")?.remove();
   const d = document.createElement("div");
   d.className = "msg " + cls;
   if (img) { const i = document.createElement("img"); i.src = img; d.appendChild(i); }
@@ -187,7 +348,6 @@ function bubble(cls, text, img) {
   return d;
 }
 
-// Сжимаем фото до 1600 px по длинной стороне (JPEG) — быстрее загрузка, меньше лимит.
 function compress(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -206,57 +366,57 @@ function compress(file) {
   });
 }
 
-document.getElementById("attach").onclick = () => fileInput.click();
-fileInput.onchange = async () => {
-  const f = fileInput.files[0]; fileInput.value = "";
+$("attach").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0]; $("file").value = "";
   if (!f) return;
-  try { image = await compress(f); previewImg.src = image; preview.style.display = "flex"; }
-  catch { tg?.showAlert ? tg.showAlert("Не удалось открыть изображение") : alert("Не удалось открыть изображение"); }
+  try { image = await compress(f); $("previewImg").src = image; $("preview").style.display = "flex"; }
+  catch { alertMsg("Не удалось открыть картинку"); }
 };
-document.getElementById("removeImg").onclick = () => { image = null; preview.style.display = "none"; };
-
+$("removeImg").onclick = () => { image = null; $("preview").style.display = "none"; };
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
 input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) { e.preventDefault(); send(); } });
 sendBtn.onclick = send;
-document.querySelectorAll(".example").forEach((b) => b.onclick = () => { input.value = b.textContent; send(); });
-newTaskBtn.onclick = () => {
-  history = []; chat.innerHTML = ""; newTaskBtn.hidden = true;
-  bubble("bot", "Начинаем новую задачу. Пишите условие или прикрепите фото.");
+$("newtask").onclick = () => {
+  history = []; chat.innerHTML = ""; $("newtask").hidden = true;
+  bubble("bot", "Хорошо, начнём заново! Какой вопрос?");
 };
 
 async function send() {
   if (busy) return;
-  let text = input.value.trim();
-  if (!text && !image) return;
-  if (!text) text = "Разбери это изображение: реши задачу или проанализируй чертёж.";
+  const typed = input.value.trim();
+  if (!typed && !image) return;
+  let text = typed || "Реши задание на фото.";
+  if (subject !== "Любой") text = `Предмет: ${subject}.\n${text}`;
   const img = image;
-  bubble("user", input.value.trim(), img);
+  bubble("user", typed, img);
   input.value = ""; input.style.height = "auto";
-  image = null; preview.style.display = "none";
-  history.push({ role: "user", text: img ? "[прикреплено изображение]\n" + text : text });
+  image = null; $("preview").style.display = "none";
+  history.push({ role: "user", text: img ? "[прикреплено фото]\n" + text : text });
 
   busy = true; sendBtn.disabled = true;
-  const wait = bubble("bot typing", "Решаю… это может занять до минуты");
+  const wait = bubble("bot typing", "Думаю… ⏳");
   try {
-    const res = await fetch("/api/solve", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ initData: tg?.initData || "", messages: history, image: img }),
-    });
-    const data = await res.json();
+    const r = await call("/api/solve", { messages: history, image: img });
     wait.remove();
-    if (data.answer) {
-      history.push({ role: "assistant", text: data.answer });
-      bubble("bot", data.answer);
-      newTaskBtn.hidden = false;
+    if (r.answer) {
+      history.push({ role: "assistant", text: r.answer });
+      bubble("bot", r.answer);
+      $("newtask").hidden = false;
+      if (me && r.plan === "free") { me.left = r.left; renderStatus(); }
       tg?.HapticFeedback?.notificationOccurred("success");
+    } else if (r.status === 402) {
+      history.pop();
+      bubble("err", "😔 Бесплатные вопросы на сегодня закончились.\nЗавтра будут новые — или подключите ⭐ Pro без ограничений.");
+      if (me) { me.left = 0; renderStatus(); }
+      openPay();
     } else {
       history.pop();
-      bubble("err", data.error || "Ошибка, попробуйте ещё раз.");
+      bubble("err", r.error || "Ошибка, попробуйте ещё раз.");
     }
   } catch {
     wait.remove(); history.pop();
-    bubble("err", "Нет связи с сервером. Попробуйте ещё раз.");
+    bubble("err", "Нет связи. Попробуйте ещё раз.");
   } finally {
     busy = false; sendBtn.disabled = false;
   }
@@ -291,6 +451,8 @@ document.querySelectorAll("[data-calc]").forEach((card) => {
   card.addEventListener("input", run);
   run();
 });
+
+loadMe();
 </script>
 </body>
 </html>

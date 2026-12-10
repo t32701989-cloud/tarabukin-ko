@@ -1,0 +1,127 @@
+// ИИ: бесплатный тариф — Workers AI; Pro — Claude (если есть ключ и баланс), иначе сильная модель Workers AI.
+import Anthropic from "@anthropic-ai/sdk";
+
+const SUBJECTS =
+  "математика (алгебра, геометрия, высшая математика), физика, химия, биология, информатика и программирование, " +
+  "русский язык, украинский язык, английский и другие иностранные языки, литература, история, обществознание, право, " +
+  "география, экономика, черчение и инженерная графика, сопромат, теоретическая механика, электротехника, строительство";
+
+const BASE_PROMPT = `Ты — дружелюбный помощник по учёбе в Telegram. Помогаешь с любыми предметами: ${SUBJECTS}.
+Также разбираешь фото задач, конспектов и чертежей (размеры, площади, объёмы, материалы, ошибки по ГОСТ/ДСТУ/ЕСКД).
+
+Правила:
+- Отвечай на языке пользователя (русский, украинский или другой).
+- Объясняй просто и понятно, как хороший репетитор школьнику.
+- Задачи решай по шагам: Дано → Решение → Ответ. Формулы пиши простым текстом (S = a * b = 12 м²), без LaTeX, без markdown-таблиц, без ** и #.
+- Для сочинений, эссе, переводов — сразу давай готовый текст.
+- Указывай единицы измерения. Перепроверяй вычисления.
+- Если на фото что-то не видно или данных не хватает — скажи, что именно уточнить.`;
+
+export const FREE_PROMPT = `${BASE_PROMPT}
+- Отвечай коротко: только главное решение и ответ, без лишних пояснений.`;
+
+export const PRO_PROMPT = `${BASE_PROMPT}
+- Отвечай подробно: объясняй каждый шаг и почему он такой, в конце дай краткий итог. Можно предложить похожую задачу для тренировки.`;
+
+const CF_FREE = { text: ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"],
+  image: ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"] };
+const CF_PRO = { text: ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-4-scout-17b-16e-instruct"],
+  image: ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"] };
+
+const CLAUDE_MODEL = "claude-opus-5-5";
+let claudeDownUntil = 0; // если у Claude нет баланса — не пробуем его какое-то время
+
+function extractText(r) {
+  if (!r) return "";
+  if (typeof r === "string") return r;
+  if (typeof r.response === "string") return r.response;
+  if (r.choices?.[0]?.message?.content) return r.choices[0].message.content;
+  if (Array.isArray(r.output)) {
+    // формат Responses API (gpt-oss)
+    return r.output
+      .filter((o) => o.type === "message")
+      .flatMap((o) => o.content || [])
+      .map((c) => c.text || "")
+      .join("");
+  }
+  return r.output_text || "";
+}
+
+async function runCloudflare(env, models, system, messages, maxTokens) {
+  const full = [{ role: "system", content: system }, ...messages];
+  let lastError;
+  for (const model of models) {
+    try {
+      const r = await env.AI.run(model, { messages: full, max_tokens: maxTokens, temperature: 0.2 });
+      const text = extractText(r).trim();
+      if (text) return text;
+      lastError = new Error(`empty response from ${model}: ${JSON.stringify(r).slice(0, 300)}`);
+    } catch (e) {
+      lastError = e;
+    }
+    console.error("model failed", model, lastError?.message);
+  }
+  throw lastError;
+}
+
+// Переводит сообщения из формата OpenAI (image_url с data:URL) в формат Claude.
+function toClaude(messages) {
+  return messages.map((m) => {
+    if (typeof m.content === "string") return { role: m.role, content: m.content };
+    return {
+      role: m.role,
+      content: m.content.map((c) => {
+        if (c.type !== "image_url") return c;
+        const [meta, data] = c.image_url.url.split(",");
+        return { type: "image", source: { type: "base64", media_type: meta.slice(5).split(";")[0], data } };
+      }),
+    };
+  });
+}
+
+async function runClaude(env, messages) {
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const response = await client.beta.messages
+    .stream({
+      model: CLAUDE_MODEL,
+      max_tokens: 16000,
+      system: PRO_PROMPT,
+      messages: toClaude(messages),
+      thinking: { type: "adaptive" },
+      output_config: { effort: "medium" },
+      // При отказе модели запрос автоматически повторяется на запасной модели.
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+    })
+    .finalMessage();
+  if (response.stop_reason === "refusal") return "Не могу помочь с этим запросом. Попробуйте переформулировать.";
+  return response.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
+}
+
+/**
+ * messages — история в формате [{role, content}], где content — строка
+ * или массив [{type:"text"}, {type:"image_url"}]. Без системного сообщения.
+ */
+export async function solve(env, plan, messages) {
+  const hasImage = messages.some((m) => Array.isArray(m.content) && m.content.some((c) => c.type === "image_url"));
+  if (plan === "pro") {
+    if (env.ANTHROPIC_API_KEY && Date.now() > claudeDownUntil) {
+      try {
+        const text = await runClaude(env, messages);
+        if (text) return text;
+      } catch (e) {
+        console.error("Claude failed, using Workers AI:", e?.message);
+        // Нет баланса / неверный ключ — не дёргаем Claude 10 минут.
+        if (e instanceof Anthropic.AuthenticationError || /credit balance/i.test(e?.message || "")) {
+          claudeDownUntil = Date.now() + 10 * 60 * 1000;
+        }
+      }
+    }
+    return runCloudflare(env, hasImage ? CF_PRO.image : CF_PRO.text, PRO_PROMPT, messages, 4096);
+  }
+  return runCloudflare(env, hasImage ? CF_FREE.image : CF_FREE.text, FREE_PROMPT, messages, 1500);
+}
+
+export function isLimitError(e) {
+  return /limit|quota|neurons|429/i.test(String(e?.message));
+}
