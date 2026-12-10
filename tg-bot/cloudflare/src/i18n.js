@@ -59,7 +59,7 @@ const T = {
     limit: (n) => `😔 Бесплатные вопросы на сегодня закончились (${n} в день).\n\nЗавтра будут новые — или подключите ⭐ Pro без ограничений.`,
     left2: "ℹ️ Сегодня осталось 2 бесплатных вопроса.",
     new_chat: "🆕 Начинаем заново. Какой вопрос?",
-    quiz_ask: "🧠 Тренажёр\n\nНапишите тему, например:\n• «дроби, 5 класс»\n• «НМТ історія України»\n• «ЕГЭ физика, механика»\n• «английский Present Perfect»",
+    quiz_ask: "🧠 Тренажёр — тест на любую тему\n\nНапишите тему, класс и, если нужно, число вопросов. Например:\n• «История Украины и всемирная история, 8 класс»\n• «дроби, 5 класс, 15 вопросов»\n• «ЕГЭ физика, механика»\n• «английский Present Perfect»\n\nГотовые тесты сохраняются в /mytests.",
     quiz_wait: "⏳ Составляю тест…",
     quiz_result: (c, t) => `🏁 Тест окончен! Правильно: ${c} из ${t}.\n${c === t ? "🏆 Идеально!" : c >= t * 0.7 ? "👍 Хорошо!" : "💪 Есть над чем поработать."}\n\nЕщё тест? /quiz`,
     quiz_fail: "😕 Не получилось составить тест. Попробуйте другую тему.",
@@ -121,7 +121,7 @@ const T = {
     limit: (n) => `😔 Безкоштовні питання на сьогодні закінчилися (${n} на день).\n\nЗавтра будуть нові — або підключіть ⭐ Pro без обмежень.`,
     left2: "ℹ️ Сьогодні залишилось 2 безкоштовні питання.",
     new_chat: "🆕 Починаємо заново. Яке питання?",
-    quiz_ask: "🧠 Тренажер\n\nНапишіть тему, наприклад:\n• «дроби, 5 клас»\n• «НМТ історія України, Козаччина»\n• «українська мова, правопис»\n• «англійська Present Perfect»",
+    quiz_ask: "🧠 Тренажер — тест на будь-яку тему\n\nНапишіть тему, клас і, якщо треба, кількість питань. Наприклад:\n• «Історія України та всесвітня історія, 8 клас»\n• «дроби, 5 клас, 15 питань»\n• «НМТ історія України, Козаччина»\n• «англійська Present Perfect»\n\nГотові тести зберігаються в /mytests.",
     quiz_wait: "⏳ Складаю тест…",
     quiz_result: (c, t) => `🏁 Тест завершено! Правильно: ${c} з ${t}.\n${c === t ? "🏆 Ідеально!" : c >= t * 0.7 ? "👍 Добре!" : "💪 Є над чим попрацювати."}\n\nЩе тест? /quiz`,
     quiz_fail: "😕 Не вдалося скласти тест. Спробуйте іншу тему.",
@@ -183,7 +183,7 @@ const T = {
     limit: (n) => `😔 You've used today's free questions (${n} a day).\n\nNew ones tomorrow — or get ⭐ Pro for unlimited.`,
     left2: "ℹ️ 2 free questions left today.",
     new_chat: "🆕 Starting over. What's your question?",
-    quiz_ask: "🧠 Practice\n\nType a topic, e.g.:\n• “fractions, grade 5”\n• “Present Perfect”\n• “photosynthesis”\n• “Newton's laws”",
+    quiz_ask: "🧠 Practice — a test on any topic\n\nType a topic, grade and, if you like, number of questions. E.g.:\n• “World history, grade 8”\n• “fractions, grade 5, 15 questions”\n• “photosynthesis”\n• “Present Perfect”\n\nFinished tests are saved in /mytests.",
     quiz_wait: "⏳ Making a test…",
     quiz_result: (c, t) => `🏁 Done! Correct: ${c} of ${t}.\n${c === t ? "🏆 Perfect!" : c >= t * 0.7 ? "👍 Good job!" : "💪 Keep practicing."}\n\nAnother one? /quiz`,
     quiz_fail: "😕 Couldn't make a test. Try another topic.",
@@ -229,8 +229,8 @@ export function menuAction(text) {
 export function mainKeyboard(lang) {
   const k = { ...T[lang].kb, ...X[lang].kb2 };
   return {
-    keyboard: [[{ text: k.ask }, { text: k.quiz }], [{ text: k.check }, { text: k.summary }], [{ text: k.progress }, { text: k.plan }],
-      [{ text: k.exam }, { text: k.pro }], [{ text: k.invite }, { text: k.lang }]],
+    keyboard: [[{ text: k.ask }, { text: k.subject }], [{ text: k.quiz }, { text: k.check }], [{ text: k.summary }, { text: k.progress }],
+      [{ text: k.plan }, { text: k.exam }], [{ text: k.pro }, { text: k.invite }, { text: k.lang }]],
     resize_keyboard: true,
     is_persistent: true,
   };

@@ -337,6 +337,35 @@ export class Registry extends DurableObject {
   // ---------- тесты (quiz-опросы Telegram) ----------
 
   // polls: [{ id, correct, q: {question, options, correct, explanation}, mid? }] — mid есть у вопросов на повторение
+  // ---------- Мои тесты: сохранённые сгенерированные тесты (до 15 на человека) ----------
+  async saveTest(userId, topic, quiz) {
+    if (!quiz?.length) return null;
+    const list = (await this.ctx.storage.get(`tests:${userId}`)) || [];
+    const id = Date.now().toString(36);
+    list.unshift({ id, topic: String(topic).slice(0, 120), n: quiz.length, ts: Date.now() });
+    for (const old of list.splice(15)) await this.ctx.storage.delete(`test:${userId}:${old.id}`);
+    await this.ctx.storage.put(`test:${userId}:${id}`, quiz);
+    await this.ctx.storage.put(`tests:${userId}`, list);
+    return id;
+  }
+
+  async listTests(userId) {
+    return (await this.ctx.storage.get(`tests:${userId}`)) || [];
+  }
+
+  async getTest(userId, id) {
+    const meta = ((await this.ctx.storage.get(`tests:${userId}`)) || []).find((x) => x.id === id);
+    if (!meta) return null;
+    return { ...meta, quiz: (await this.ctx.storage.get(`test:${userId}:${id}`)) || [] };
+  }
+
+  async deleteTests(userId, id = null) {
+    const list = (await this.ctx.storage.get(`tests:${userId}`)) || [];
+    const gone = id ? list.filter((x) => x.id === id) : list;
+    for (const x of gone) await this.ctx.storage.delete(`test:${userId}:${x.id}`);
+    await this.ctx.storage.put(`tests:${userId}`, id ? list.filter((x) => x.id !== id) : []);
+  }
+
   async startQuiz(userId, chatId, polls, kind = "quiz") {
     const u = await this.getUser(userId);
     u.quiz = { total: polls.length, answered: 0, correct: 0, chat: chatId, kind };

@@ -12,7 +12,7 @@
 
 import APP_HTML from "./app.html";
 import { tg, sendPhotoDataUrl } from "./telegram.js";
-import { solve, makeQuiz, makeMock, makeCards, makePlan, isLimitError } from "./ai.js";
+import { solve, makeQuiz, quizCount, makeMock, makeCards, makePlan, isLimitError } from "./ai.js";
 import { extractSvgs, sanitize } from "./svg.js";
 import { expandPlots } from "./plot.js";
 import { t, date, detectLang, menuAction, mainKeyboard, EXAMS, LANGS } from "./i18n.js";
@@ -162,6 +162,31 @@ async function redeem(env, reg, chatId, userId, lang, code, from) {
   return send(env, chatId, t(lang, "promo_ok", date(r.until, lang)));
 }
 
+// ---------- предметы и «Мои тесты» ----------
+
+async function showSubjects(env, chatId, lang) {
+  const cur = await chat(env, chatId).getSubject();
+  const list = t(lang, "subjects");
+  const rows = [];
+  list.forEach((name, i) => {
+    const on = i === 0 ? !cur : cur === name;
+    const b = { text: (on ? "✅ " : "") + name, callback_data: `subj:${i}` };
+    if (!rows.length || rows[rows.length - 1].length >= 2) rows.push([b]); else rows[rows.length - 1].push(b);
+  });
+  return send(env, chatId, t(lang, "subj_pick", cur || t(lang, "subj_any")), { parse_mode: "HTML", reply_markup: { inline_keyboard: rows } });
+}
+
+async function showMyTests(env, chatId, userId, lang) {
+  const list = await registry(env).listTests(userId);
+  if (!list.length) return send(env, chatId, t(lang, "mytests_none"), { parse_mode: "HTML" });
+  const rows = list.map((x) => [{ text: `▶️ ${x.topic.slice(0, 48)} (${x.n})`, callback_data: `mt:${x.id}` }]);
+  rows.push([{ text: t(lang, "btn_mt_del"), callback_data: "mtdel" }]);
+  return send(env, chatId, t(lang, "mytests_list"), { parse_mode: "HTML", reply_markup: { inline_keyboard: rows } });
+}
+
+// «Сделай тест по …», «тест на тему …» — сразу составляем тест.
+const QUIZ_RE = /^(?:сделай|составь|создай|дай|зроби|склади|створи|дай|make|create|give me)?\s*(?:мне\s+|мені\s+|me\s+)?(?:тест|тести|тесты|test|quiz)\s+(?:по|на тему|на|з|із|про|on|about)\s+(.{3,})/i;
+
 // ---------- кнопки (callback) ----------
 
 async function handleCallback(env, cq) {
@@ -179,6 +204,15 @@ async function handleCallback(env, cq) {
     if (data === "act:tts" && lang !== "en") return send(env, chatId, t(lang, "tts_only_en"));
     return enqueueFree(env, chatId, st, { type: "action", chatId, action: data.slice(4) }, group);
   }
+  if (data.startsWith("subj:")) {
+    const i = +data.slice(5);
+    const name = i > 0 ? t(lang, "subjects")[i] : null;
+    const n = await chat(env, chatId).setSubject(name || null);
+    return send(env, chatId, t(lang, "subj_set", name || t(lang, "subj_any"), n), { parse_mode: "HTML" });
+  }
+  if (data.startsWith("mt:")) return enqueueFree(env, chatId, st, { type: "quiz", chatId, userId, testId: data.slice(3) }, group);
+  if (data === "mtlist") return showMyTests(env, chatId, userId, lang);
+  if (data === "mtdel") { await reg.deleteTests(userId); return send(env, chatId, t(lang, "mytests_cleared")); }
   if (data === "act:cards") return enqueueJob(env, chatId, cq.from, lang, { type: "action", chatId, action: "cards" }, { group });
   if (data === "review") return enqueueFree(env, chatId, st, { type: "review", chatId, userId });
   if (data === "plan:quiz" || data === "plan:explain") return planAction(env, chatId, cq.from, st, data.slice(5), origin);
@@ -362,14 +396,19 @@ async function handleMessage(env, msg, origin) {
   const action = menuAction(text) || { quiz: "quiz", check: "check", summary: "summary", exam: "exam", pro: "pro", buy: "pro",
     invite: "invite", ref: "invite", lang: "lang", language: "lang", help: "help", menu: "ask", me: "progress", profile: "progress",
     progress: "progress", plan: "plan", top: "top", review: "review", mock: "mock", essay: "essay", cards: "cards", steps: "steps",
-    tutor: "steps", gift: "gift", remind: "remind", plot: "plot" }[cmd] || null;
+    tutor: "steps", gift: "gift", remind: "remind", plot: "plot", subject: "subject", subjects: "subject", mytests: "mytests", tests: "mytests" }[cmd] || null;
   const arg = cmd ? text.replace(/^\/\S+\s*/, "").trim() : "";
 
   if (action) await reg.update(from.id, { state: null });
   switch (action) {
     case "ask": return send(env, chatId, t(lang, "ask_hint"));
     case "help": return send(env, chatId, t(lang, "help"));
-    case "quiz": await reg.update(from.id, { state: "quiz_topic" }); return send(env, chatId, t(lang, "quiz_ask"));
+    case "quiz":
+      if (arg) return enqueueJob(env, chatId, from, lang, { type: "quiz", chatId, userId: from.id, topic: arg.slice(0, 300), count: quizCount(arg, st.plan) });
+      await reg.update(from.id, { state: "quiz_topic" });
+      return send(env, chatId, t(lang, "quiz_ask"), { reply_markup: { inline_keyboard: [[{ text: t(lang, "btn_mytests"), callback_data: "mtlist" }]] } });
+    case "subject": return showSubjects(env, chatId, lang);
+    case "mytests": return showMyTests(env, chatId, from.id, lang);
     case "check": await reg.update(from.id, { state: "check" }); return send(env, chatId, t(lang, "check_ask"));
     case "summary": await reg.update(from.id, { state: "summary" }); return send(env, chatId, t(lang, "summary_ask"));
     case "exam": return send(env, chatId, t(lang, "exam_choose", st.exam ? EXAMS[st.exam]?.[lang] : ""), { reply_markup: examKeyboard(lang) });
@@ -433,8 +472,10 @@ async function handleMessage(env, msg, origin) {
   if (st.state === "quiz_topic" && (text || msg.voice)) {
     if (!text) return send(env, chatId, t(lang, "quiz_ask"));
     await reg.update(from.id, { state: null });
-    return enqueueJob(env, chatId, from, lang, { type: "quiz", chatId, userId: from.id, topic: text.slice(0, 300), count: st.plan === "pro" ? 10 : 5 });
+    return enqueueJob(env, chatId, from, lang, { type: "quiz", chatId, userId: from.id, topic: text.slice(0, 300), count: quizCount(text, st.plan) });
   }
+  const qm = !text.startsWith("/") && !msg.photo && text.length < 300 && text.match(QUIZ_RE);
+  if (qm) return enqueueJob(env, chatId, from, lang, { type: "quiz", chatId, userId: from.id, topic: qm[1].slice(0, 300), count: quizCount(qm[1], st.plan) });
   if ((st.state === "check" || st.state === "summary" || st.state === "essay") && !text.startsWith("/")) {
     await reg.update(from.id, { state: null });
     return enqueueJob(env, chatId, from, lang, { type: "ask", msg, task: st.state });
@@ -629,14 +670,23 @@ async function api(request, env, path) {
       : Response.json({ error: t(lang, r.reason === "used" ? "promo_used" : "promo_bad") }, { status: 400 });
   }
 
+  if (path === "/api/mytests") {
+    if (body.delete) await reg.deleteTests(user.id, body.delete === "all" ? null : String(body.delete));
+    if (body.id) {
+      const test = await reg.getTest(user.id, String(body.id));
+      return test ? Response.json({ test }) : Response.json({ error: "not found" }, { status: 404 });
+    }
+    return Response.json({ tests: await reg.listTests(user.id) });
+  }
   if (path === "/api/quiz") {
     const topic = String(body.topic || "").trim().slice(0, 300);
     if (!topic) return Response.json({ error: t(lang, "quiz_fail") }, { status: 400 });
     const c = await reg.consume(user.id, user);
     if (!c.ok) return Response.json({ error: "limit" }, { status: 402 });
     try {
-      const quiz = await makeQuiz(env, { plan: c.plan, lang, exam: c.exam }, topic, c.plan === "pro" ? 10 : 5);
-      return quiz.length ? Response.json({ quiz, plan: c.plan, left: c.left }) : Response.json({ error: t(lang, "quiz_fail") }, { status: 500 });
+      const quiz = await makeQuiz(env, { plan: c.plan, lang, exam: c.exam }, topic, quizCount(topic, c.plan));
+      const testId = quiz.length ? await reg.saveTest(user.id, topic, quiz) : null;
+      return quiz.length ? Response.json({ quiz, testId, plan: c.plan, left: c.left }) : Response.json({ error: t(lang, "quiz_fail") }, { status: 500 });
     } catch (e) {
       console.error("miniapp quiz error", e?.stack || e);
       return Response.json({ error: t(lang, isLimitError(e) ? "ai_busy" : "quiz_fail") }, { status: 503 });
@@ -676,17 +726,17 @@ async function webhookSecret(env) {
 }
 
 const COMMANDS = {
-  ru: [["start", "Главное меню"], ["quiz", "🧠 Тренажёр"], ["review", "🔁 Повторить ошибки"], ["mock", "🎯 Пробный вариант"], ["plan", "📅 План подготовки"],
+  ru: [["start", "Главное меню"], ["subject", "📚 Выбрать предмет (свой чат)"], ["quiz", "🧠 Тест на любую тему"], ["mytests", "🗂 Мои тесты"], ["review", "🔁 Повторить ошибки"], ["mock", "🎯 Пробный вариант"], ["plan", "📅 План подготовки"],
     ["steps", "🪜 Режим «по шагам»"], ["check", "✅ Проверить ДЗ"], ["essay", "✍️ Проверить сочинение"], ["summary", "📝 Конспект по фото"],
     ["cards", "🃏 Карточки"], ["plot", "📈 График по формуле"], ["me", "🏆 Мой прогресс"], ["top", "🥇 Рейтинг недели"], ["exam", "🎓 Экзамены"],
     ["pro", "⭐ Pro"], ["gift", "🎁 Подарить Pro"], ["promo", "🎟 Промокод"], ["invite", "🤝 Пригласить друга"], ["lang", "🌐 Язык"],
     ["remind", "🔔 Напоминания"], ["new", "Новый вопрос"], ["status", "Мой тариф"], ["help", "Помощь"]],
-  uk: [["start", "Головне меню"], ["quiz", "🧠 Тренажер"], ["review", "🔁 Повторити помилки"], ["mock", "🎯 Пробний варіант"], ["plan", "📅 План підготовки"],
+  uk: [["start", "Головне меню"], ["subject", "📚 Обрати предмет (свій чат)"], ["quiz", "🧠 Тест на будь-яку тему"], ["mytests", "🗂 Мої тести"], ["review", "🔁 Повторити помилки"], ["mock", "🎯 Пробний варіант"], ["plan", "📅 План підготовки"],
     ["steps", "🪜 Режим «по кроках»"], ["check", "✅ Перевірити ДЗ"], ["essay", "✍️ Перевірити твір"], ["summary", "📝 Конспект з фото"],
     ["cards", "🃏 Картки"], ["plot", "📈 Графік за формулою"], ["me", "🏆 Мій прогрес"], ["top", "🥇 Рейтинг тижня"], ["exam", "🎓 Іспити"],
     ["pro", "⭐ Pro"], ["gift", "🎁 Подарувати Pro"], ["promo", "🎟 Промокод"], ["invite", "🤝 Запросити друга"], ["lang", "🌐 Мова"],
     ["remind", "🔔 Нагадування"], ["new", "Нове питання"], ["status", "Мій тариф"], ["help", "Допомога"]],
-  en: [["start", "Main menu"], ["quiz", "🧠 Practice"], ["review", "🔁 Review mistakes"], ["mock", "🎯 Mock exam"], ["plan", "📅 Study plan"],
+  en: [["start", "Main menu"], ["subject", "📚 Pick a subject (own chat)"], ["quiz", "🧠 Test on any topic"], ["mytests", "🗂 My tests"], ["review", "🔁 Review mistakes"], ["mock", "🎯 Mock exam"], ["plan", "📅 Study plan"],
     ["steps", "🪜 Step-by-step mode"], ["check", "✅ Check homework"], ["essay", "✍️ Check an essay"], ["summary", "📝 Notes from photo"],
     ["cards", "🃏 Flashcards"], ["plot", "📈 Plot a function"], ["me", "🏆 My progress"], ["top", "🥇 Weekly leaderboard"], ["exam", "🎓 Exams"],
     ["pro", "⭐ Pro"], ["gift", "🎁 Gift Pro"], ["promo", "🎟 Promo code"], ["invite", "🤝 Invite a friend"], ["lang", "🌐 Language"],

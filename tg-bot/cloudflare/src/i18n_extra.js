@@ -18,7 +18,17 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 export const X = {
   ru: {
-    kb2: { progress: "🏆 Прогресс", plan: "📅 План" },
+    kb2: { progress: "🏆 Прогресс", plan: "📅 План", subject: "📚 Предмет" },
+    subjects: ["Любой", "Математика", "Алгебра", "Геометрия", "Физика", "Химия", "Биология", "Русский язык", "Литература", "Українська мова",
+      "История", "Обществознание", "Английский", "География", "Информатика", "Экономика", "Черчение", "Сопромат"],
+    subj_pick: (cur) => `📚 <b>Выберите предмет.</b> У каждого предмета свой чат: бот помнит разговор отдельно по каждому.\nСейчас: <b>${esc(cur)}</b>`,
+    subj_set: (s, n) => `📚 Чат «<b>${esc(s)}</b>».` + (n ? ` Здесь уже ${n} сообщ. — продолжаем с того же места. /new — начать заново.` : " Пишите вопрос!"),
+    subj_any: "Любой",
+    mytests_none: "Сохранённых тестов пока нет. Нажмите «🧠 Тренажёр» и напишите тему, например: <i>История Украины, 8 класс, 10 вопросов</i>.",
+    mytests_list: "🗂 <b>Мои тесты</b> — нажмите, чтобы пройти ещё раз:",
+    mytests_saved: "💾 Тест сохранён в «Мои тесты» (/mytests) — его можно пройти ещё раз.",
+    btn_mytests: "🗂 Мои тесты", btn_mt_del: "🗑 Удалить все",
+    mytests_cleared: "Список тестов очищен.",
     help:
       "Как пользоваться:\n\n✍️ Напишите вопрос или задачу\n📸 Пришлите фото задания\n🎤 Или запишите голосовое\n📈 Графики: /plot y = x² − 4\n\n" +
       "Команды:\n/new — новый вопрос\n/steps — режим «по шагам» (бот ведёт, а не решает за вас)\n/quiz — тренажёр\n/review — повторить ошибки\n" +
@@ -85,7 +95,17 @@ export const X = {
   },
 
   uk: {
-    kb2: { progress: "🏆 Прогрес", plan: "📅 План" },
+    kb2: { progress: "🏆 Прогрес", plan: "📅 План", subject: "📚 Предмет" },
+    subjects: ["Будь-який", "Математика", "Алгебра", "Геометрія", "Фізика", "Хімія", "Біологія", "Українська мова", "Українська література",
+      "Зарубіжна література", "Історія України", "Всесвітня історія", "Англійська мова", "Географія", "Інформатика", "Правознавство", "Економіка", "Креслення", "Опір матеріалів"],
+    subj_pick: (cur) => `📚 <b>Оберіть предмет.</b> Для кожного предмета окремий чат: бот пам'ятає розмову окремо по кожному.\nЗараз: <b>${esc(cur)}</b>`,
+    subj_set: (s, n) => `📚 Чат «<b>${esc(s)}</b>».` + (n ? ` Тут уже ${n} повідомл. — продовжуємо з того ж місця. /new — почати заново.` : " Пишіть питання!"),
+    subj_any: "Будь-який",
+    mytests_none: "Збережених тестів поки немає. Натисніть «🧠 Тренажер» і напишіть тему, наприклад: <i>Історія України, 8 клас, 10 питань</i>.",
+    mytests_list: "🗂 <b>Мої тести</b> — натисніть, щоб пройти ще раз:",
+    mytests_saved: "💾 Тест збережено в «Мої тести» (/mytests) — його можна пройти ще раз.",
+    btn_mytests: "🗂 Мої тести", btn_mt_del: "🗑 Видалити всі",
+    mytests_cleared: "Список тестів очищено.",
     help:
       "Як користуватися:\n\n✍️ Напишіть питання або задачу\n📸 Надішліть фото завдання\n🎤 Або запишіть голосове\n📈 Графіки: /plot y = x² − 4\n\n" +
       "Команди:\n/new — нове питання\n/steps — режим «по кроках» (бот веде, а не розв'язує за вас)\n/quiz — тренажер\n/review — повторити помилки\n" +
@@ -152,7 +172,17 @@ export const X = {
   },
 
   en: {
-    kb2: { progress: "🏆 Progress", plan: "📅 Plan" },
+    kb2: { progress: "🏆 Progress", plan: "📅 Plan", subject: "📚 Subject" },
+    subjects: ["Any", "Math", "Algebra", "Geometry", "Physics", "Chemistry", "Biology", "English", "Literature", "History", "Geography",
+      "Computer science", "Economics", "Ukrainian", "Russian", "Technical drawing", "Strength of materials"],
+    subj_pick: (cur) => `📚 <b>Pick a subject.</b> Each subject has its own chat: the bot remembers each conversation separately.\nNow: <b>${esc(cur)}</b>`,
+    subj_set: (s, n) => `📚 “<b>${esc(s)}</b>” chat.` + (n ? ` ${n} messages here already — picking up where you left off. /new to start over.` : " Ask away!"),
+    subj_any: "Any",
+    mytests_none: "No saved tests yet. Tap “🧠 Practice” and type a topic, e.g. <i>World War II, grade 9, 10 questions</i>.",
+    mytests_list: "🗂 <b>My tests</b> — tap one to take it again:",
+    mytests_saved: "💾 Test saved to “My tests” (/mytests) — you can retake it any time.",
+    btn_mytests: "🗂 My tests", btn_mt_del: "🗑 Delete all",
+    mytests_cleared: "Test list cleared.",
     help:
       "How to use:\n\n✍️ Type a question or problem\n📸 Send a photo of the task\n🎤 Or record a voice message\n📈 Graphs: /plot y = x² − 4\n\n" +
       "Commands:\n/new — new question\n/steps — step-by-step mode (I guide you instead of solving)\n/quiz — practice test\n/review — review mistakes\n" +

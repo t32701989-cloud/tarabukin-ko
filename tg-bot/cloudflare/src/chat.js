@@ -19,14 +19,33 @@ const ACTION_TEXT = { simpler: "Объясни проще, пожалуйста.
 class UserError extends Error {}
 
 export class ChatSession extends DurableObject {
+  // У каждого предмета своя история: ключ history:<предмет>; без предмета — "history".
+  async histKey() {
+    const subj = await this.ctx.storage.get("subject");
+    return subj ? `history:${subj}` : "history";
+  }
+
   async reset() {
-    await this.ctx.storage.put("history", []);
+    await this.ctx.storage.put(await this.histKey(), []);
+    await this.clearQueue();
+  }
+
+  async getSubject() {
+    return (await this.ctx.storage.get("subject")) || null;
+  }
+
+  // Переключить предмет; вернуть, сколько сообщений уже есть в этом чате.
+  async setSubject(subject) {
+    if (subject) await this.ctx.storage.put("subject", subject);
+    else await this.ctx.storage.delete("subject");
+    return ((await this.ctx.storage.get(await this.histKey())) || []).length;
   }
 
   // job: { type: "ask", msg, ctx } | { type: "action", chatId, action, ctx } | { type: "quiz", chatId, userId, topic, count, ctx }
   //    | { type: "review" | "plan" | "cards" | "plot", chatId, userId, text?, ctx }
   async enqueue(job) {
-    const queue = (await this.ctx.storage.get("queue")) || [];
+    let queue = ((await this.ctx.storage.get("queue")) || []).filter((j) => j && j.ctx && (!j.ts || Date.now() - j.ts < 15 * 60 * 1000));
+    job.ts = Date.now();
     queue.push(job);
     await this.ctx.storage.put("queue", queue);
     if (queue.length > 1) {
@@ -37,7 +56,10 @@ export class ChatSession extends DurableObject {
   }
 
   async alarm() {
-    const queue = (await this.ctx.storage.get("queue")) || [];
+    let queue = (await this.ctx.storage.get("queue")) || [];
+    // Старые или битые задания (без ctx, старше 15 минут) выбрасываем, чтобы очередь не застревала.
+    const fresh = queue.filter((j) => j && j.ctx && (!j.ts || Date.now() - j.ts < 15 * 60 * 1000));
+    if (fresh.length !== queue.length) { queue = fresh; await this.ctx.storage.put("queue", queue); }
     if (!queue.length) return;
     const job = queue[0];
     const chatId = job.chatId ?? job.msg?.chat?.id;
@@ -51,11 +73,18 @@ export class ChatSession extends DurableObject {
       else await this.process(job);
     } catch (e) {
       console.error("job failed", e?.stack || e);
-      await tg(this.env, "sendMessage", { chat_id: chatId, text: t(job.ctx.lang, "error") });
+      try { await tg(this.env, "sendMessage", { chat_id: chatId, text: t(job.ctx?.lang || "ru", "error") }); } catch {}
+    } finally {
+      // Задание снимается с очереди всегда, даже если упало.
+      const rest = ((await this.ctx.storage.get("queue")) || []).slice(1);
+      await this.ctx.storage.put("queue", rest);
+      if (rest.length) await this.ctx.storage.setAlarm(Date.now());
     }
-    const rest = ((await this.ctx.storage.get("queue")) || []).slice(1);
-    await this.ctx.storage.put("queue", rest);
-    if (rest.length) await this.ctx.storage.setAlarm(Date.now());
+  }
+
+  // Сброс очереди (команда /new и смена предмета).
+  async clearQueue() {
+    await this.ctx.storage.put("queue", []);
   }
 
   // «Печатает…» — не чаще раза в 6 с и не больше 8 раз (экономим лимит запросов).
@@ -160,13 +189,15 @@ export class ChatSession extends DurableObject {
     let answer;
     try {
       if (entry.file?.mime === "application/pdf") entry.pdfText = await this.pdfToText(entry.file, lang);
-      const history = (await this.ctx.storage.get("history")) || [];
+      const hk = await this.histKey();
+      const subject = (await this.getSubject()) || undefined;
+      const history = (await this.ctx.storage.get(hk)) || [];
       history.push(entry);
       const task = job.type === "action" ? job.action : ctx.task;
-      answer = await solve(this.env, { ...ctx, task }, await this.buildMessages(history, lang));
+      answer = await solve(this.env, { ...ctx, task, subject }, await this.buildMessages(history, lang));
       history.push({ role: "assistant", text: answer.slice(0, 20000) });
       while (history.length > MAX_HISTORY || (history.length && history[0].role !== "user")) history.shift();
-      await this.ctx.storage.put("history", history);
+      await this.ctx.storage.put(hk, history);
     } catch (e) {
       if (e instanceof UserError) answer = e.message;
       else if (isLimitError(e)) answer = t(lang, "ai_busy");
@@ -218,16 +249,22 @@ export class ChatSession extends DurableObject {
 
   // Тренажёр: составляем тест и отправляем его опросами-викторинами Telegram.
   async runQuiz(job) {
-    const { chatId, userId, topic, count, ctx } = job;
-    await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "quiz_wait") });
-    const stopTyping = this.startTyping(chatId);
+    const { chatId, userId, topic, count, ctx, testId } = job;
     let quiz = [];
-    try {
-      quiz = await makeQuiz(this.env, ctx, topic, count);
-    } catch (e) {
-      console.error("quiz failed", e?.message);
+    let saved = false;
+    if (testId) {
+      quiz = (await registry(this.env).getTest(userId, testId))?.quiz || [];
+    } else {
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "quiz_wait") });
+      const stopTyping = this.startTyping(chatId);
+      try {
+        quiz = await makeQuiz(this.env, ctx, topic, count);
+      } catch (e) {
+        console.error("quiz failed", e?.message);
+      }
+      stopTyping();
+      if (quiz.length) saved = !!(await registry(this.env).saveTest(userId, topic, quiz));
     }
-    stopTyping();
     if (!quiz.length) {
       await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "quiz_fail") });
       return;
@@ -247,6 +284,7 @@ export class ChatSession extends DurableObject {
       if (r.ok) polls.push({ id: r.result.poll.id, correct: q.correct, q });
     }
     await registry(this.env).startQuiz(userId, chatId, polls, "quiz");
+    if (saved && !ctx.group) await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "mytests_saved") });
   }
 
   // Повтор ошибок: вопросы, в которых ошибся раньше, снова приходят викторинами.
@@ -325,7 +363,7 @@ export class ChatSession extends DurableObject {
   async runAnswerTool(job) {
     const { chatId, ctx, action } = job;
     const lang = ctx.lang;
-    const history = (await this.ctx.storage.get("history")) || [];
+    const history = (await this.ctx.storage.get(await this.histKey())) || [];
     const lastA = [...history].reverse().find((h) => h.role === "assistant");
     const lastQ = [...history].reverse().find((h) => h.role === "user");
     if (!lastA) { await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "nothing_yet") }); return; }

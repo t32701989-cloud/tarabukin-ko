@@ -59,8 +59,9 @@ const TASK_RULE = {
   summary: "Сделай краткий конспект присланного материала: тема, 5–10 главных пунктов списком, ключевые определения, формулы и даты, в конце — 3 вопроса для самопроверки. Пиши сжато, чтобы удобно было повторять.",
 };
 
-function systemPrompt({ plan, lang, exam, task }) {
+function systemPrompt({ plan, lang, exam, task, subject }) {
   const parts = [BASE_PROMPT, LANG_RULE[lang] || LANG_RULE.ru];
+  if (subject) parts.push(`- Это отдельный чат по предмету «${subject}». Отвечай как учитель этого предмета; если вопрос явно по другому предмету — всё равно помоги.`);
   if (exam && EXAM_RULE[exam]) parts.push(EXAM_RULE[exam]);
   if (task && TASK_RULE[task]) parts.push("ЗАДАНИЕ СЕЙЧАС: " + TASK_RULE[task]);
   parts.push(plan === "pro"
@@ -263,24 +264,46 @@ function parseQuiz(text) {
       && new Set(q.options).size === q.options.length);
 }
 
-export async function makeQuiz(env, { plan, lang, exam }, topic, count) {
+export async function makeQuiz(env, ctx, topic, count) {
+  if (count > 12) {
+    const half = Math.ceil(count / 2);
+    const parts = await Promise.all([
+      makeQuizOnce(env, ctx, `${topic} (часть 1: первая половина тем)`, half).catch(() => []),
+      makeQuizOnce(env, ctx, `${topic} (часть 2: другие темы, не повторяй часть 1)`, count - half).catch(() => []),
+    ]);
+    return parts.flat();
+  }
+  return makeQuizOnce(env, ctx, topic, count);
+}
+
+async function makeQuizOnce(env, { plan, lang, exam }, topic, count) {
   const langName = { uk: "українською мовою", ru: "на русском языке", en: "in English" }[lang] || "на русском языке";
   const system =
     `Ты составляешь тренировочные тесты для учеников. Пиши ${langName}.` +
     (exam && EXAM_RULE[exam] ? `\n${EXAM_RULE[exam]} Задания делай в формате этого экзамена.` : "") +
     `\nВерни ТОЛЬКО JSON-массив из ${count} объектов без пояснений:` +
     `\n[{"question": "текст вопроса (до 250 символов)", "options": ["вариант 1", "вариант 2", "вариант 3", "вариант 4"], "correct": 0, "explanation": "короткое объяснение верного ответа (до 180 символов)"}]` +
-    `\n"correct" — индекс правильного варианта с нуля. Варианты короткие (до 90 символов), правдоподобные, ровно один верный. Перемешивай позицию верного ответа. Формулы символами Unicode (x², √, π), без LaTeX. Проверь каждый ответ дважды.`;
+    `\n"correct" — индекс правильного варианта с нуля. Варианты короткие (до 90 символов), правдоподобные, ровно один верный. Перемешивай позицию верного ответа. Формулы символами Unicode (x², √, π), без LaTeX. Проверь каждый ответ дважды.` +
+    `\nЕсли в теме указан класс или курс — строго держись школьной программы этого класса (для украинских предметов — программы МОН Украины, для российских — ФГОС), не бери темы старших классов.` +
+    ` Если указано несколько предметов или тем — раздели вопросы между ними поровну. Вопросы не должны повторяться.`;
   const messages = [{ role: "user", content: `Тема: ${topic}\nСоставь ${count} вопросов разной сложности.` }];
   let text = plan === "pro" ? await tryClaude(env, system, messages) : null;
-  if (!text) text = await runCloudflare(env, plan === "pro" ? CF_PRO.text : CF_FREE.text, system, messages, 3500);
+  if (!text) text = await runCloudflare(env, plan === "pro" ? CF_PRO.text : CF_FREE.text, system, messages, Math.max(3500, count * 420));
   let quiz = parseQuiz(text);
   if (quiz.length < Math.min(3, count)) {
     // вторая попытка на другой модели
-    text = await runCloudflare(env, [...CF_FREE.text].reverse(), system, messages, 3500);
+    text = await runCloudflare(env, [...CF_FREE.text].reverse(), system, messages, Math.max(3500, count * 420));
     quiz = parseQuiz(text);
   }
   return quiz.slice(0, count);
+}
+
+// Сколько вопросов просили в теме («…, 15 вопросов»). Бесплатно — до 10, Pro — до 20.
+export function quizCount(topic, plan) {
+  const m = String(topic).match(/(\d{1,2})\s*(вопрос|питан|завдан|задан|question|q\b)/i);
+  const def = plan === "pro" ? 10 : 5;
+  if (!m) return def;
+  return Math.max(3, Math.min(+m[1], plan === "pro" ? 20 : 10));
 }
 
 // Пробный вариант: Pro — 20 заданий (два запроса параллельно), бесплатно — 10.

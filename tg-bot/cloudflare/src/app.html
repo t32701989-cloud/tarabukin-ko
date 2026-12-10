@@ -355,8 +355,8 @@ const L = {
     open: "🔍 Открыть", png: "⬇️ PNG",
     limit: "😔 Бесплатные вопросы на сегодня закончились.\nЗавтра будут новые — или подключите ⭐ Pro без ограничений.",
     err: "Ошибка, попробуйте ещё раз.", net: "Нет связи. Попробуйте ещё раз.", img_err: "Не удалось открыть картинку",
-    quiz_t: "🧠 Тренажёр", quiz_s: "Напишите тему — я составлю тест и сразу покажу, где ошибки.",
-    quiz_ph: "Например: квадратные уравнения", quiz_go: "Начать тест", quiz_wait: "Составляю тест… ⏳",
+    quiz_t: "🧠 Тренажёр", quiz_s: "Тест на любую тему: напишите тему (можно несколько предметов), выберите класс и число вопросов.",
+    quiz_ph: "Например: история Украины и всемирная история", quiz_go: "Начать тест", quiz_wait: "Составляю тест… ⏳",
     quiz_examples: ["Квадратные уравнения", "Законы Ньютона", "Причастный оборот", "Вторая мировая война", "Present Perfect", "Строение клетки"],
     q_of: (i, n) => `Вопрос ${i} из ${n}`, next: "Дальше →", finish: "Результат",
     score: (c, n) => `🏁 Правильно: ${c} из ${n}`, again: "Ещё тест", other: "Другая тема",
@@ -405,8 +405,8 @@ const L = {
     open: "🔍 Відкрити", png: "⬇️ PNG",
     limit: "😔 Безкоштовні питання на сьогодні закінчилися.\nЗавтра будуть нові — або підключіть ⭐ Pro без обмежень.",
     err: "Помилка, спробуйте ще раз.", net: "Немає зв'язку. Спробуйте ще раз.", img_err: "Не вдалося відкрити картинку",
-    quiz_t: "🧠 Тренажер", quiz_s: "Напишіть тему — я складу тест і одразу покажу, де помилки.",
-    quiz_ph: "Наприклад: квадратні рівняння", quiz_go: "Почати тест", quiz_wait: "Складаю тест… ⏳",
+    quiz_t: "🧠 Тренажер", quiz_s: "Тест на будь-яку тему: напишіть тему (можна кілька предметів), оберіть клас і кількість питань.",
+    quiz_ph: "Наприклад: історія України та всесвітня історія", quiz_go: "Почати тест", quiz_wait: "Складаю тест… ⏳",
     quiz_examples: ["Квадратні рівняння", "Закони Ньютона", "Дієприслівниковий зворот", "Історія України XX ст.", "Present Perfect", "Будова клітини"],
     q_of: (i, n) => `Питання ${i} з ${n}`, next: "Далі →", finish: "Результат",
     score: (c, n) => `🏁 Правильно: ${c} з ${n}`, again: "Ще тест", other: "Інша тема",
@@ -455,7 +455,7 @@ const L = {
     open: "🔍 Open", png: "⬇️ PNG",
     limit: "😔 You've used today's free questions.\nNew ones tomorrow — or get ⭐ Pro with no limits.",
     err: "Error, please try again.", net: "No connection. Please try again.", img_err: "Couldn't open the image",
-    quiz_t: "🧠 Practice", quiz_s: "Type a topic — I'll make a test and show your mistakes right away.",
+    quiz_t: "🧠 Practice", quiz_s: "A test on any topic: type a topic (several subjects are fine), pick a grade and number of questions.",
     quiz_ph: "e.g. quadratic equations", quiz_go: "Start test", quiz_wait: "Making a test… ⏳",
     quiz_examples: ["Quadratic equations", "Newton's laws", "Present Perfect", "World War II", "Cell structure", "Photosynthesis"],
     q_of: (i, n) => `Question ${i} of ${n}`, next: "Next →", finish: "Result",
@@ -500,6 +500,8 @@ const L2 = {
     tutor_default: "Разберём задание на фото по шагам.", essay_default: "Проверь сочинение на фото.",
     a_tts: "🔊", a_pdf: "📄 PDF", a_cards: "🃏 Карточки", tts_na: "Озвучка не поддерживается на этом устройстве.", pdf_wait: "Делаю PDF…",
     sub_test: "🧠 Тест", sub_mock: "🎯 Пробник", sub_cards: "🃏 Карточки", sub_review: "🔁 Ошибки",
+    grade_l: "Класс", grade_any: "любой", grade_uni: "вуз", count_l: "Вопросов", grade_fmt: (g) => `${g} класс`, count_fmt: (n) => `${n} вопросов`,
+    mt_t: "🗂 Мои тесты", mt_again: "пройти ещё раз", mt_del: "Удалить все", mt_n: (n) => `${n} вопр.`, mt_pro: "Больше 10 вопросов — в Pro",
     mock_t: "🎯 Пробный вариант", mock_s: "Задания в формате экзамена и таймер. Ответы и разбор — в конце.", mock_ph: "Предмет: математика, история, английский…",
     mock_go: "Начать", mock_wait: "Составляю вариант… это может занять минуту ⏳", finish_now: "Завершить", time_up: "⏰ Время вышло!",
     mock_nmt: (s) => `≈ ${s} баллов по шкале 100–200`, mock_nmt_fail: "Порог, скорее всего, не пройден", mock_ege: (s) => `≈ ${s} тестовых баллов из 100`,
@@ -529,6 +531,8 @@ const L2 = {
     tutor_default: "Розберімо завдання на фото по кроках.", essay_default: "Перевір твір на фото.",
     a_tts: "🔊", a_pdf: "📄 PDF", a_cards: "🃏 Картки", tts_na: "Озвучення не підтримується на цьому пристрої.", pdf_wait: "Роблю PDF…",
     sub_test: "🧠 Тест", sub_mock: "🎯 Пробник", sub_cards: "🃏 Картки", sub_review: "🔁 Помилки",
+    grade_l: "Клас", grade_any: "будь-який", grade_uni: "ВНЗ", count_l: "Питань", grade_fmt: (g) => `${g} клас`, count_fmt: (n) => `${n} питань`,
+    mt_t: "🗂 Мої тести", mt_again: "пройти ще раз", mt_del: "Видалити всі", mt_n: (n) => `${n} пит.`, mt_pro: "Більше 10 питань — у Pro",
     mock_t: "🎯 Пробний варіант", mock_s: "Завдання у форматі іспиту й таймер. Відповіді й розбір — наприкінці.", mock_ph: "Предмет: математика, історія України, англійська…",
     mock_go: "Почати", mock_wait: "Складаю варіант… це може зайняти хвилину ⏳", finish_now: "Завершити", time_up: "⏰ Час вийшов!",
     mock_nmt: (s) => `≈ ${s} балів за шкалою 100–200`, mock_nmt_fail: "Поріг, найімовірніше, не подолано", mock_ege: (s) => `≈ ${s} тестових балів зі 100`,
@@ -558,6 +562,8 @@ const L2 = {
     tutor_default: "Let's go through the task in the photo step by step.", essay_default: "Check the essay in the photo.",
     a_tts: "🔊", a_pdf: "📄 PDF", a_cards: "🃏 Cards", tts_na: "Text-to-speech isn't supported on this device.", pdf_wait: "Making PDF…",
     sub_test: "🧠 Test", sub_mock: "🎯 Mock", sub_cards: "🃏 Cards", sub_review: "🔁 Mistakes",
+    grade_l: "Grade", grade_any: "any", grade_uni: "uni", count_l: "Questions", grade_fmt: (g) => `grade ${g}`, count_fmt: (n) => `${n} questions`,
+    mt_t: "🗂 My tests", mt_again: "retake", mt_del: "Delete all", mt_n: (n) => `${n} q.`, mt_pro: "More than 10 questions is Pro",
     mock_t: "🎯 Mock exam", mock_s: "Exam-style tasks and a timer. Answers and explanations at the end.", mock_ph: "Subject: math, history, English…",
     mock_go: "Start", mock_wait: "Making your mock exam… may take a minute ⏳", finish_now: "Finish", time_up: "⏰ Time's up!",
     mock_nmt: (s) => `≈ ${s} points on the 100–200 scale`, mock_nmt_fail: "Probably below the pass threshold", mock_ege: (s) => `≈ ${s} test points out of 100`,
@@ -739,9 +745,10 @@ function renderSubjects() {
   t("subjects").forEach((s, i) => {
     const b = document.createElement("button");
     b.className = "chip" + (i === subjectIdx ? " active" : ""); b.textContent = s;
-    b.onclick = () => { subjectIdx = i; renderSubjects(); };
+    b.onclick = () => { if (busy || i === subjectIdx) return; switchSubject(i); };
     box.appendChild(b);
   });
+  const a = box.querySelector(".active"); if (a) box.scrollLeft = a.offsetLeft - (box.clientWidth - a.offsetWidth) / 2;
 }
 function renderModes() {
   const box = $("modes"); box.innerHTML = "";
@@ -772,6 +779,35 @@ document.addEventListener("click", (e) => { if (e.target.classList?.contains("sp
 // ---------- чат ----------
 const chat = $("chat"), input = $("input"), sendBtn = $("send");
 let convo = { id: null, msgs: [] }, image = null, busy = false;
+// У каждого предмета свой чат: текущие разговоры по предметам хранятся на телефоне.
+const loadCur = () => { try { return JSON.parse(localStorage.getItem("cur") || "{}"); } catch { return {}; } };
+function saveCur() {
+  const cur = loadCur(); cur[subjectIdx] = { id: convo.id, msgs: convo.msgs.slice(-30) }; cur.last = subjectIdx;
+  try { localStorage.setItem("cur", JSON.stringify(cur)); } catch { localStorage.removeItem("cur"); }
+}
+function renderConvo() {
+  chat.innerHTML = "";
+  for (const m of convo.msgs) {
+    if (m.role === "user") bubble("user", m.shown || m.text);
+    else { if (m.answer) bubble("bot", "", null, md(m.answer)); (m.svgs || []).forEach(drawing); }
+  }
+  if (!convo.msgs.length) {
+    showEmpty();
+    if (subjectIdx > 0) $("empty")?.insertAdjacentHTML("afterbegin", `<div class="note" style="margin-bottom:6px">📚 ${esc(t("subjects")[subjectIdx])}</div>`);
+    $("newtask").hidden = true;
+  } else { answerActions(); $("newtask").hidden = false; }
+}
+function switchSubject(i) {
+  saveCur();
+  subjectIdx = i; renderSubjects();
+  const c = loadCur()[i];
+  convo = c ? { id: c.id, msgs: c.msgs || [] } : { id: null, msgs: [] };
+  saveCur(); renderConvo();
+}
+// при открытии — вернуться в последний чат
+{ const c = loadCur(); if (c.last && t("subjects")[c.last]) { subjectIdx = c.last; renderSubjects(); }
+  const cc = c[subjectIdx]; if (cc?.msgs?.length) convo = { id: cc.id, msgs: cc.msgs };
+  if (convo.msgs.length || subjectIdx) renderConvo(); }
 
 function showEmpty() {
   chat.innerHTML = `<div class="empty" id="empty"><div class="big">🎓</div><b>${esc(t("empty_t"))}</b><div class="steps">${esc(t("empty_s"))}</div></div>`;
@@ -879,7 +915,7 @@ input.addEventListener("input", () => { input.style.height = "auto"; input.style
 input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) { e.preventDefault(); send(); } });
 sendBtn.onclick = () => send();
 $("newtask").onclick = () => {
-  convo = { id: null, msgs: [] }; chat.innerHTML = ""; $("newtask").hidden = true;
+  convo = { id: null, msgs: [] }; chat.innerHTML = ""; $("newtask").hidden = true; saveCur();
   bubble("bot", t("restart"));
 };
 
@@ -930,7 +966,8 @@ async function send(opts = {}) {
 const loadHist = () => { try { return JSON.parse(localStorage.getItem("hist") || "[]"); } catch { return []; } };
 function saveConvo() {
   if (!convo.id) convo.id = Date.now();
-  let h = [{ id: convo.id, ts: Date.now(), msgs: convo.msgs.slice(-30) }, ...loadHist().filter((x) => x.id !== convo.id)].slice(0, 40);
+  saveCur();
+  let h = [{ id: convo.id, ts: Date.now(), subj: subjectIdx, msgs: convo.msgs.slice(-30) }, ...loadHist().filter((x) => x.id !== convo.id)].slice(0, 40);
   while (h.length) {
     try { localStorage.setItem("hist", JSON.stringify(h)); break; } catch { h = h.slice(0, -1); } // переполнение — удаляем самое старое
   }
@@ -943,7 +980,7 @@ function renderHistory() {
   h.forEach((item) => {
     const first = item.msgs.find((m) => m.role === "user");
     const b = document.createElement("button"); b.className = "hitem";
-    b.innerHTML = `<small>${esc(new Date(item.ts).toLocaleString(LOCALE[lang], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</small><span>${esc((first?.shown || first?.text || "📷").slice(0, 120))}</span>`;
+    b.innerHTML = `<small>${esc(new Date(item.ts).toLocaleString(LOCALE[lang], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}${item.subj ? " · 📚 " + esc(t("subjects")[item.subj] || "") : ""}</small><span>${esc((first?.shown || first?.text || "📷").slice(0, 120))}</span>`;
     b.onclick = () => openConvo(item);
     box.appendChild(b);
   });
@@ -955,13 +992,10 @@ function renderHistory() {
   box.appendChild(clr);
 }
 function openConvo(item) {
+  saveCur();
+  subjectIdx = item.subj || 0; renderSubjects();
   convo = { id: item.id, msgs: item.msgs };
-  chat.innerHTML = "";
-  for (const m of item.msgs) {
-    if (m.role === "user") bubble("user", m.shown || m.text);
-    else { if (m.answer) bubble("bot", "", null, md(m.answer)); (m.svgs || []).forEach(drawing); }
-  }
-  if (!item.msgs.length) showEmpty(); else { answerActions(); $("newtask").hidden = false; }
+  renderConvo(); saveCur();
   showTab("solve");
 }
 
@@ -987,15 +1021,65 @@ function startScreen(tk, sk, phk, gok, fn, prefill = "") {
   $("qGo").onclick = fn;
   $("qTopic").onkeydown = (e) => { if (e.key === "Enter") fn(); };
 }
+let qGrade = 0, qCount = 0;
 function renderQuizStart(topic = "") {
   startScreen("quiz_t", "quiz_s", "quiz_ph", "quiz_go", startQuiz, topic);
+  const box = $("quizBox"), go = $("qGo");
+  // выбор класса и числа вопросов
+  const opts = document.createElement("div"); opts.className = "qopts";
+  const row = (label, items, cur, set) => {
+    const r = document.createElement("div"); r.className = "chips"; r.style.cssText = "padding:6px 0 0";
+    const l = document.createElement("span"); l.className = "note"; l.style.cssText = "align-self:center;margin-right:4px;white-space:nowrap"; l.textContent = label;
+    r.appendChild(l);
+    items.forEach(([v, txt]) => {
+      const c = document.createElement("button"); c.className = "chip" + (v === cur ? " active" : ""); c.textContent = txt;
+      c.onclick = () => { set(v); const keep = $("qTopic").value; renderQuizStart(keep); };
+      r.appendChild(c);
+    });
+    return r;
+  };
+  const grades = [[0, t("grade_any")], ...Array.from({ length: 11 }, (_, i) => [i + 1, String(i + 1)]), [12, t("grade_uni")]];
+  const counts = [[0, "auto"], [5, "5"], [10, "10"], [15, "15"], [20, "20"]];
+  opts.append(row(t("grade_l"), grades, qGrade, (v) => qGrade = v), row(t("count_l"), counts, qCount, (v) => qCount = v));
+  box.insertBefore(opts, go);
+  if (me?.plan !== "pro" && qCount > 10) { const n = document.createElement("div"); n.className = "note"; n.textContent = t("mt_pro"); box.insertBefore(n, go); }
   const ex = document.createElement("div"); ex.className = "chips"; ex.style.cssText = "flex-wrap:wrap;padding:12px 0";
   t("quiz_examples").forEach((e) => {
     const c = document.createElement("button"); c.className = "chip"; c.textContent = e;
     c.onclick = () => { $("qTopic").value = e; startQuiz(); };
     ex.appendChild(c);
   });
-  $("quizBox").appendChild(ex);
+  box.appendChild(ex);
+  renderMyTests();
+}
+// «Мои тесты» — сохранённые на сервере, общие с ботом.
+async function renderMyTests() {
+  const r = await call("/api/mytests").catch(() => ({}));
+  const list = r.tests || [];
+  if (!list.length || quiz || testMode !== "test" || !$("qGo")) return;
+  const box = document.createElement("div"); box.id = "myTests";
+  box.innerHTML = `<div class="h3" style="margin-top:14px">${esc(t("mt_t"))}</div>`;
+  list.forEach((x) => {
+    const b = document.createElement("button"); b.className = "hitem";
+    b.innerHTML = `<small>${esc(dateStr(x.ts))} · ${esc(t("mt_n", x.n))} · ▶️ ${esc(t("mt_again"))}</small><span>${esc(x.topic)}</span>`;
+    b.onclick = async () => {
+      if (testBusy) return;
+      waitBox("thinking");
+      const g = await call("/api/mytests", { id: x.id }).catch(() => ({}));
+      if (!g.test?.quiz?.length) return renderQuizStart();
+      quiz = { kind: "quiz", topic: x.topic, items: g.test.quiz, i: 0, correct: 0, wrong: [] };
+      renderQuestion();
+    };
+    box.appendChild(b);
+  });
+  const del = document.createElement("button"); del.className = "bigbtn ghost"; del.textContent = t("mt_del");
+  del.onclick = () => {
+    const doIt = async () => { await call("/api/mytests", { delete: "all" }).catch(() => {}); $("myTests")?.remove(); };
+    tg?.showConfirm ? tg.showConfirm(t("hist_confirm"), (ok) => ok && doIt()) : confirm(t("hist_confirm")) && doIt();
+  };
+  box.appendChild(del);
+  $("myTests")?.remove();
+  $("quizBox").appendChild(box);
 }
 function quizErr(text) {
   const d = document.createElement("div"); d.className = "msg err"; d.style.margin = "12px auto"; d.textContent = text;
@@ -1020,7 +1104,10 @@ async function gen(path, payload, waitKey, back) {
 async function startQuiz() {
   const topic = $("qTopic").value.trim();
   if (!topic) return $("qTopic").focus();
-  const r = await gen("/api/quiz", { topic }, "quiz_wait", renderQuizStart);
+  let full = topic;
+  if (qGrade) full += ", " + (qGrade === 12 ? t("grade_uni") : t("grade_fmt", qGrade));
+  if (qCount) full += ", " + t("count_fmt", qCount);
+  const r = await gen("/api/quiz", { topic: full }, "quiz_wait", renderQuizStart);
   if (!r?.quiz?.length) return;
   quiz = { kind: "quiz", topic, items: r.quiz, i: 0, correct: 0, wrong: [] };
   renderQuestion();
