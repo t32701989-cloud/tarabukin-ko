@@ -1,7 +1,8 @@
 // Один Durable Object на чат: очередь заданий и история диалога.
 // Каждое задание обрабатывается в отдельном вызове alarm() — так не упираемся в лимит 50 запросов на вызов.
 import { DurableObject } from "cloudflare:workers";
-import { solve, makeQuiz, makeCards, makePlan, speak, transcribe, isLimitError, listTasks } from "./ai.js";
+import { solve, makeQuiz, makeCards, makePlan, speak, transcribe, isLimitError, listTasks, quizFromText } from "./ai.js";
+import { makeDocx } from "./docx.js";
 import { tg, sendLong, downloadFile, sendBytes, sendDocGroup } from "./telegram.js";
 import { extractSvgs, svgToPng, svgToDxf, sanitize, darkSvg } from "./svg.js";
 import { expandPlots, parseSpec, plotSvg } from "./plot.js";
@@ -79,7 +80,8 @@ export class ChatSession extends DurableObject {
       else if (job.type === "plan") await this.runPlan(job);
       else if (job.type === "cards") await this.runCards(job, job.text);
       else if (job.type === "plot") await this.runPlot(job);
-      else if (job.type === "action" && ["pdf", "cards", "tts"].includes(job.action)) await this.runAnswerTool(job);
+      else if (job.type === "words") await this.runWords(job);
+      else if (job.type === "action" && ["pdf", "cards", "tts", "docx", "aquiz"].includes(job.action)) await this.runAnswerTool(job);
       else await this.process(job);
     } catch (e) {
       console.error("job failed", e?.stack || e);
@@ -173,7 +175,8 @@ export class ChatSession extends DurableObject {
     const rows = [[{ text: t(lang, "btn_simpler"), callback_data: "act:simpler" }, { text: t(lang, "btn_similar"), callback_data: "act:similar" }]];
     if (group) return { inline_keyboard: rows };
     rows.push([{ text: t(lang, "btn_kid"), callback_data: "act:kid" }, { text: t(lang, "btn_uni"), callback_data: "act:uni" }]);
-    rows.push([{ text: t(lang, "btn_check"), callback_data: "act:check" }, { text: t(lang, "btn_pdf"), callback_data: "act:pdf" }]);
+    rows.push([{ text: t(lang, "btn_aquiz"), callback_data: "act:aquiz" }, { text: t(lang, "btn_check"), callback_data: "act:check" }]);
+    rows.push([{ text: t(lang, "btn_pdf"), callback_data: "act:pdf" }, { text: t(lang, "btn_docx"), callback_data: "act:docx" }]);
     rows.push(lang === "en"
       ? [{ text: t(lang, "btn_cards"), callback_data: "act:cards" }, { text: t(lang, "btn_tts"), callback_data: "act:tts" }]
       : [{ text: t(lang, "btn_cards"), callback_data: "act:cards" }]);
@@ -236,10 +239,16 @@ export class ChatSession extends DurableObject {
     stopTyping();
 
     const { text, svgs } = extractSvgs(expandPlots(answer, lang));
-    const buttons = this.answerButtons(lang, ctx.group);
+    const task = job.type === "action" ? job.action : ctx.task;
+    const buttons = task === "oral" ? { inline_keyboard: [[{ text: t(lang, "btn_oral_stop"), callback_data: "oraloff" }]] } : this.answerButtons(lang, ctx.group);
     if (text) await sendLong(this.env, chatId, text, svgs.length ? {} : { reply_markup: buttons });
     for (let i = 0; i < Math.min(svgs.length, 2); i++) await this.sendDrawing(chatId, svgs[i], i + 1, lang, ctx.dark);
     if (svgs.length) await tg(this.env, "sendMessage", { chat_id: chatId, text: "👇", reply_markup: buttons });
+    // параграф — сразу тест по конспекту
+    if (task === "learn") {
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "learn_quiz") });
+      await this.quizFromAnswer(chatId, ctx, answer, job.msg?.caption || job.msg?.text || t(lang, "learn_topic"));
+    }
     // справочник формул — сразу и PDF
     if (ctx.task === "formulas") {
       try {
@@ -299,6 +308,42 @@ export class ChatSession extends DurableObject {
       console.error("dxf failed", e?.message);
     }
     await sendDocGroup(this.env, chatId, files, t(lang, "drawing_file"));
+  }
+
+  // Тест из 5 вопросов строго по тексту ответа (конспекта).
+  async quizFromAnswer(chatId, ctx, answer, question) {
+    const stop = this.startTyping(chatId);
+    let quiz = [];
+    try { quiz = await quizFromText(this.env, ctx, answer, 5); } catch (e) { console.error("answer quiz", e?.message); }
+    stop();
+    if (!quiz.length) { await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "quiz_fail") }); return; }
+    const topic = String(question).split("\n").find((l) => l.trim() && !/^\[/.test(l))?.trim().slice(0, 70) || t(ctx.lang, "learn_topic");
+    const reg = registry(this.env);
+    if (ctx.uid) await reg.saveTest(ctx.uid, topic, quiz);
+    const polls = await this.sendPolls(chatId, quiz);
+    if (ctx.uid) await reg.startQuiz(ctx.uid, chatId, polls, "quiz", { topic });
+  }
+
+  // Повтор слов: викторины с вариантами перевода.
+  async runWords(job) {
+    const { chatId, userId, ctx } = job;
+    const reg = registry(this.env);
+    const r = await reg.wordQuiz(userId, 10);
+    if (!r.items.length) {
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: r.total < 4 ? t(ctx.lang, "words_few") : t(ctx.lang, "words_none_due") });
+      return;
+    }
+    await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "words_start", r.items.length) });
+    const polls = [];
+    for (let i = 0; i < r.items.length; i++) {
+      const x = r.items[i];
+      const res = await tg(this.env, "sendPoll", {
+        chat_id: chatId, question: `🔤 ${i + 1}/${r.items.length}. ${x.question}`.slice(0, 300),
+        options: x.options.map((o) => ({ text: String(o).slice(0, 100) })), type: "quiz", correct_option_id: x.correct, is_anonymous: false,
+      });
+      if (res.ok) polls.push({ id: res.result.poll.id, correct: x.correct, word: x.word });
+    }
+    await reg.startQuiz(userId, chatId, polls, "words");
   }
 
   // Тренажёр: составляем тест и отправляем его опросами-викторинами Telegram.
@@ -467,6 +512,18 @@ export class ChatSession extends DurableObject {
     const lastQ = [...history].reverse().find((h) => h.role === "user");
     if (!lastA) { await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "nothing_yet") }); return; }
     if (action === "cards") return this.runCards(job, lastA.text);
+    if (action === "aquiz") return this.quizFromAnswer(chatId, ctx, lastA.text, lastQ?.text || "");
+    if (action === "docx") {
+      try {
+        const topic = String(lastQ?.text || "").split("\n").find((l) => l.trim() && !/^\[/.test(l))?.trim().slice(0, 70) || "";
+        const doc = makeDocx({ title: topic ? `${t(lang, "pdf_title")}: ${topic}` : t(lang, "pdf_title"), subtitle: date(Date.now(), lang), text: extractSvgs(expandPlots(lastA.text, lang)).text });
+        const r = await sendBytes(this.env, "sendDocument", "document", chatId, doc, "reshenie.docx",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document", t(lang, "docx_caption"));
+        if (r.ok) return;
+      } catch (e) { console.error("docx failed", e?.stack || e); }
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "pdf_fail") });
+      return;
+    }
     if (action === "tts") {
       try {
         const mp3 = await speak(this.env, extractSvgs(lastA.text).text);

@@ -93,7 +93,8 @@
   .textin { width: 100%; border: 0; border-radius: 10px; padding: 11px 12px; background: var(--bg2); color: var(--text); font: inherit; outline: none; }
 
   .subnav { display: flex; gap: 5px; padding: 0 12px 8px; flex: none; }
-  .subnav button { flex: 1; border: 0; border-radius: 10px; padding: 7px 2px; background: var(--bg2); font-size: 12px; font-weight: 600; }
+  .subnav { overflow-x: auto; scrollbar-width: none; } .subnav::-webkit-scrollbar { display: none; }
+  .subnav button { flex: 1 0 auto; border: 0; border-radius: 10px; padding: 7px 2px; background: var(--bg2); font-size: 12px; font-weight: 600; }
   .subnav button.active { background: var(--accent); color: var(--accent-text); }
   .timer { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 4px 0 8px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--hint); }
   .bar { flex: 1; height: 6px; background: var(--bg2); border-radius: 3px; overflow: hidden; }
@@ -207,7 +208,7 @@
   <section class="page" id="page-quiz">
     <div class="subnav" id="testNav">
       <button data-v="test" class="active" data-i="sub_test"></button><button data-v="mock" data-i="sub_mock"></button>
-      <button data-v="cards" data-i="sub_cards"></button><button data-v="review" data-i="sub_review"></button>
+      <button data-v="cards" data-i="sub_cards"></button><button data-v="review" data-i="sub_review"></button><button data-v="words" data-i="sub_words"></button>
     </div>
     <div class="scroll" id="quizBox"></div>
   </section>
@@ -302,6 +303,9 @@
         <div class="row2"><button class="bigbtn gold" id="payWeek"></button><button class="bigbtn gold" id="payFam"></button></div>
         <button class="bigbtn main" id="payCard"></button>
         <div class="row2" id="cardMore"><button class="bigbtn main" id="payCardWeek"></button><button class="bigbtn main" id="payCardFam"></button></div>
+        <div class="row2"><button class="bigbtn gold" id="payPack"></button><button class="bigbtn gold" id="payExam"></button></div>
+        <div class="row2" id="cardMore2"><button class="bigbtn main" id="payCardPack"></button><button class="bigbtn main" id="payCardExam"></button></div>
+        <div class="note" id="examNote" style="text-align:center;margin:0 0 6px"></div>
         <button class="bigbtn ghost" id="giftBtn" data-i="gift_btn"></button>
         <h4 data-i="promo_h"></h4>
         <div class="inline"><input class="textin" id="promoIn" autocapitalize="characters"><button id="promoBtn" data-i="apply"></button></div>
@@ -349,6 +353,8 @@
       <h4 id="notesH"></h4>
       <div id="notesList"></div>
       <div class="inline"><input class="textin" id="noteIn"><button id="noteAdd">+</button></div>
+      <input type="file" id="tplFile" accept="image/*" hidden>
+      <button class="bigbtn ghost" id="tplBtn" style="margin-top:6px"></button>
       <div class="note" data-i="notes_s"></div>
       <button class="bigbtn ghost" data-close data-i="close"></button>
     </div>
@@ -667,6 +673,54 @@ const L3 = {
   },
 };
 for (const l of Object.keys(L3)) Object.assign(L[l], L3[l]);
+const L4 = {
+  ru: {
+    learn_topic_app: "Параграф", m_learn: "📖 Параграф", ph_learn: "Фото параграфа или текст — сделаю конспект и тест", learn_default: "Сделай конспект этого параграфа",
+    m_book: "📚 Книга", ph_book: "Книга и глава: «Капитанская дочка», глава 3", m_oral: "🎤 Устно", ph_oral: "Тема устного ответа или ваш ответ (🎤 голосом на клавиатуре)",
+    oral_first: (x) => `Тема устного опроса: ${x}. Задай первый вопрос.`,
+    a_aquiz: "🧠 Тест по ответу", a_docx: "📝 Word", learn_go: "🧠 Пройти тест по конспекту (5 вопросов)",
+    why_btn: "🤔 Почему я ошибся?", why_one: (q, a, r) => `Я ошибся в тесте.\nВопрос: ${q}\nМой ответ: ${a}\nПравильный: ${r}\nОбъясни мою ошибку.`,
+    sub_words: "🔤 Слова", w_t: "🔤 Мой словарь", w_s: "Слова повторяются через 1, 2, 4, 7, 15… дней — так запоминается надолго.",
+    w_ph: "apple - яблоко, dog - собака\nили тема: английский, еда, 6 класс", w_add: "➕ Добавить", w_go: (n) => `▶️ Повторить (${n})`, w_clear: "🗑 Очистить словарь",
+    w_total: "слов", w_due: "сегодня", w_learned: "выучено", w_few: "Добавьте хотя бы 4 слова.", w_done: "🎉 На сегодня всё повторено!",
+    sch_h: "🗓 Расписание", sch_ph: "пн: алгебра, физика, русский\nвт: геометрия, химия…", sch_save: "Сохранить", sch_photo: "📷 Фото дневника", sch_edit: "✏️ Изменить", sch_del: "🗑",
+    sch_days: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"], sch_s: "Утром — уроки на сегодня, вечером — вопрос про домашку.",
+    tpl_btn: "📷 Образец оформления от учителя", tpl_wait: "Смотрю образец… ⏳", tpl_ok: (r) => `✅ Запомнил оформление:\n${r}`,
+    pack_stars: (n, k) => `➕ ${k} вопросов — ${n} ⭐`, exam_stars: (n) => `🎓 До экзамена — ${n} ⭐`, pack_card: (n, k) => `💳 ${k} вопр. — ${n} ₽`, exam_card: (n) => `💳 До экзамена — ${n} ₽`,
+    exam_note: (d) => `🎓 «До экзамена» — Pro до ${d}, план и пробник каждую неделю.`, credits: (n) => ` +${n}`,
+  },
+  uk: {
+    learn_topic_app: "Параграф", m_learn: "📖 Параграф", ph_learn: "Фото параграфа або текст — зроблю конспект і тест", learn_default: "Зроби конспект цього параграфа",
+    m_book: "📚 Книга", ph_book: "Книга й розділ: «Кайдашева сім'я», розділ 3", m_oral: "🎤 Усно", ph_oral: "Тема усної відповіді або ваша відповідь (🎤 голосом на клавіатурі)",
+    oral_first: (x) => `Тема усного опитування: ${x}. Постав перше питання.`,
+    a_aquiz: "🧠 Тест за відповіддю", a_docx: "📝 Word", learn_go: "🧠 Пройти тест за конспектом (5 питань)",
+    why_btn: "🤔 Чому я помилився?", why_one: (q, a, r) => `Я помилився в тесті.\nПитання: ${q}\nМоя відповідь: ${a}\nПравильна: ${r}\nПоясни мою помилку.`,
+    sub_words: "🔤 Слова", w_t: "🔤 Мій словник", w_s: "Слова повторюються через 1, 2, 4, 7, 15… днів — так запам'ятовується надовго.",
+    w_ph: "apple - яблуко, dog - собака\nабо тема: англійська, їжа, 6 клас", w_add: "➕ Додати", w_go: (n) => `▶️ Повторити (${n})`, w_clear: "🗑 Очистити словник",
+    w_total: "слів", w_due: "сьогодні", w_learned: "вивчено", w_few: "Додайте хоча б 4 слова.", w_done: "🎉 На сьогодні все повторено!",
+    sch_h: "🗓 Розклад", sch_ph: "пн: алгебра, фізика, українська\nвт: геометрія, хімія…", sch_save: "Зберегти", sch_photo: "📷 Фото щоденника", sch_edit: "✏️ Змінити", sch_del: "🗑",
+    sch_days: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"], sch_s: "Зранку — уроки на сьогодні, увечері — питання про домашку.",
+    tpl_btn: "📷 Зразок оформлення від учителя", tpl_wait: "Дивлюся зразок… ⏳", tpl_ok: (r) => `✅ Запам'ятав оформлення:\n${r}`,
+    pack_stars: (n, k) => `➕ ${k} питань — ${n} ⭐`, exam_stars: (n) => `🎓 До іспиту — ${n} ⭐`, pack_card: (n, k) => `💳 ${k} пит. — ${n} ₽`, exam_card: (n) => `💳 До іспиту — ${n} ₽`,
+    exam_note: (d) => `🎓 «До іспиту» — Pro до ${d}, план і пробник щотижня.`, credits: (n) => ` +${n}`,
+  },
+  en: {
+    learn_topic_app: "Textbook page", m_learn: "📖 Textbook", ph_learn: "Photo of a textbook page or text — notes and a test", learn_default: "Make study notes from this page",
+    m_book: "📚 Book", ph_book: "Book and chapter: “Of Mice and Men”, chapter 3", m_oral: "🎤 Oral", ph_oral: "Topic for an oral answer, or your answer (🎤 dictate on keyboard)",
+    oral_first: (x) => `Oral quiz topic: ${x}. Ask the first question.`,
+    a_aquiz: "🧠 Test on this", a_docx: "📝 Word", learn_go: "🧠 Take a test on the notes (5 questions)",
+    why_btn: "🤔 Why was I wrong?", why_one: (q, a, r) => `I got a test question wrong.\nQuestion: ${q}\nMy answer: ${a}\nCorrect: ${r}\nExplain my mistake.`,
+    sub_words: "🔤 Words", w_t: "🔤 My vocabulary", w_s: "Words come back after 1, 2, 4, 7, 15… days — that's how they stick.",
+    w_ph: "Hund - dog, Katze - cat\nor a topic: Spanish, food, beginner", w_add: "➕ Add", w_go: (n) => `▶️ Review (${n})`, w_clear: "🗑 Clear list",
+    w_total: "words", w_due: "today", w_learned: "learned", w_few: "Add at least 4 words.", w_done: "🎉 All reviewed for today!",
+    sch_h: "🗓 Timetable", sch_ph: "mon: algebra, physics, English\ntue: geometry, chemistry…", sch_save: "Save", sch_photo: "📷 Photo", sch_edit: "✏️ Change", sch_del: "🗑",
+    sch_days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], sch_s: "Mornings — today's lessons, evenings — a homework check.",
+    tpl_btn: "📷 Teacher's layout sample", tpl_wait: "Reading the sample… ⏳", tpl_ok: (r) => `✅ Layout saved:\n${r}`,
+    pack_stars: (n, k) => `➕ ${k} questions — ${n} ⭐`, exam_stars: (n) => `🎓 Until exam — ${n} ⭐`, pack_card: (n, k) => `💳 ${k} q. — ${n} ₽`, exam_card: (n) => `💳 Until exam — ${n} ₽`,
+    exam_note: (d) => `🎓 “Until exam” — Pro to ${d}, a plan and a weekly mock.`, credits: (n) => ` +${n}`,
+  },
+};
+for (const l of Object.keys(L4)) Object.assign(L[l], L4[l]);
 
 const LOCALE = { ru: "ru-RU", uk: "uk-UA", en: "en-GB" };
 const userLang = tg?.initDataUnsafe?.user?.language_code || navigator.language || "ru";
@@ -721,12 +775,17 @@ function renderStatus() {
   $("payCard").hidden = !me.has_card; $("cardMore").hidden = !me.has_card;
   $("payWeek").textContent = t("week_stars", me.week_stars); $("payFam").textContent = t("fam_stars", me.fam_stars, me.fam_size);
   $("payCardWeek").textContent = t("week_card", me.week_rub); $("payCardFam").textContent = t("fam_card", me.fam_rub);
+  $("cardMore2").hidden = !me.has_card;
+  $("payPack").textContent = t("pack_stars", me.pack_stars, me.pack_n); $("payExam").textContent = t("exam_stars", me.exam_stars);
+  $("payCardPack").textContent = t("pack_card", me.pack_rub, me.pack_n); $("payCardExam").textContent = t("exam_card", me.exam_rub);
+  $("examNote").textContent = me.exam_until ? t("exam_note", dateStr(me.exam_until)) : "";
+  $("tplBtn").textContent = t("tpl_btn");
   $("discNote").textContent = me.discount ? t("disc", me.discount, me.disc_streak) : me.disc_pct ? t("disc_hint", me.disc_pct, me.disc_streak) : "";
   $("inviteTxt").textContent = t("invite_txt", me.refs || 0);
   $("refLink").textContent = me.ref_link || "";
   const exam = me.exam ? " · 🎓 " + ({ nmt: "НМТ", oge: lang === "uk" ? "ОДЕ" : "ОГЭ", ege: lang === "uk" ? "ЄДІ" : "ЕГЭ" }[me.exam]) : "";
   if (me.plan === "pro") $("badge").innerHTML = (me.trial ? t("st_trial", dateStr(me.pro_until)) : t("st_pro", dateStr(me.pro_until))) + exam;
-  else $("badge").innerHTML = t("st_free", me.left, me.free_daily) + exam;
+  else $("badge").innerHTML = t("st_free", me.left - (me.credits || 0), me.free_daily) + (me.credits ? esc(t("credits", me.credits)) : "") + exam;
   $("probtn").hidden = me.plan === "pro" && !me.trial;
   segActive("segExam", me.exam || "");
 }
@@ -756,6 +815,10 @@ $("payWeek").onclick = () => payStars("week");
 $("payFam").onclick = () => payStars("fam");
 $("payCardWeek").onclick = () => payCard("week");
 $("payCardFam").onclick = () => payCard("fam");
+$("payPack").onclick = () => payStars("pack");
+$("payExam").onclick = () => payStars("exam");
+$("payCardPack").onclick = () => payCard("pack");
+$("payCardExam").onclick = () => payCard("exam");
 $("payStars").onclick = () => payStars("month");
 async function payStars(kind) {
   const r = await call("/api/invoice", { kind });
@@ -841,6 +904,15 @@ $("noteAdd").onclick = async () => {
   renderNotes((await call("/api/notes", { subject: curSubject(), add: v }).catch(() => ({}))).notes || []);
 };
 $("gear").addEventListener("click", () => renderNotes());
+$("tplBtn").onclick = () => $("tplFile").click();
+$("tplFile").onchange = async () => {
+  const f = $("tplFile").files[0]; $("tplFile").value = ""; if (!f) return;
+  const b = $("tplBtn"); b.disabled = true; b.textContent = t("tpl_wait");
+  const r = await call("/api/template", { image: await compress(f), subject: curSubject() }).catch(() => ({ error: t("net") }));
+  b.disabled = false; b.textContent = t("tpl_btn");
+  if (r.error) return alertMsg(r.error);
+  alertMsg(t("tpl_ok", r.rules)); renderNotes(r.notes);
+};
 document.querySelectorAll("#segExam button").forEach((b) => b.onclick = () => {
   const exam = b.dataset.v || null;
   if (me) { me.exam = exam; renderStatus(); }
@@ -869,12 +941,13 @@ function renderSubjects() {
 }
 function renderModes() {
   const box = $("modes"); box.innerHTML = "";
-  ["ask", "tutor", "check", "essay", "summary", "formulas"].forEach((m) => {
+  ["ask", "tutor", "check", "learn", "oral", "essay", "summary", "book", "formulas"].forEach((m) => {
     const b = document.createElement("button");
     b.className = "chip" + (m === mode ? " active" : ""); b.textContent = t("m_" + m);
     b.onclick = () => { mode = m; renderModes(); input.focus(); };
     box.appendChild(b);
   });
+  const ac = box.querySelector(".active"); if (ac) box.scrollLeft = ac.offsetLeft - (box.clientWidth - ac.offsetWidth) / 2;
   $("input").placeholder = t("ph_" + mode);
 }
 
@@ -947,7 +1020,8 @@ function answerActions() {
    ["a_kid", () => send({ text: t("q_kid"), task: "kid" })], ["a_uni", () => send({ text: t("q_uni"), task: "uni" })],
    ["a_similar", () => send({ text: t("q_similar"), task: "similar" })],
    ["a_check", () => { mode = "check"; renderModes(); input.focus(); }],
-   ["a_tts", speakLast], ["a_pdf", pdfLast],
+   ["a_aquiz", () => { const a = lastAnswer(); if (a) quizFromAnswer(a.text, lastQuestion()?.shown || ""); }],
+   ["a_tts", speakLast], ["a_pdf", pdfLast], ["a_docx", docxLast],
    ["a_cards", () => { const a = lastAnswer(); if (!a) return; showTab("quiz"); setTestMode("cards"); startCards(a.answer || a.text); }]].forEach(([k, fn]) => {
     const b = document.createElement("button"); b.textContent = t(k); b.onclick = fn; box.appendChild(b);
   });
@@ -968,6 +1042,22 @@ function speakLast() {
   const v = synth.getVoices().find((x) => x.lang?.toLowerCase().startsWith(lang));
   if (v) u.voice = v;
   synth.speak(u);
+}
+async function docxLast() {
+  const a = lastAnswer(); if (!a) return;
+  tg?.HapticFeedback?.impactOccurred?.("light");
+  const r = await call("/api/docx", { text: a.text, question: lastQuestion()?.shown || lastQuestion()?.text || "" }).catch(() => ({ error: t("net") }));
+  alertMsg(r.text || r.error || t("err"));
+}
+// Тест из 5 вопросов строго по ответу (конспекту).
+async function quizFromAnswer(text, question) {
+  if (testBusy) return;
+  showTab("quiz"); setTestMode("test");
+  const topic = String(question || "").split("\n").find((l) => l.trim() && !/^\[/.test(l))?.trim().slice(0, 70) || t("learn_topic_app");
+  const r = await gen("/api/quiz", { source: String(text).slice(0, 8000), topic }, "quiz_wait", renderQuizStart);
+  if (!r?.quiz?.length) return;
+  quiz = { kind: "quiz", topic, items: r.quiz, i: 0, correct: 0, wrong: [], testId: r.testId };
+  renderQuestion();
 }
 async function pdfLast() {
   const a = lastAnswer(); if (!a) return;
@@ -1066,7 +1156,9 @@ async function send(opts = {}) {
     d.after(box); box.scrollIntoView({ block: "end" });
     return;
   }
-  let text = typed || t({ check: "check_default", summary: "summary_default", tutor: "tutor_default", essay: "essay_default", formulas: "formulas_default" }[mode] || "photo_default");
+  let text = typed || t({ check: "check_default", summary: "summary_default", tutor: "tutor_default", essay: "essay_default", formulas: "formulas_default", learn: "learn_default" }[mode] || "photo_default");
+  // устный опрос: первое сообщение — тема
+  if (task === "oral" && !opts.text && !convo.msgs.some((m) => m.oral)) text = t("oral_first", text);
   if (subjectIdx > 0 && !opts.text) text = `${t("subj")}: ${t("subjects")[subjectIdx]}.\n${text}`;
   if (!opts.silent) bubble("user", opts.shown || typed, opts.image ? null : img);
   if (!opts.text) { input.value = ""; input.style.height = "auto"; image = null; $("preview").style.display = "none"; }
@@ -1080,13 +1172,18 @@ async function send(opts = {}) {
     const r = await call("/api/solve", { messages: history.slice(-20), image: img, task, subject: curSubject() });
     wait.remove();
     if (r.answer || r.svgs?.length) {
-      convo.msgs.push({ role: "user", text: history[history.length - 1].text, shown: typed });
+      convo.msgs.push({ role: "user", text: history[history.length - 1].text, shown: typed, ...(task === "oral" ? { oral: true } : {}) });
       convo.msgs.push({ role: "assistant", text: r.full || r.answer, answer: r.answer, svgs: r.svgs || [] });
       if (r.answer) bubble("bot", "", null, md(r.answer));
       (r.svgs || []).forEach(drawing);
       answerActions();
+      if (task === "learn") {
+        const go = document.createElement("button"); go.className = "bigbtn main actions"; go.textContent = t("learn_go");
+        go.onclick = () => quizFromAnswer(r.full || r.answer, typed || t("learn_topic_app"));
+        chat.appendChild(go); chat.scrollTop = chat.scrollHeight;
+      }
       $("newtask").hidden = false;
-      if (["check", "essay", "summary", "formulas"].includes(mode)) { mode = "ask"; renderModes(); }
+      if (["check", "essay", "summary", "formulas", "learn", "book"].includes(mode)) { mode = "ask"; renderModes(); }
       saveConvo();
       if (me && r.plan === "free") { me.left = r.left; renderStatus(); }
       tg?.HapticFeedback?.notificationOccurred("success");
@@ -1158,6 +1255,7 @@ function renderTests(prefill = "") {
   if (testMode === "mock") return startScreen("mock_t", "mock_s", "mock_ph", "mock_go", startMock, prefill || (me?.exam ? "" : ""));
   if (testMode === "cards") return startScreen("cards_t", "cards_s", "cards_ph", "cards_go", startCards, prefill);
   if (testMode === "review") return reviewScreen();
+  if (testMode === "words") return wordsScreen();
   return renderQuizStart(prefill);
 }
 function startScreen(tk, sk, phk, gok, fn, prefill = "") {
@@ -1306,6 +1404,43 @@ async function reviewScreen() {
   box.appendChild(go);
 }
 
+// Слова: словарь с интервальным повтором.
+async function wordsScreen(st) {
+  if (!st) { waitBox("thinking"); st = (await call("/api/words").catch(() => ({}))).stats || { total: 0, due: 0, learned: 0 }; }
+  if (testMode !== "words" || quiz) return;
+  const box = $("quizBox");
+  box.innerHTML = `<div class="empty" style="margin:12px 0"><b>${esc(t("w_t"))}</b>${esc(t("w_s"))}</div>
+    <div class="stat"><div><b>${st.total}</b>${esc(t("w_total"))}</div><div><b>${st.due}</b>${esc(t("w_due"))}</div><div><b>${st.learned}</b>${esc(t("w_learned"))}</div></div>`;
+  const go = document.createElement("button"); go.className = "bigbtn main"; go.textContent = t("w_go", st.due);
+  go.disabled = st.total < 4 || !st.due;
+  go.onclick = async () => {
+    waitBox("thinking");
+    const r = await call("/api/words", { train: true }).catch(() => ({}));
+    if (!r.items?.length) { wordsScreen(); return alertMsg(r.total < 4 ? t("w_few") : t("w_done")); }
+    quiz = { kind: "words", items: r.items, i: 0, correct: 0, wrong: [], res: [] };
+    renderQuestion();
+  };
+  const ta = document.createElement("textarea"); ta.className = "textin"; ta.id = "wIn"; ta.placeholder = t("w_ph"); ta.style.minHeight = "70px";
+  const add = document.createElement("button"); add.className = "bigbtn ghost"; add.textContent = t("w_add");
+  add.onclick = async () => {
+    const v = ta.value.trim(); if (!v) return ta.focus();
+    add.disabled = true; add.textContent = "⏳";
+    const r = await call("/api/words", { add: v }).catch(() => ({ error: t("net") }));
+    if (r.error) { alertMsg(r.error); add.disabled = false; add.textContent = t("w_add"); return; }
+    wordsScreen(r.stats);
+  };
+  box.append(go, ta, add);
+  if (st.total < 4 && st.total) box.insertAdjacentHTML("beforeend", `<div class="note" style="text-align:center">${esc(t("w_few"))}</div>`);
+  if (st.total) {
+    const clr = document.createElement("button"); clr.className = "linkbtn"; clr.textContent = t("w_clear");
+    clr.onclick = () => {
+      const doIt = async () => wordsScreen((await call("/api/words", { clear: true })).stats);
+      tg?.showConfirm ? tg.showConfirm(t("hist_confirm"), (ok) => ok && doIt()) : confirm(t("hist_confirm")) && doIt();
+    };
+    box.appendChild(clr);
+  }
+}
+
 function tickMock() {
   const el = $("mockTime"); if (!el || !quiz) return;
   const left = Math.max(0, quiz.deadline - Date.now()), total = quiz.items.length * 120000;
@@ -1338,9 +1473,15 @@ function renderQuestion() {
       card.querySelectorAll(".opt")[q.correct].classList.add("right");
       const ok = idx === q.correct;
       if (ok) quiz.correct++; else b.classList.add("wrong");
-      if (quiz.kind === "review") (ok ? quiz.ok : quiz.bad).push(q.id); else if (!ok) quiz.wrong.push(q);
+      if (quiz.kind === "review") (ok ? quiz.ok : quiz.bad).push(q.id); else if (!ok && quiz.kind !== "words") quiz.wrong.push(q);
       tg?.HapticFeedback?.notificationOccurred(ok ? "success" : "error");
+      if (quiz.kind === "words") quiz.res.push({ word: q.word, right: ok });
       if (q.explanation) { const e = document.createElement("div"); e.className = "expl"; e.textContent = "💡 " + q.explanation; card.appendChild(e); }
+      if (!ok && quiz.kind !== "words") {
+        const w = document.createElement("button"); w.className = "linkbtn"; w.style.marginTop = "6px"; w.textContent = t("why_btn");
+        w.onclick = () => { showTab("solve"); send({ text: t("why_one", q.question, o, q.options[q.correct]), task: "why" }); };
+        card.appendChild(w);
+      }
       next.hidden = false;
     };
     card.appendChild(b);
@@ -1360,16 +1501,17 @@ function renderScore() {
   const n = quiz.items.length, c = quiz.correct, topic = quiz.topic, kind = quiz.kind;
   const box = $("quizBox");
   box.innerHTML = `<div class="empty" style="margin-top:30px"><div class="big">${c === n ? "🏆" : c >= n * 0.7 ? "👍" : "💪"}</div><div class="score">${esc(t("score", c, n))}</div></div>`;
-  if (kind === "review") sendResult({ correct: c, total: n, review_ok: quiz.ok, review_bad: quiz.bad });
+  if (kind === "words") call("/api/words", { results: quiz.res }).catch(() => {});
+  else if (kind === "review") sendResult({ correct: c, total: n, review_ok: quiz.ok, review_bad: quiz.bad });
   else {
     sendResult({ correct: c, total: n, wrong: quiz.wrong, topic });
     if (quiz.wrong.length) box.insertAdjacentHTML("beforeend", `<div class="note" style="text-align:center">${esc(t("saved_review"))}</div>`);
     if (quiz.testId) box.appendChild(challengeRow(quiz.testId, { correct: c, total: n }));
   }
   const again = document.createElement("button"); again.className = "bigbtn main"; again.textContent = t("again");
-  again.onclick = () => (kind === "review" ? setTestMode("review") : (renderQuizStart(topic), startQuiz()));
+  again.onclick = () => (kind === "review" || kind === "words" ? setTestMode(kind) : (renderQuizStart(topic), startQuiz()));
   const other = document.createElement("button"); other.className = "bigbtn ghost"; other.textContent = t("other");
-  other.onclick = () => setTestMode(kind === "review" ? "review" : "test");
+  other.onclick = () => setTestMode(kind === "review" || kind === "words" ? kind : "test");
   box.append(again, other);
   quiz = null;
 }
@@ -1462,9 +1604,9 @@ async function renderProgress() {
     <div class="h3">${esc(t("top_h"))}</div><div class="lb">${b.top.length ? lbRows(b.top) : esc(t("nobody"))}${b.rank > 10 ? `<div class="me"><span>${b.rank}. ${esc(b.my.name)}</span><span>${b.my.pts}</span></div>` : ""}</div>
     <div class="h3">${esc(t("friends_h"))}</div>` + (b.friends.length ? `<div class="lb">${lbRows(b.friends)}</div>` : `<div class="note">${esc(t("invite_more"))}</div>`) +
     `<div class="h3">${esc(t("plan_h"))}</div><div id="planBox"></div>`;
-  box.innerHTML = `<div id="dtBox"></div><div id="hwBox"></div><div id="repBox"></div>` + html + `<div id="chBox"></div><div id="parBox"></div>`;
+  box.innerHTML = `<div id="dtBox"></div><div id="hwBox"></div><div id="schBox"></div><div id="repBox"></div>` + html + `<div id="chBox"></div><div id="parBox"></div>`;
   renderPlan(pl.plan);
-  renderDayTask(); renderHw(); renderReport(); renderChallenges(); renderParent();
+  renderDayTask(); renderHw(); renderSchedule(); renderReport(); renderChallenges(); renderParent();
 }
 
 // Задача дня
@@ -1522,6 +1664,43 @@ async function renderHw(list) {
     if (r.error) { alertMsg(r.error); $("hwAdd").disabled = false; return; }
     renderHw(r.hw);
   };
+}
+
+// Расписание уроков
+async function renderSchedule(sch, edit = false) {
+  const box = $("schBox"); if (!box) return;
+  if (sch === undefined) sch = (await call("/api/schedule").catch(() => ({}))).schedule || null;
+  box.innerHTML = `<div class="h3">${esc(t("sch_h"))}</div>`;
+  if (sch && !edit) {
+    const wd = (new Date().getDay() + 6) % 7 + 1;
+    Object.entries(sch).forEach(([d, l]) => {
+      if (!l.length) return;
+      box.insertAdjacentHTML("beforeend", `<div class="hwrow"${+d === wd ? ' style="font-weight:600"' : ""}><div><small>${esc(t("sch_days")[d - 1])}${+d === wd ? " · " + esc(t("plan_today")) : ""}</small><span>${l.map(esc).join(", ")}</span></div></div>`);
+    });
+    const row = document.createElement("div"); row.className = "row2";
+    const ed = document.createElement("button"); ed.className = "bigbtn ghost"; ed.textContent = t("sch_edit"); ed.onclick = () => renderSchedule(sch, true);
+    const del = document.createElement("button"); del.className = "bigbtn ghost"; del.textContent = t("sch_del");
+    del.onclick = async () => renderSchedule((await call("/api/schedule", { clear: true }).catch(() => ({}))).schedule || null);
+    row.append(ed, del); box.appendChild(row);
+    return;
+  }
+  box.insertAdjacentHTML("beforeend", `<div class="note">${esc(t("sch_s"))}</div>`);
+  const ta = document.createElement("textarea"); ta.className = "textin"; ta.placeholder = t("sch_ph"); ta.style.minHeight = "70px";
+  if (sch) ta.value = Object.entries(sch).filter(([, l]) => l.length).map(([d, l]) => `${t("sch_days")[d - 1]}: ${l.join(", ")}`).join("\n");
+  const file = document.createElement("input"); file.type = "file"; file.accept = "image/*"; file.hidden = true;
+  const row = document.createElement("div"); row.className = "row2";
+  const save = document.createElement("button"); save.className = "bigbtn main"; save.textContent = t("sch_save");
+  const photo = document.createElement("button"); photo.className = "bigbtn ghost"; photo.textContent = t("sch_photo");
+  const submit = async (payload) => {
+    save.disabled = photo.disabled = true; save.textContent = "⏳";
+    const r = await call("/api/schedule", payload).catch(() => ({ error: t("net") }));
+    if (r.error) { alertMsg(r.error); save.disabled = photo.disabled = false; save.textContent = t("sch_save"); return; }
+    renderSchedule(r.schedule);
+  };
+  save.onclick = () => { const v = ta.value.trim(); if (!v) return ta.focus(); submit({ text: v }); };
+  photo.onclick = () => file.click();
+  file.onchange = async () => { const f = file.files[0]; if (f) submit({ image: await compress(f) }); };
+  row.append(save, photo); box.append(ta, row, file);
 }
 
 // Отчёт за неделю

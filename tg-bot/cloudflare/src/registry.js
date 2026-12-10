@@ -42,7 +42,20 @@ export const DEFAULT_CONFIG = {
   week_stars: 50, week_rub: 50, // Pro на неделю
   fam_stars: 400, fam_rub: 300, fam_size: 5, // семейный / классный Pro на месяц
   disc_pct: 20, disc_streak: 7, // скидка на месяц за серию дней
+  pack_stars: 30, pack_rub: 30, pack_n: 20, // разовая покупка вопросов
+  exam_stars: 500, exam_rub: 400, exam_end: "06-30", // Pro до конца экзаменов (ММ-ДД)
 };
+
+// Дата окончания «Pro до экзамена»: ближайшее будущее ММ-ДД (конец дня UTC).
+export function examEnd(mmdd = "06-30") {
+  const [m, d] = String(mmdd).split("-").map(Number);
+  const now = new Date();
+  let ts = Date.UTC(now.getUTCFullYear(), (m || 6) - 1, d || 30, 23, 59);
+  if (ts - Date.now() < 14 * DAY) ts = Date.UTC(now.getUTCFullYear() + 1, (m || 6) - 1, d || 30, 23, 59);
+  return ts;
+}
+// Интервалы повторения слов по «коробкам» (дни).
+const WORD_BOX_DAYS = [0, 1, 2, 4, 7, 15, 30, 60];
 
 export class Registry extends DurableObject {
   // ---------- настройки ----------
@@ -124,10 +137,12 @@ export class Registry extends DurableObject {
       base_stars: cfg.price_stars, base_rub: cfg.price_rub, discount: disc, disc_pct: cfg.disc_pct, disc_streak: cfg.disc_streak,
       week_stars: cfg.week_stars, week_rub: cfg.week_rub, fam_stars: cfg.fam_stars, fam_rub: cfg.fam_rub, fam_size: cfg.fam_size,
       dark: Boolean(u.dark), pay_kind: u.pay_kind || "month",
+      pack_stars: cfg.pack_stars, pack_rub: cfg.pack_rub, pack_n: cfg.pack_n, credits: u.credits || 0,
+      exam_stars: cfg.exam_stars, exam_rub: cfg.exam_rub, exam_until: examEnd(cfg.exam_end), oral: u.oral || null,
       plan: pro ? "pro" : "free",
       pro_until: u.pro_until,
       trial: Boolean(u.trial && pro),
-      left: pro ? null : Math.max(cfg.free_daily - u.used, 0),
+      left: pro ? null : Math.max(cfg.free_daily - u.used, 0) + (u.credits || 0),
       free_daily: cfg.free_daily,
       price_stars: off(cfg.price_stars),
       price_rub: off(cfg.price_rub),
@@ -158,8 +173,12 @@ export class Registry extends DurableObject {
     const u = await this.getUser(id, from);
     const cfg = await this.getConfig();
     const pro = u.pro_until > Date.now();
-    if (!pro && u.used >= cfg.free_daily) return { ok: false, plan: "free", left: 0 };
-    u.used += 1;
+    let paid = false;
+    if (!pro && u.used >= cfg.free_daily) {
+      if (!(u.credits > 0)) return { ok: false, plan: "free", left: 0 };
+      u.credits -= 1; paid = true; // купленные вопросы
+    }
+    if (!paid) u.used += 1;
     u.total = (u.total || 0) + 1;
     const milestone = this.touch(u, POINTS.question);
     u.wq = (u.wq || 0) + 1;
@@ -168,7 +187,8 @@ export class Registry extends DurableObject {
     st.requests += 1;
     if (!st.users.includes(id)) st.users.push(id);
     await this.ctx.storage.put(`s:${today()}`, st);
-    return { ok: true, plan: pro ? "pro" : "free", left: pro ? null : cfg.free_daily - u.used, lang: u.lang, exam: u.exam, tutor: Boolean(u.tutor), dark: Boolean(u.dark), milestone };
+    return { ok: true, plan: pro ? "pro" : "free", left: pro ? null : Math.max(cfg.free_daily - u.used, 0) + (u.credits || 0), lang: u.lang, exam: u.exam,
+      tutor: Boolean(u.tutor), dark: Boolean(u.dark), oral: u.oral || null, milestone };
   }
 
   // ---------- очки и серии ----------
@@ -307,6 +327,106 @@ export class Registry extends DurableObject {
     return u.pro_until;
   }
 
+  // Разовая покупка вопросов.
+  async addCredits(id, n) {
+    const u = await this.getUser(id);
+    u.credits = (u.credits || 0) + n; u.state = null;
+    await this.saveUser(u);
+    return u.credits;
+  }
+
+  // Pro до даты (до конца экзаменов).
+  async grantUntil(id, ts) {
+    const u = await this.getUser(id);
+    u.pro_until = Math.max(u.pro_until, ts);
+    u.exam_pack = ts; u.state = null; u.trial = false;
+    await this.saveUser(u);
+    return u.pro_until;
+  }
+
+  // ---------- слова (интервальное повторение) ----------
+
+  async getWords(id) {
+    return (await this.ctx.storage.get(`words:${id}`)) || [];
+  }
+
+  async addWords(id, list) {
+    const words = await this.getWords(id);
+    const have = new Set(words.map((x) => x.w.toLowerCase()));
+    let added = 0;
+    for (const x of list) {
+      if (have.has(x.w.toLowerCase())) continue;
+      words.push({ w: x.w, t: x.t, box: 0, due: 0 }); have.add(x.w.toLowerCase()); added++;
+    }
+    await this.ctx.storage.put(`words:${id}`, words.slice(-500));
+    return { added, total: Math.min(words.length, 500) };
+  }
+
+  async wordsDue(id) {
+    const now = Date.now();
+    return (await this.getWords(id)).filter((x) => x.due <= now).length;
+  }
+
+  async clearWords(id) { await this.ctx.storage.delete(`words:${id}`); }
+
+  async wordStats(id) {
+    const words = await this.getWords(id);
+    const now = Date.now();
+    return { total: words.length, due: words.filter((x) => x.due <= now).length, learned: words.filter((x) => x.box >= 5).length };
+  }
+
+  // Вопросы на повтор: слово → 4 варианта перевода (или наоборот).
+  async wordQuiz(id, n = 10) {
+    const words = await this.getWords(id);
+    if (words.length < 4) return { items: [], total: words.length };
+    const now = Date.now();
+    const due = words.filter((x) => x.due <= now).sort((a, b) => a.box - b.box || a.due - b.due).slice(0, n);
+    const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const items = due.map((x) => {
+      const rev = x.box >= 2 && Math.random() < 0.5; // выученные слова — иногда в обратную сторону
+      const others = shuffle(words.filter((o) => o.w !== x.w)).slice(0, 3);
+      const opts = shuffle([x, ...others]);
+      return { word: x.w, question: rev ? x.t : x.w, rev, options: opts.map((o) => (rev ? o.w : o.t)), correct: opts.indexOf(x) };
+    });
+    return { items, total: words.length };
+  }
+
+  async wordAnswers(id, results) {
+    const right = await this.updateWords(id, results);
+    if (results.length) {
+      const u = await this.getUser(id);
+      this.touch(u, right);
+      await this.saveUser(u);
+    }
+    return right;
+  }
+
+  async updateWords(id, results) {
+    const words = await this.getWords(id);
+    let right = 0;
+    for (const r of results) {
+      const x = words.find((o) => o.w === r.word);
+      if (!x) continue;
+      if (r.right) { x.box = Math.min((x.box || 0) + 1, WORD_BOX_DAYS.length - 1); right++; } else x.box = 0;
+      x.due = Date.now() + WORD_BOX_DAYS[x.box] * DAY - 3600 * 1000;
+    }
+    await this.ctx.storage.put(`words:${id}`, words);
+    return right;
+  }
+
+  // ---------- расписание ----------
+
+  async setSchedule(id, schedule) {
+    await this.update(id, { schedule: schedule || null });
+  }
+
+  // ---------- разбор ошибок последнего теста ----------
+
+  async lastWrong(id) {
+    const u = await this.getUser(id);
+    return u.last_wrong || [];
+  }
+
   async revokePro(id) {
     await this.update(id, { pro_until: 0 });
   }
@@ -389,7 +509,7 @@ export class Registry extends DurableObject {
     const u = await this.getUser(userId);
     u.quiz = { total: polls.length, answered: 0, correct: 0, chat: chatId, kind, topic: extra.topic || "", cid: extra.cid || null };
     await this.saveUser(u);
-    for (const p of polls) await this.ctx.storage.put(`q:${p.id}`, { user: userId, correct: p.correct, q: p.q, mid: p.mid || null });
+    for (const p of polls) await this.ctx.storage.put(`q:${p.id}`, { user: userId, correct: p.correct, q: p.q, mid: p.mid || null, word: p.word || null });
   }
 
   async quizAnswer(pollId, userId, options) {
@@ -408,6 +528,8 @@ export class Registry extends DurableObject {
     if (!u.quiz) return null;
     u.quiz.answered += 1;
     const right = options?.[0] === q.correct;
+    if (q.word) await this.updateWords(userId, [{ word: q.word, right }]); // слова: обновляем коробку
+    if (!right && q.q && !q.word) u.quiz.wrong = [...(u.quiz.wrong || []), { question: q.q.question, options: q.q.options, correct: q.correct, chosen: options?.[0] }].slice(-10);
     let pts = 0;
     if (right) {
       u.quiz.correct += 1;
@@ -416,13 +538,15 @@ export class Registry extends DurableObject {
     } else if (q.mid) {
       const m = (u.mistakes || []).find((x) => x.id === q.mid);
       if (m) m.due = Date.now() + 2 * DAY;
-    } else if (q.q) this.addMistake(u, q.q);
+    } else if (q.q && !q.word) this.addMistake(u, q.q);
     const done = u.quiz.answered >= u.quiz.total;
     const res = { done, correct: u.quiz.correct, total: u.quiz.total, chat: u.quiz.chat, kind: u.quiz.kind, lang: langOfUser(u), mistakes: (u.mistakes || []).length,
-      cid: u.quiz.cid || null, name: shortName(u) };
+      cid: u.quiz.cid || null, name: shortName(u), wrongN: (u.quiz.wrong || []).length };
     if (done) {
+      if (u.quiz.wrong?.length) u.last_wrong = u.quiz.wrong;
+      if (u.quiz.kind === "words") u.quiz.topic = "";
       if (u.quiz.topic && u.quiz.kind !== "review") this.addResult(u, u.quiz.topic, u.quiz.correct, u.quiz.total);
-      if (u.quiz.kind !== "review") u.quizzes = (u.quizzes || 0) + 1;
+      if (u.quiz.kind !== "review" && u.quiz.kind !== "words") u.quizzes = (u.quizzes || 0) + 1;
       if (u.quiz.correct === u.quiz.total) { u.perfect = (u.perfect || 0) + 1; pts += POINTS.quiz_perfect; }
       u.quiz = null;
     }
@@ -465,6 +589,7 @@ export class Registry extends DurableObject {
       const lang = langOfUser(u0);
       const markup = r.weak.length ? { inline_keyboard: [[{ text: t(lang, "btn_weak_quiz", r.weak[0].topic), callback_data: "wq" }]] } : undefined;
       if (!u0.muted) items.push({ chat: u0.id, text: t(lang, "report", r) + (r.weak.length ? t(lang, "report_tip") : ""), parse: "HTML", markup });
+      if (!u0.muted && u0.exam_pack > Date.now()) items.push({ chat: u0.id, text: t(lang, "exam_week_mock"), markup: { inline_keyboard: [[{ text: t(lang, "btn_mock_week"), callback_data: "mockw" }]] } });
       for (const pid of u0.parents || []) {
         const pu = await this.ctx.storage.get(`u:${pid}`);
         const pl = pu ? langOfUser(pu) : lang;
@@ -589,6 +714,14 @@ export class Registry extends DurableObject {
     for (const u of users) {
       if (u.muted || u.blocked || !u.last_active || u.last_active < weekAgo) continue;
       const lang = langOfUser(u);
+      const wd = ((new Date().getUTCDay() + 6) % 7) + 1;
+      const lessons = u.schedule?.[wd] || [];
+      if (lessons.length) {
+        const uniq = [...new Set(lessons)];
+        items.push({ chat: u.id, text: t(lang, "sched_today", lessons), markup: { inline_keyboard:
+          uniq.slice(0, 8).reduce((rows, name) => { const b = { text: `📚 ${name}`, callback_data: `ss:${wd}:${lessons.indexOf(name)}` };
+            if (!rows.length || rows[rows.length - 1].length >= 2) rows.push([b]); else rows[rows.length - 1].push(b); return rows; }, []) } });
+      }
       if (!(lang in tasks)) tasks[lang] = await this.getDayTask(lang);
       const dt = tasks[lang];
       if (dt) items.push({ chat: u.id, poll: { q: dt.q, head: t(lang, "daytask_head", dt.subject), date: dt.date } });
@@ -697,11 +830,17 @@ export class Registry extends DurableObject {
       if (hw.length) {
         items.push({ chat: u.id, text: t(lang, "hw_remind", hw.map((x) => `• ${x.subject}: ${x.task}`).join("\n")), markup: { inline_keyboard:
           hw.slice(0, 8).map((x) => [{ text: `🆘 ${x.subject}: ${x.task}`.slice(0, 60), callback_data: `hw:${x.i}` }, { text: "✅", callback_data: `hwd:${x.i}` }]) } });
+      } else if (u.schedule && (u.schedule[((new Date(Date.now() + DAY).getUTCDay() + 6) % 7) + 1] || []).length) {
+        const les = u.schedule[((new Date(Date.now() + DAY).getUTCDay() + 6) % 7) + 1];
+        items.push({ chat: u.id, text: t(lang, "sched_tomorrow", [...new Set(les)]), markup: { inline_keyboard: [[{ text: t(lang, "btn_hw_add"), callback_data: "hwadd" }]] } });
       } else if (item) {
         const topic = item.topic === "🎯 mock" ? t(lang, "plan_mock") : item.topic === "🔁 review" ? t(lang, "plan_review") : item.topic;
         items.push({ chat: u.id, text: t(lang, "plan_today", topic, u.plan.subject), markup: { inline_keyboard: [
           [{ text: t(lang, "btn_plan_quiz"), callback_data: "plan:quiz" }, { text: t(lang, "btn_plan_explain"), callback_data: "plan:explain" }],
         ] } });
+      } else if (await this.wordsDue(u.id) >= 5) {
+        const n = await this.wordsDue(u.id);
+        items.push({ chat: u.id, text: t(lang, "words_due", n), markup: { inline_keyboard: [[{ text: t(lang, "btn_words_go"), callback_data: "wgo" }]] } });
       } else if (due >= 3) {
         items.push({ chat: u.id, text: t(lang, "review_due", due), markup: { inline_keyboard: [[{ text: t(lang, "btn_review"), callback_data: "review" }]] } });
       } else if (u.last_active === yesterday && (u.streak || 0) >= 2) {

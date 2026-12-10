@@ -2,6 +2,7 @@
 
 import { X } from "./i18n_extra.js";
 import { Y } from "./i18n_more.js";
+import { Z } from "./i18n_four.js";
 
 export const LANGS = ["uk", "ru", "en"];
 
@@ -211,7 +212,7 @@ const T = {
 };
 
 export function t(lang, key, ...args) {
-  const v = (Y[lang] || Y.ru)[key] ?? (X[lang] || X.ru)[key] ?? (T[lang] || T.ru)[key] ?? Y.ru[key] ?? X.ru[key] ?? T.ru[key];
+  const v = (Z[lang] || Z.ru)[key] ?? (Y[lang] || Y.ru)[key] ?? (X[lang] || X.ru)[key] ?? (T[lang] || T.ru)[key] ?? Z.ru[key] ?? Y.ru[key] ?? X.ru[key] ?? T.ru[key];
   return typeof v === "function" ? v(...args) : v;
 }
 

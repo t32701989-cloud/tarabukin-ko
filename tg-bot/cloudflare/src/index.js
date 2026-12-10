@@ -11,8 +11,10 @@
  */
 
 import APP_HTML from "./app.html";
-import { tg, sendPhotoDataUrl } from "./telegram.js";
-import { solve, makeQuiz, quizCount, makeMock, makeCards, makePlan, isLimitError, listTasks, makeHomework } from "./ai.js";
+import { tg, sendPhotoDataUrl, downloadFile } from "./telegram.js";
+import { solve, makeQuiz, quizCount, makeMock, makeCards, makePlan, isLimitError, listTasks, makeHomework,
+  quizFromText, makeWords, parseSchedule, describeTemplate, imageText } from "./ai.js";
+import { makeDocx } from "./docx.js";
 import { extractSvgs, sanitize } from "./svg.js";
 import { expandPlots } from "./plot.js";
 import { t, date, detectLang, menuAction, mainKeyboard, EXAMS, LANGS } from "./i18n.js";
@@ -44,8 +46,10 @@ const welcomeKeyboard = (lang, origin) => ({ inline_keyboard: [
 const proKeyboard = (lang, st) => ({ inline_keyboard: [
   [{ text: t(lang, "btn_p_month", st.price_stars), callback_data: "pay_stars" }],
   [{ text: t(lang, "btn_p_week", st.week_stars), callback_data: "pay_week" }, { text: t(lang, "btn_p_fam", st.fam_stars), callback_data: "pay_fam" }],
+  [{ text: t(lang, "btn_p_pack", st.pack_stars, st.pack_n), callback_data: "pay_pack" }, { text: t(lang, "btn_p_exam", st.exam_stars), callback_data: "pay_exam" }],
   ...(st.has_card ? [[{ text: t(lang, "btn_c_month", st.price_rub), callback_data: "pay_card" }],
-    [{ text: t(lang, "btn_c_week", st.week_rub), callback_data: "pay_card_week" }, { text: t(lang, "btn_c_fam", st.fam_rub), callback_data: "pay_card_fam" }]] : []),
+    [{ text: t(lang, "btn_c_week", st.week_rub), callback_data: "pay_card_week" }, { text: t(lang, "btn_c_fam", st.fam_rub), callback_data: "pay_card_fam" }],
+    [{ text: t(lang, "btn_c_pack", st.pack_rub, st.pack_n), callback_data: "pay_card_pack" }, { text: t(lang, "btn_c_exam", st.exam_rub), callback_data: "pay_card_exam" }]] : []),
   [{ text: t(lang, "promo_btn"), callback_data: "promo" }, { text: t(lang, "gift_btn"), callback_data: "gift" }],
 ] });
 
@@ -55,9 +59,17 @@ const KIND = {
   week: (st) => ({ days: 7, stars: st.week_stars, rub: st.week_rub, title: "Pro — 7 days" }),
   fam: (st) => ({ days: st.pro_days, stars: st.fam_stars, rub: st.fam_rub, title: `Family Pro — ${st.fam_size} people, ${st.pro_days} days` }),
   gift: (st) => ({ days: st.pro_days, stars: st.base_stars ?? st.price_stars, rub: st.base_rub ?? st.price_rub, title: `🎁 Pro gift — ${st.pro_days} days` }),
+  pack: (st) => ({ days: 0, stars: st.pack_stars, rub: st.pack_rub, title: `+${st.pack_n} questions` }),
+  exam: (st) => ({ days: 0, stars: st.exam_stars, rub: st.exam_rub, title: `Pro until ${new Date(st.exam_until).toISOString().slice(0, 10)}` }),
 };
 const kindOf = (k) => (KIND[k] ? k : "month");
-const proText = (lang, st) => t(lang, "pro_text2", st);
+const proText = (lang, st) => {
+  const base = t(lang, "pro_text2", st);
+  const hint = base.lastIndexOf("\n\n🔥");
+  const i = hint > 0 ? hint : base.lastIndexOf("\n\n");
+  return base.slice(0, i) + t(lang, "pro_more", st, date(st.exam_until, lang)) + base.slice(i);
+};
+const helpText = (lang) => t(lang, "help") + t(lang, "help_more");
 
 const examKeyboard = (lang) => ({ inline_keyboard: [
   [{ text: "🇺🇦 " + EXAMS.nmt[lang], callback_data: "exam:nmt" }],
@@ -78,10 +90,12 @@ function invoiceParams(st, userId, kind = "month") {
     title: k.title,
     description: kind === "gift" ? "Подарок: Pro для друга. После оплаты придёт ссылка-подарок / Gift link for a friend."
       : kind === "fam" ? `Pro для ${st.fam_size} человек: вам и ещё ${st.fam_size - 1} по ссылке / Pro for ${st.fam_size} people.`
+      : kind === "pack" ? `${st.pack_n} дополнительных вопросов, без срока / ${st.pack_n} extra questions, no expiry.`
+      : kind === "exam" ? "Pro до конца экзаменов + план подготовки и пробник каждую неделю / Pro until the exams end."
       : "Pro: без лимита, самый умный ИИ, подробные объяснения / unlimited, smartest AI.",
     payload: `${kindOf(kind) === "month" ? "pro" : kindOf(kind)}:${userId}`,
     currency: "XTR",
-    prices: [{ label: `Pro ${k.days}d`, amount: k.stars }],
+    prices: [{ label: k.days ? `Pro ${k.days}d` : k.title, amount: k.stars }],
     provider_token: "",
   };
 }
@@ -90,6 +104,16 @@ function invoiceParams(st, userId, kind = "month") {
 async function grantKind(env, chatId, userId, lang, kind, st, msgKey = "paid") {
   const reg = registry(env);
   const k = KIND[kindOf(kind)](st);
+  if (kind === "pack") {
+    const n = await reg.addCredits(userId, st.pack_n);
+    await send(env, chatId, t(lang, "pack_paid", st.pack_n, n), { reply_markup: mainKeyboard(lang) });
+    return null;
+  }
+  if (kind === "exam") {
+    const until = await reg.grantUntil(userId, st.exam_until);
+    await send(env, chatId, t(lang, "exam_paid", date(until, lang)), { reply_markup: mainKeyboard(lang) });
+    return until;
+  }
   const until = await reg.grantPro(userId, k.days);
   await send(env, chatId, t(lang, msgKey, date(until, lang)), { reply_markup: mainKeyboard(lang) });
   if (kind === "fam") {
@@ -103,7 +127,7 @@ async function grantKind(env, chatId, userId, lang, kind, st, msgKey = "paid") {
 
 async function notifyAdminReceipt(env, cfg, from, sendFn, kind = "month", rub = cfg.price_rub) {
   const who = `${from.first_name || ""} ${from.last_name || ""}`.trim() + (from.username ? ` @${from.username}` : "");
-  const what = { month: "Pro на месяц", week: "Pro на неделю", fam: "Семейный Pro" }[kindOf(kind)];
+  const what = { month: "Pro на месяц", week: "Pro на неделю", fam: "Семейный Pro", pack: `${cfg.pack_n} вопросов`, exam: "Pro до экзамена" }[kindOf(kind)];
   const caption = `💳 Скриншот оплаты: ${what}\nОт: ${who}\nID: ${from.id}\n\nПроверьте поступление ${rub} ₽.`;
   const markup = { inline_keyboard: [[
     { text: "✅ Одобрить", callback_data: `ok:${from.id}:${kindOf(kind)}` },
@@ -120,10 +144,11 @@ async function enqueueJob(env, chatId, from, lang, job, { group = false } = {}) 
   if (!c.ok) {
     const st = await reg.status(from.id);
     if (group) await send(env, chatId, t(lang, "group_limit", st.free_daily));
-    else await send(env, chatId, t(lang, "limit", st.free_daily), { reply_markup: { inline_keyboard: [[{ text: t(lang, "btn_buy"), callback_data: "buy" }]] } });
+    else await send(env, chatId, t(lang, "limit", st.free_daily), { reply_markup: { inline_keyboard: [[{ text: t(lang, "btn_buy"), callback_data: "buy" }],
+      [{ text: t(lang, "btn_p_pack", st.pack_stars, st.pack_n), callback_data: "pay_pack" }]] } });
     return false;
   }
-  const task = job.task ?? (c.tutor && job.type === "ask" && !group ? "tutor" : null);
+  const task = job.task ?? (c.oral && job.type === "ask" && !group ? "oral" : c.tutor && job.type === "ask" && !group ? "tutor" : null);
   const ctx = { plan: c.plan, lang, exam: c.exam, task, group, uid: from.id, dark: Boolean(c.dark) };
   await chat(env, chatId).enqueue({ ...job, ctx });
   if (c.milestone) await send(env, chatId, t(lang, "streak_up", c.milestone));
@@ -289,12 +314,22 @@ async function saveHw(env, chatId, from, lang, st, text) {
   const reg = registry(env);
   await tg(env, "sendChatAction", { chat_id: chatId, action: "typing" });
   let items = [];
-  try { items = await makeHomework(env, { plan: st.plan, lang }, text); } catch (e) { console.error("hw parse", e?.message); }
+  const sched = (await reg.getUser(from.id)).schedule || null;
+  try { items = await makeHomework(env, { plan: st.plan, lang, schedule: sched }, text); } catch (e) { console.error("hw parse", e?.message); }
   if (!items.length) return send(env, chatId, t(lang, "hw_fail"));
   await reg.addHw(from.id, items);
   const list = await reg.getHw(from.id);
   const rows = list.slice(0, 10).map((x, i) => [{ text: `🆘 ${x.subject}: ${x.task}`.slice(0, 50), callback_data: `hw:${i}` }, { text: "✅", callback_data: `hwd:${i}` }]);
   return send(env, chatId, t(lang, "hw_saved", items.map(hwLine).join("\n")), { reply_markup: { inline_keyboard: rows } });
+}
+
+// Устный опрос: включаем режим и просим первый вопрос.
+async function startOral(env, chatId, from, lang, msg, topic) {
+  const reg = registry(env);
+  const x = String(topic).slice(0, 200);
+  await reg.update(from.id, { oral: x, tutor: false });
+  await send(env, chatId, t(lang, "oral_on", x));
+  return enqueueJob(env, chatId, from, lang, { type: "ask", msg: { chat: { id: chatId }, from, text: t(lang, "oral_start_q", x) }, task: "oral" });
 }
 
 // Дуэль или тест для класса: тема (или вопросы учителя) → тест → ссылка.
@@ -307,6 +342,74 @@ async function startChallenge(env, chatId, from, lang, st, kind, text) {
 const fullName = (from) => [from?.first_name, from?.last_name].filter(Boolean).join(" ") || "🙂";
 // «Запомни, что …» / «запам'ятай …» / «remember that …» — заметка.
 const NOTE_RE = /^(?:запомни|запам['’]?ятай|remember)[,:\s]+(?:что|що|that)?\s*(.{3,300})$/i;
+
+async function showWords(env, chatId, userId, lang) {
+  const s = await registry(env).wordStats(userId);
+  if (!s.total) { await registry(env).update(userId, { state: "words_input" }); return send(env, chatId, t(lang, "words_ask"), { parse_mode: "HTML" }); }
+  return send(env, chatId, t(lang, "words_stats", s), { parse_mode: "HTML", reply_markup: { inline_keyboard: [
+    [{ text: `${t(lang, "btn_words_go")} (${s.due})`, callback_data: "wgo" }],
+    [{ text: t(lang, "btn_words_add"), callback_data: "wadd" }, { text: t(lang, "btn_words_clear"), callback_data: "wclr" }]] } });
+}
+
+async function saveWords(env, chatId, from, lang, st, text) {
+  await tg(env, "sendChatAction", { chat_id: chatId, action: "typing" });
+  let list = [];
+  try { list = await makeWords(env, { plan: st.plan, lang }, text); } catch (e) { console.error("words", e?.message); }
+  if (!list.length) return send(env, chatId, t(lang, "words_fail"));
+  const r = await registry(env).addWords(from.id, list);
+  const preview = list.slice(0, 15).map((x) => `• ${x.w} — ${x.t}`).join("\n");
+  return send(env, chatId, `${t(lang, "words_added", r.added, r.total)}\n\n${preview}`, { reply_markup: { inline_keyboard: [[{ text: t(lang, "btn_words_go"), callback_data: "wgo" }]] } });
+}
+
+async function showSchedule(env, chatId, userId, lang) {
+  const u = await registry(env).getUser(userId);
+  if (!u.schedule) { await registry(env).update(userId, { state: "sched_input" }); return send(env, chatId, t(lang, "sched_ask"), { parse_mode: "HTML" }); }
+  return send(env, chatId, t(lang, "sched_show", u.schedule), { parse_mode: "HTML", reply_markup: { inline_keyboard: [[
+    { text: t(lang, "btn_sched_edit"), callback_data: "sched:edit" }, { text: t(lang, "btn_sched_clear"), callback_data: "sched:clear" }]] } });
+}
+
+async function saveSchedule(env, chatId, from, lang, st, msg) {
+  await tg(env, "sendChatAction", { chat_id: chatId, action: "typing" });
+  let text = msg.text || msg.caption || "";
+  try {
+    if (msg.photo) {
+      const { data } = await downloadFile(env, msg.photo[msg.photo.length - 1].file_id);
+      text = (await imageText(env, `data:image/jpeg;base64,${data}`)) + "\n" + text;
+    }
+    const sch = await parseSchedule(env, { plan: st.plan, lang }, text);
+    if (!sch) return send(env, chatId, t(lang, "sched_fail"));
+    await registry(env).setSchedule(from.id, sch);
+    return send(env, chatId, t(lang, "sched_saved", sch), { parse_mode: "HTML" });
+  } catch (e) {
+    console.error("schedule", e?.message);
+    return send(env, chatId, t(lang, isLimitError(e) ? "ai_busy" : "sched_fail"));
+  }
+}
+
+async function saveTemplate(env, chatId, from, lang, msg) {
+  const fileId = msg.photo ? msg.photo[msg.photo.length - 1].file_id : msg.document?.mime_type?.startsWith("image/") ? msg.document.file_id : null;
+  if (!fileId) return send(env, chatId, t(lang, "tpl_ask"));
+  await tg(env, "sendChatAction", { chat_id: chatId, action: "typing" });
+  try {
+    const { data } = await downloadFile(env, fileId);
+    const rules = await describeTemplate(env, `data:image/jpeg;base64,${data}`);
+    if (!rules) return send(env, chatId, t(lang, "tpl_fail"));
+    const subj = await chat(env, chatId).getSubject();
+    await registry(env).addNote(from.id, subj, t(lang, "tpl_note", rules).slice(0, 300));
+    return send(env, chatId, t(lang, "tpl_saved", subj, rules), { parse_mode: "HTML" });
+  } catch (e) {
+    console.error("template", e?.message);
+    return send(env, chatId, t(lang, "tpl_fail"));
+  }
+}
+
+// Разбор ошибок последнего теста.
+async function explainWrong(env, chatId, from, lang) {
+  const list = await registry(env).lastWrong(from.id);
+  if (!list.length) return send(env, chatId, t(lang, "why_none"));
+  const items = list.map((x) => ({ question: x.question, chosen: x.options?.[x.chosen] ?? "—", right: x.options?.[x.correct] ?? "" }));
+  return enqueueJob(env, chatId, from, lang, { type: "ask", msg: { chat: { id: chatId }, from, text: t(lang, "why_q", items) }, task: "why" });
+}
 
 // ---------- кнопки (callback) ----------
 
@@ -325,6 +428,23 @@ async function handleCallback(env, cq) {
     if (data === "act:tts" && lang !== "en") return send(env, chatId, t(lang, "tts_only_en"));
     return enqueueFree(env, chatId, st, { type: "action", chatId, action: data.slice(4) }, group);
   }
+  if (data === "act:docx") return enqueueFree(env, chatId, st, { type: "action", chatId, action: "docx" }, group);
+  if (data === "act:aquiz") return enqueueJob(env, chatId, cq.from, lang, { type: "action", chatId, action: "aquiz" }, { group });
+  if (data === "oraloff") { await reg.update(userId, { oral: null }); return send(env, chatId, t(lang, "oral_off")); }
+  if (data === "why") return explainWrong(env, chatId, cq.from, lang);
+  if (data === "wgo") return enqueueFree(env, chatId, st, { type: "words", chatId, userId });
+  if (data === "wadd") { await reg.update(userId, { state: "words_input" }); return send(env, chatId, t(lang, "words_ask"), { parse_mode: "HTML" }); }
+  if (data === "wclr") { await reg.clearWords(userId); return send(env, chatId, t(lang, "words_cleared")); }
+  if (data === "sched:edit") { await reg.update(userId, { state: "sched_input" }); return send(env, chatId, t(lang, "sched_ask"), { parse_mode: "HTML" }); }
+  if (data === "sched:clear") { await reg.setSchedule(userId, null); return send(env, chatId, t(lang, "sched_cleared")); }
+  if (data.startsWith("ss:")) {
+    const [, d, i] = data.split(":");
+    const name = (await reg.getUser(userId)).schedule?.[d]?.[Number(i)];
+    if (!name) return;
+    await chat(env, chatId).setSubject(name);
+    return send(env, chatId, t(lang, "subj_set_short", name), { parse_mode: "HTML" });
+  }
+  if (data === "mockw") return mockButton(env, chatId, st, origin);
   if (data === "act:kid" || data === "act:uni") return enqueueJob(env, chatId, cq.from, lang, { type: "action", chatId, action: data.slice(4) }, { group });
   if (data.startsWith("pg:")) return enqueueFree(env, chatId, st, { type: "page", chatId, n: data.slice(3) }, group);
   if (data.startsWith("hw:")) {
@@ -346,8 +466,8 @@ async function handleCallback(env, cq) {
     return enqueueJob(env, chatId, cq.from, lang, { type: "quiz", chatId, userId, topic, count: quizCount(topic, st.plan) });
   }
   if (data === "nclr") { await reg.clearNotes(userId, await chat(env, chatId).getSubject()); return send(env, chatId, t(lang, "notes_cleared")); }
-  if (data === "pay_week" || data === "pay_fam") return tg(env, "sendInvoice", { chat_id: chatId, ...invoiceParams(st, userId, data.slice(4)) });
-  if (data === "pay_card_week" || data === "pay_card_fam") return payCard(env, chatId, userId, lang, st, data.slice(9));
+  if (/^pay_(week|fam|pack|exam)$/.test(data)) return tg(env, "sendInvoice", { chat_id: chatId, ...invoiceParams(st, userId, data.slice(4)) });
+  if (/^pay_card_(week|fam|pack|exam)$/.test(data)) return payCard(env, chatId, userId, lang, st, data.slice(9));
   if (data.startsWith("subj:")) {
     const i = +data.slice(5);
     const name = i > 0 ? t(lang, "subjects")[i] : null;
@@ -418,7 +538,7 @@ async function handleCallback(env, cq) {
     const caption = cq.message?.caption || "";
     if (data.startsWith("ok:")) {
       const until = await grantKind(env, target, target, tl, kindOf(kind), tst, "approved");
-      await tg(env, "editMessageCaption", { chat_id: chatId, message_id: cq.message.message_id, caption: `${caption}\n\n✅ Одобрено, Pro до ${date(until, "ru")}` });
+      await tg(env, "editMessageCaption", { chat_id: chatId, message_id: cq.message.message_id, caption: `${caption}\n\n✅ Одобрено${until ? `, Pro до ${date(until, "ru")}` : ""}` });
     } else {
       await reg.update(target, { state: null });
       await send(env, target, t(tl, "rejected"));
@@ -450,6 +570,7 @@ async function handleAdminCommand(env, msg, text) {
       `Пробный Pro: ${cfg.trial_days} дн. · За друга: ${cfg.ref_days} дн.\n` +
       `Неделя: ${cfg.week_stars} ⭐ / ${cfg.week_rub} ₽ · Семья (${cfg.fam_size} чел.): ${cfg.fam_stars} ⭐ / ${cfg.fam_rub} ₽\n` +
       `Скидка за серию: ${cfg.disc_pct}% от ${cfg.disc_streak} дней\n` +
+      `Пакет: ${cfg.pack_n} вопросов за ${cfg.pack_stars} ⭐ / ${cfg.pack_rub} ₽ · До экзамена (${cfg.exam_end}): ${cfg.exam_stars} ⭐ / ${cfg.exam_rub} ₽\n` +
       `Реквизиты: ${cfg.pay_details || "не заданы — оплата переводом скрыта"}\n\n` +
       "Команды:\n" +
       "/setpay текст — реквизиты для перевода\n" +
@@ -457,6 +578,7 @@ async function handleAdminCommand(env, msg, text) {
       "/setdays 30 — срок Pro\n/setfree 10 — бесплатных вопросов в день\n" +
       "/settrial 1 — пробный Pro новым (0 — выкл.)\n/setref 3 — дней Pro за друга\n" +
       "/setweek 50 50 — неделя: звёзды и рубли\n/setfam 400 300 5 — семья: звёзды, рубли, человек\n/setdisc 20 7 — скидка % за серию N дней (0 — выкл.)\n" +
+      "/setpack 30 30 20 — пакет вопросов: звёзды, рубли, сколько\n/setexam 500 400 06-30 — Pro до экзамена: звёзды, рубли, дата ММ-ДД\n" +
       "/givepro ID 30 — выдать Pro\n/takepro ID — забрать Pro\n" +
       "/addpromo КОД 7 100 — промокод на 7 дней, 100 активаций\n/delpromo КОД · /promos — список\n" +
       "/broadcast текст — рассылка всем");
@@ -492,6 +614,16 @@ async function handleAdminCommand(env, msg, text) {
     await reg.setConfig({ disc_pct: Math.min(int(args[0]), 90), disc_streak: int(args[1]) || 7 });
     return ok(`Скидка ${int(args[0])}% за серию от ${int(args[1]) || 7} дней`);
   }
+  if (cmd === "/setpack" && int(args[0]) > 0 && int(args[1]) > 0) {
+    const n = Math.min(Math.max(int(args[2]) || 20, 1), 1000);
+    await reg.setConfig({ pack_stars: int(args[0]), pack_rub: int(args[1]), pack_n: n });
+    return ok(`Пакет: ${n} вопросов за ${int(args[0])} ⭐ / ${int(args[1])} ₽`);
+  }
+  if (cmd === "/setexam" && int(args[0]) > 0 && int(args[1]) > 0) {
+    const end = /^\d{2}-\d{2}$/.test(args[2] || "") ? args[2] : cfg.exam_end;
+    await reg.setConfig({ exam_stars: int(args[0]), exam_rub: int(args[1]), exam_end: end });
+    return ok(`Pro до экзамена: ${int(args[0])} ⭐ / ${int(args[1])} ₽, до ${end}`);
+  }
   if (cmd === "/givepro" && Number(args[0])) {
     const until = await reg.grantPro(Number(args[0]), int(args[1]) || cfg.pro_days);
     const tst = await reg.status(Number(args[0]));
@@ -517,7 +649,7 @@ async function handleAdminCommand(env, msg, text) {
 
 // ---------- сообщения ----------
 
-const ADMIN_CMDS = /^\/(admin|setpay|setprice|setdays|setfree|settrial|setref|setweek|setfam|setdisc|givepro|takepro|addpromo|delpromo|promos|broadcast)(@\w+)?\b/;
+const ADMIN_CMDS = /^\/(admin|setpay|setprice|setdays|setfree|settrial|setref|setweek|setfam|setdisc|setpack|setexam|givepro|takepro|addpromo|delpromo|promos|broadcast)(@\w+)?\b/;
 
 async function handleMessage(env, msg, origin) {
   const chatId = msg.chat.id;
@@ -578,13 +710,32 @@ async function handleMessage(env, msg, origin) {
     tutor: "steps", gift: "gift", remind: "remind", plot: "plot", subject: "subject", subjects: "subject", mytests: "mytests", tests: "mytests",
     formulas: "formulas", f: "formulas", hw: "hw", homework: "hw", dz: "hw", duel: "duel", daily: "daily", day: "daily", report: "report",
     teacher: "teacher", classtest: "teacher", classes: "classes", results: "classes", parent: "parent", parents: "parent",
-    note: "note", notes: "notes", dark: "dark" }[cmd] || null;
+    note: "note", notes: "notes", dark: "dark", learn: "learn", paragraph: "learn", oral: "oral", words: "words", vocab: "words", w: "words",
+    book: "book", template: "template", tpl: "template", schedule: "schedule", timetable: "schedule", why: "why" }[cmd] || null;
   const arg = cmd ? text.replace(/^\/\S+\s*/, "").trim() : "";
 
   if (action) await reg.update(from.id, { state: null });
   switch (action) {
     case "ask": return send(env, chatId, t(lang, "ask_hint"));
-    case "help": return send(env, chatId, t(lang, "help"));
+    case "help": return send(env, chatId, helpText(lang));
+    case "learn":
+      if (arg) return enqueueJob(env, chatId, from, lang, { type: "ask", msg: { ...msg, text: arg }, task: "learn" });
+      await reg.update(from.id, { state: "learn_input" }); return send(env, chatId, t(lang, "learn_ask"));
+    case "oral":
+      if (st.oral && !arg) { await reg.update(from.id, { oral: null }); return send(env, chatId, t(lang, "oral_off")); }
+      if (arg) return startOral(env, chatId, from, lang, msg, arg);
+      await reg.update(from.id, { state: "oral_topic" }); return send(env, chatId, t(lang, "oral_ask"));
+    case "words":
+      if (arg) return saveWords(env, chatId, from, lang, st, arg);
+      return showWords(env, chatId, from.id, lang);
+    case "book":
+      if (arg) return enqueueJob(env, chatId, from, lang, { type: "ask", msg: { ...msg, text: arg }, task: "book" });
+      await reg.update(from.id, { state: "book_input" }); return send(env, chatId, t(lang, "book_ask"));
+    case "template": await reg.update(from.id, { state: "template_input" }); return send(env, chatId, t(lang, "tpl_ask"));
+    case "schedule":
+      if (arg) return saveSchedule(env, chatId, from, lang, st, { text: arg });
+      return showSchedule(env, chatId, from.id, lang);
+    case "why": return explainWrong(env, chatId, from, lang);
     case "quiz":
       if (arg) return enqueueJob(env, chatId, from, lang, { type: "quiz", chatId, userId: from.id, topic: arg.slice(0, 300), count: quizCount(arg, st.plan) });
       await reg.update(from.id, { state: "quiz_topic", quiz_subj: null });
@@ -675,6 +826,30 @@ async function handleMessage(env, msg, origin) {
     await reg.update(from.id, { state: null });
     return enqueueJob(env, chatId, from, lang, { type: "ask", msg, task: "formulas" });
   }
+  if (st.state === "learn_input" && !text.startsWith("/")) {
+    await reg.update(from.id, { state: null });
+    return enqueueJob(env, chatId, from, lang, { type: "ask", msg, task: "learn" });
+  }
+  if (st.state === "book_input" && text && !text.startsWith("/")) {
+    await reg.update(from.id, { state: null });
+    return enqueueJob(env, chatId, from, lang, { type: "ask", msg, task: "book" });
+  }
+  if (st.state === "oral_topic" && text && !text.startsWith("/")) {
+    await reg.update(from.id, { state: null });
+    return startOral(env, chatId, from, lang, msg, text);
+  }
+  if (st.state === "words_input" && text && !text.startsWith("/")) {
+    await reg.update(from.id, { state: null });
+    return saveWords(env, chatId, from, lang, st, text);
+  }
+  if (st.state === "sched_input" && (text || msg.photo) && !text.startsWith("/")) {
+    await reg.update(from.id, { state: null });
+    return saveSchedule(env, chatId, from, lang, st, msg);
+  }
+  if (st.state === "template_input" && (msg.photo || msg.document)) {
+    await reg.update(from.id, { state: null });
+    return saveTemplate(env, chatId, from, lang, msg);
+  }
   if (st.state === "hw_input" && text && !text.startsWith("/")) {
     await reg.update(from.id, { state: null });
     return saveHw(env, chatId, from, lang, st, text);
@@ -707,7 +882,7 @@ async function handleMessage(env, msg, origin) {
   }
 
   if (cmd === "solve" && arg) return enqueueJob(env, chatId, from, lang, { type: "ask", msg: { ...msg, text: arg } });
-  if (text.startsWith("/")) return send(env, chatId, t(lang, "help"));
+  if (text.startsWith("/")) return send(env, chatId, helpText(lang));
 
   // Обычный вопрос (текст, фото, PDF, голосовое)
   return enqueueJob(env, chatId, from, lang, { type: "ask", msg });
@@ -739,8 +914,9 @@ async function handlePollAnswer(env, pa) {
     return;
   }
   if (r.done) {
-    const extra = t(r.lang, "quiz_points", r.points) + (r.correct < r.total && r.mistakes ? t(r.lang, "quiz_mistakes", r.mistakes) : "");
-    await send(env, r.chat, t(r.lang, "quiz_result", r.correct, r.total) + extra);
+    const extra = t(r.lang, "quiz_points", r.points) + (r.correct < r.total && r.mistakes && r.kind !== "words" ? t(r.lang, "quiz_mistakes", r.mistakes) : "");
+    const markup = r.wrongN && r.kind !== "words" ? { reply_markup: { inline_keyboard: [[{ text: t(r.lang, "btn_why"), callback_data: "why" }]] } } : {};
+    await send(env, r.chat, t(r.lang, "quiz_result", r.correct, r.total) + extra, markup);
   }
 }
 
@@ -979,6 +1155,59 @@ async function api(request, env, path) {
     return Response.json({ notes: await reg.getNotes(user.id, subject) });
   }
 
+  // Слова: список/статистика, добавить, повтор, ответы.
+  if (path === "/api/words") {
+    if (body.add) {
+      let list = [];
+      try { list = await makeWords(env, { plan: st.plan, lang }, String(body.add).slice(0, 3000)); } catch (e) { console.error("api words", e?.message); }
+      if (!list.length) return Response.json({ error: t(lang, "words_fail") }, { status: 400 });
+      await reg.addWords(user.id, list);
+    }
+    if (body.clear) await reg.clearWords(user.id);
+    if (Array.isArray(body.results)) await reg.wordAnswers(user.id, body.results.slice(0, 30).map((r) => ({ word: String(r.word), right: Boolean(r.right) })));
+    if (body.train) return Response.json(await reg.wordQuiz(user.id, 10));
+    return Response.json({ stats: await reg.wordStats(user.id) });
+  }
+
+  // Расписание: показать / сохранить из текста или фото / удалить.
+  if (path === "/api/schedule") {
+    if (body.clear) await reg.setSchedule(user.id, null);
+    if (body.text || body.image) {
+      try {
+        let text = String(body.text || "");
+        if (typeof body.image === "string" && body.image.startsWith("data:image/") && body.image.length < 12e6) text = (await imageText(env, body.image)) + "\n" + text;
+        const sch = await parseSchedule(env, { plan: st.plan, lang }, text);
+        if (!sch) return Response.json({ error: t(lang, "sched_fail") }, { status: 400 });
+        await reg.setSchedule(user.id, sch);
+      } catch (e) { console.error("api schedule", e?.message); return Response.json({ error: t(lang, isLimitError(e) ? "ai_busy" : "sched_fail") }, { status: 503 }); }
+    }
+    return Response.json({ schedule: (await reg.getUser(user.id)).schedule || null });
+  }
+
+  // Образец оформления от учителя → заметка.
+  if (path === "/api/template") {
+    if (typeof body.image !== "string" || !body.image.startsWith("data:image/") || body.image.length > 12e6) return Response.json({ error: t(lang, "tpl_fail") }, { status: 400 });
+    try {
+      const rules = await describeTemplate(env, body.image);
+      if (!rules) return Response.json({ error: t(lang, "tpl_fail") }, { status: 400 });
+      const subject = typeof body.subject === "string" && body.subject ? body.subject.slice(0, 40) : null;
+      await reg.addNote(user.id, subject, t(lang, "tpl_note", rules).slice(0, 300));
+      return Response.json({ rules, notes: await reg.getNotes(user.id, subject) });
+    } catch (e) { console.error("api template", e?.message); return Response.json({ error: t(lang, "tpl_fail") }, { status: 503 }); }
+  }
+
+  // Решение в Word — присылаем файлом в чат.
+  if (path === "/api/docx") {
+    const answer = String(body.text || "").slice(0, 40000);
+    if (!answer) return Response.json({ error: t(lang, "nothing_yet") }, { status: 400 });
+    try {
+      const q = String(body.question || "").split("\n").find((l) => l.trim() && !/^\[/.test(l))?.trim().slice(0, 70) || "";
+      const doc = makeDocx({ title: q ? `${t(lang, "pdf_title")}: ${q}` : t(lang, "pdf_title"), subtitle: date(Date.now(), lang), text: extractSvgs(expandPlots(answer, lang)).text });
+      const r = await sendBytes(env, "sendDocument", "document", user.id, doc, "reshenie.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", t(lang, "docx_caption"));
+      return r.ok ? Response.json({ ok: true, text: t(lang, "docx_sent") }) : Response.json({ error: t(lang, "pdf_fail") }, { status: 500 });
+    } catch (e) { console.error("api docx", e?.stack || e); return Response.json({ error: t(lang, "pdf_fail") }, { status: 500 }); }
+  }
+
   if (path === "/api/mytests") {
     if (body.delete) await reg.deleteTests(user.id, body.delete === "all" ? null : String(body.delete));
     if (body.id) {
@@ -989,12 +1218,14 @@ async function api(request, env, path) {
   }
   if (path === "/api/quiz") {
     const topic = String(body.topic || "").trim().slice(0, 300);
-    if (!topic) return Response.json({ error: t(lang, "quiz_fail") }, { status: 400 });
+    const source = typeof body.source === "string" ? body.source.slice(0, 8000) : "";
+    if (!topic && !source) return Response.json({ error: t(lang, "quiz_fail") }, { status: 400 });
     const c = await reg.consume(user.id, user);
     if (!c.ok) return Response.json({ error: "limit" }, { status: 402 });
     try {
-      const quiz = await makeQuiz(env, { plan: c.plan, lang, exam: c.exam }, topic, quizCount(topic, c.plan));
-      const testId = quiz.length ? await reg.saveTest(user.id, topic, quiz) : null;
+      const ctx = { plan: c.plan, lang, exam: c.exam };
+      const quiz = source ? await quizFromText(env, ctx, source, 5) : await makeQuiz(env, ctx, topic, quizCount(topic, c.plan));
+      const testId = quiz.length ? await reg.saveTest(user.id, topic || t(lang, "learn_topic"), quiz) : null;
       return quiz.length ? Response.json({ quiz, testId, plan: c.plan, left: c.left }) : Response.json({ error: t(lang, "quiz_fail") }, { status: 500 });
     } catch (e) {
       console.error("miniapp quiz error", e?.stack || e);
@@ -1005,7 +1236,7 @@ async function api(request, env, path) {
   if (path === "/api/solve") {
     const history = (Array.isArray(body.messages) ? body.messages : []).slice(-20);
     if (!history.length || history[history.length - 1].role !== "user") return Response.json({ error: t(lang, "error") }, { status: 400 });
-    const task = ["simpler", "similar", "check", "summary", "tutor", "essay", "kid", "uni", "formulas"].includes(body.task) ? body.task : null;
+    const task = ["simpler", "similar", "check", "summary", "tutor", "essay", "kid", "uni", "formulas", "learn", "why", "oral", "book"].includes(body.task) ? body.task : null;
     const subject = typeof body.subject === "string" && body.subject ? body.subject.slice(0, 40) : null;
     const notes = await reg.getNotes(user.id, subject).catch(() => []);
     const c = await reg.consume(user.id, user);
@@ -1038,21 +1269,21 @@ async function webhookSecret(env) {
 
 const COMMANDS = {
   ru: [["start", "Главное меню"], ["subject", "📚 Выбрать предмет (свой чат)"], ["quiz", "🧠 Тест на любую тему"], ["mytests", "🗂 Мои тесты"],
-    ["hw", "📝 Домашка на завтра"], ["duel", "⚔️ Дуэль с другом"], ["daily", "🌅 Задача дня"], ["formulas", "📐 Справочник формул"], ["report", "📊 Отчёт за неделю"],
+    ["learn", "📖 Параграф → конспект и тест"], ["oral", "🎤 Устный ответ"], ["words", "🔤 Слова с повторением"], ["book", "📚 Пересказ книги"], ["schedule", "🗓 Расписание уроков"], ["template", "📷 Образец оформления"], ["why", "🤔 Разобрать ошибки теста"], ["hw", "📝 Домашка на завтра"], ["duel", "⚔️ Дуэль с другом"], ["daily", "🌅 Задача дня"], ["formulas", "📐 Справочник формул"], ["report", "📊 Отчёт за неделю"],
     ["teacher", "👩‍🏫 Тест для класса"], ["classes", "📋 Результаты класса и дуэлей"], ["parent", "👨‍👩‍👧 Отчёты родителям"], ["note", "📌 Запомнить заметку"], ["notes", "📌 Мои заметки"], ["dark", "🌙 Тёмные графики"], ["review", "🔁 Повторить ошибки"], ["mock", "🎯 Пробный вариант"], ["plan", "📅 План подготовки"],
     ["steps", "🪜 Режим «по шагам»"], ["check", "✅ Проверить ДЗ"], ["essay", "✍️ Проверить сочинение"], ["summary", "📝 Конспект по фото"],
     ["cards", "🃏 Карточки"], ["plot", "📈 График по формуле"], ["me", "🏆 Мой прогресс"], ["top", "🥇 Рейтинг недели"], ["exam", "🎓 Экзамены"],
     ["pro", "⭐ Pro"], ["gift", "🎁 Подарить Pro"], ["promo", "🎟 Промокод"], ["invite", "🤝 Пригласить друга"], ["lang", "🌐 Язык"],
     ["remind", "🔔 Напоминания"], ["new", "Новый вопрос"], ["status", "Мой тариф"], ["help", "Помощь"]],
   uk: [["start", "Головне меню"], ["subject", "📚 Обрати предмет (свій чат)"], ["quiz", "🧠 Тест на будь-яку тему"], ["mytests", "🗂 Мої тести"],
-    ["hw", "📝 Домашка на завтра"], ["duel", "⚔️ Дуель з другом"], ["daily", "🌅 Задача дня"], ["formulas", "📐 Довідник формул"], ["report", "📊 Звіт за тиждень"],
+    ["learn", "📖 Параграф → конспект і тест"], ["oral", "🎤 Усна відповідь"], ["words", "🔤 Слова з повторенням"], ["book", "📚 Переказ книги"], ["schedule", "🗓 Розклад уроків"], ["template", "📷 Зразок оформлення"], ["why", "🤔 Розібрати помилки тесту"], ["hw", "📝 Домашка на завтра"], ["duel", "⚔️ Дуель з другом"], ["daily", "🌅 Задача дня"], ["formulas", "📐 Довідник формул"], ["report", "📊 Звіт за тиждень"],
     ["teacher", "👩‍🏫 Тест для класу"], ["classes", "📋 Результати класу й дуелей"], ["parent", "👨‍👩‍👧 Звіти батькам"], ["note", "📌 Запам'ятати нотатку"], ["notes", "📌 Мої нотатки"], ["dark", "🌙 Темні графіки"], ["review", "🔁 Повторити помилки"], ["mock", "🎯 Пробний варіант"], ["plan", "📅 План підготовки"],
     ["steps", "🪜 Режим «по кроках»"], ["check", "✅ Перевірити ДЗ"], ["essay", "✍️ Перевірити твір"], ["summary", "📝 Конспект з фото"],
     ["cards", "🃏 Картки"], ["plot", "📈 Графік за формулою"], ["me", "🏆 Мій прогрес"], ["top", "🥇 Рейтинг тижня"], ["exam", "🎓 Іспити"],
     ["pro", "⭐ Pro"], ["gift", "🎁 Подарувати Pro"], ["promo", "🎟 Промокод"], ["invite", "🤝 Запросити друга"], ["lang", "🌐 Мова"],
     ["remind", "🔔 Нагадування"], ["new", "Нове питання"], ["status", "Мій тариф"], ["help", "Допомога"]],
   en: [["start", "Main menu"], ["subject", "📚 Pick a subject (own chat)"], ["quiz", "🧠 Test on any topic"], ["mytests", "🗂 My tests"],
-    ["hw", "📝 Homework for tomorrow"], ["duel", "⚔️ Duel a friend"], ["daily", "🌅 Problem of the day"], ["formulas", "📐 Formula sheet"], ["report", "📊 Weekly report"],
+    ["learn", "📖 Textbook page → notes & test"], ["oral", "🎤 Oral answer practice"], ["words", "🔤 Vocabulary trainer"], ["book", "📚 Book summary"], ["schedule", "🗓 School timetable"], ["template", "📷 Teacher's layout sample"], ["why", "🤔 Explain test mistakes"], ["hw", "📝 Homework for tomorrow"], ["duel", "⚔️ Duel a friend"], ["daily", "🌅 Problem of the day"], ["formulas", "📐 Formula sheet"], ["report", "📊 Weekly report"],
     ["teacher", "👩‍🏫 Class test"], ["classes", "📋 Class & duel results"], ["parent", "👨‍👩‍👧 Reports to parents"], ["note", "📌 Save a note"], ["notes", "📌 My notes"], ["dark", "🌙 Dark graphs"], ["review", "🔁 Review mistakes"], ["mock", "🎯 Mock exam"], ["plan", "📅 Study plan"],
     ["steps", "🪜 Step-by-step mode"], ["check", "✅ Check homework"], ["essay", "✍️ Check an essay"], ["summary", "📝 Notes from photo"],
     ["cards", "🃏 Flashcards"], ["plot", "📈 Plot a function"], ["me", "🏆 My progress"], ["top", "🥇 Weekly leaderboard"], ["exam", "🎓 Exams"],
