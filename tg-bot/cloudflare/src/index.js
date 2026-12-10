@@ -287,7 +287,9 @@ export class ChatSession extends DurableObject {
       if (e instanceof UserError) answer = e.message;
       else if (e instanceof Anthropic.RateLimitError) answer = "Слишком много запросов. Попробуйте через минуту.";
       else if (e instanceof Anthropic.AuthenticationError) answer = "Неверный ключ Claude API — проверьте секрет ANTHROPIC_API_KEY.";
-      else if (e instanceof Anthropic.BadRequestError) {
+      else if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) {
+        answer = "На балансе Claude API закончились деньги. Пополните его: console.anthropic.com → Billing.";
+      } else if (e instanceof Anthropic.BadRequestError) {
         console.error(e);
         answer = "Не удалось обработать запрос (возможно, файл слишком большой).";
       } else {
