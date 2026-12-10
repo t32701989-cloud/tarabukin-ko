@@ -1,29 +1,28 @@
 /**
- * Telegram-бот для решения задач и разбора чертежей на Cloudflare Workers + Claude.
+ * Telegram-бот для решения задач и разбора чертежей на Cloudflare Workers + Workers AI (бесплатно).
  *
  * Как это работает:
  *   Telegram -> POST /webhook -> Worker сразу отвечает 200 и передаёт сообщение
  *   в Durable Object этого чата. Durable Object ставит сообщение в очередь и
- *   обрабатывает его в alarm() (до 15 минут на задачу), спрашивает Claude и
+ *   обрабатывает его в alarm() (до 15 минут на задачу), спрашивает модель Workers AI и
  *   отправляет ответ. Там же хранится история диалога.
  *
  * Секреты (Settings -> Variables and Secrets в панели Cloudflare):
  *   TELEGRAM_BOT_TOKEN  — токен от @BotFather
- *   ANTHROPIC_API_KEY   — ключ Claude API
  * Необязательная переменная:
  *   ALLOWED_USERS       — Telegram ID через запятую (пусто = доступ у всех)
  *
  * После добавления секретов один раз откройте https://<worker>.workers.dev/setup
  */
 
-import Anthropic from "@anthropic-ai/sdk";
 import { DurableObject } from "cloudflare:workers";
 
-const MODEL = "claude-opus-5-5";
+// Модели Workers AI: основная понимает изображения; запасная — если основная недоступна.
+const MODELS = ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"];
 const MAX_HISTORY = 20; // сообщений в памяти
-const FILES_IN_CONTEXT = 2; // сколько последних вложений (чертежей) показывать модели повторно
+const MAX_TOKENS = 4096;
 const TG_LIMIT = 4000;
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // лимит API на одно изображение
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
 const SYSTEM_PROMPT = `Ты — помощник-инженер в Telegram. Решаешь задачи и разбираешь чертежи.
@@ -38,6 +37,7 @@ const SYSTEM_PROMPT = `Ты — помощник-инженер в Telegram. Р�
 - Решение пошагово: Дано → Найти → Решение → Ответ. Формулы пиши простым текстом (например: S = a * b = 3 * 4 = 12 м²), без LaTeX, без markdown-таблиц, без ** и #.
 - Указывай единицы измерения и проверяй размерность.
 - Если что-то на чертеже не читается или данных не хватает — прямо скажи, какие допущения ты сделал или что нужно уточнить.
+- Считай аккуратно и перепроверяй арифметику в конце.
 - Будь кратким: Telegram — не место для длинных эссе.`;
 
 const HELP_TEXT =
@@ -78,12 +78,13 @@ async function downloadBase64(env, fileId) {
   const info = await tg(env, "getFile", { file_id: fileId });
   if (!info.ok) throw new Error("getFile failed");
   const res = await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${info.result.file_path}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
+  const buf = await res.arrayBuffer();
+  const bytes = new Uint8Array(buf);
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
     binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   }
-  return { data: btoa(binary), size: bytes.length };
+  return { data: btoa(binary), size: bytes.length, buf };
 }
 
 // Секрет для заголовка вебхука выводим из токена бота — отдельный секрет не нужен.
@@ -98,8 +99,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    if (!env.TELEGRAM_BOT_TOKEN || !env.ANTHROPIC_API_KEY) {
-      return new Response("Добавьте секреты TELEGRAM_BOT_TOKEN и ANTHROPIC_API_KEY в настройках Worker.", { status: 500 });
+    if (!env.TELEGRAM_BOT_TOKEN) {
+      return new Response("Добавьте секрет TELEGRAM_BOT_TOKEN в настройках Worker.", { status: 500 });
     }
 
     if (url.pathname === "/setup") {
@@ -142,7 +143,6 @@ export class ChatSession extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.env = env;
-    this.client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   }
 
   allowed(msg) {
@@ -185,7 +185,7 @@ export class ChatSession extends DurableObject {
       try {
         await this.process(msg);
       } catch (e) {
-        console.error("process failed", e);
+        console.error("process failed", e?.stack || e);
         await tg(this.env, "sendMessage", { chat_id: msg.chat.id, text: "Произошла ошибка, попробуйте ещё раз." });
       }
       queue = (await this.ctx.storage.get("queue")) || [];
@@ -205,41 +205,67 @@ export class ChatSession extends DurableObject {
       const d = msg.document;
       if (d.file_size > 20 * 1024 * 1024) return { error: "Файл больше 20 МБ — Telegram не даёт боту его скачать." };
       if (IMAGE_TYPES.has(d.mime_type) || d.mime_type === "application/pdf") {
-        return { entry: { role: "user", text: caption, file: { id: d.file_id, mime: d.mime_type } } };
+        return { entry: { role: "user", text: caption, file: { id: d.file_id, mime: d.mime_type, name: d.file_name || "file.pdf" } } };
       }
-      return { error: "Поддерживаются изображения (JPG, PNG, WEBP, GIF) и PDF. Чертёж из DWG/DXF сохраните в PDF или PNG." };
+      return { error: "Поддерживаются изображения (JPG, PNG, WEBP, GIF) и PDF. Чертёж из DWG/DXF сохраните в PNG." };
     }
     if (msg.text) return { entry: { role: "user", text: msg.text } };
     return { error: "Пришлите текст задачи, фото или PDF." };
   }
 
-  // Собирает messages для Claude; последние вложения скачиваются заново по file_id.
+  // PDF превращаем в текст (Workers AI toMarkdown). Графику из PDF модель не увидит.
+  async pdfToText(file) {
+    const { buf } = await downloadBase64(this.env, file.id);
+    const [res] = await this.env.AI.toMarkdown([{ name: file.name, blob: new Blob([buf], { type: "application/pdf" }) }]);
+    const text = (res?.data || "").trim();
+    if (!text) throw new UserError("Не удалось прочитать текст из PDF. Если это чертёж — пришлите его картинкой (PNG/JPG).");
+    return text.slice(0, 30000);
+  }
+
+  // Собирает messages: вся история текстом, изображение — только из последнего сообщения.
   async buildMessages(history) {
-    const withFiles = history.map((h, i) => (h.file ? i : -1)).filter((i) => i >= 0).slice(-FILES_IN_CONTEXT);
-    const messages = [];
+    const messages = [{ role: "system", content: SYSTEM_PROMPT }];
     for (let i = 0; i < history.length; i++) {
       const h = history[i];
+      const isLast = i === history.length - 1;
       if (h.role === "assistant") {
         messages.push({ role: "assistant", content: h.text });
         continue;
       }
-      const content = [];
-      if (h.file && withFiles.includes(i)) {
+      let text = h.text;
+      if (h.pdfText) text = `Содержимое PDF «${h.file.name}»:\n${h.pdfText}\n\n${h.text}`;
+      if (h.file && !h.pdfText && isLast) {
         const { data, size } = await downloadBase64(this.env, h.file.id);
-        if (h.file.mime === "application/pdf") {
-          content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data } });
-        } else if (size > MAX_IMAGE_BYTES) {
-          throw new UserError("Изображение больше 5 МБ. Уменьшите его или сохраните в PDF.");
-        } else {
-          content.push({ type: "image", source: { type: "base64", media_type: h.file.mime, data } });
-        }
-      } else if (h.file) {
-        content.push({ type: "text", text: "[ранее присланный файл — уже не показан]" });
+        if (size > MAX_IMAGE_BYTES) throw new UserError("Изображение слишком большое. Уменьшите его и пришлите снова.");
+        messages.push({
+          role: "user",
+          content: [
+            { type: "text", text },
+            { type: "image_url", image_url: { url: `data:${h.file.mime};base64,${data}` } },
+          ],
+        });
+        continue;
       }
-      content.push({ type: "text", text: h.text });
-      messages.push({ role: "user", content });
+      if (h.file && !h.pdfText) text = `[ранее присланное изображение — уже не показано]\n${text}`;
+      messages.push({ role: "user", content: text });
     }
     return messages;
+  }
+
+  async runModel(messages) {
+    let lastError;
+    for (const model of MODELS) {
+      try {
+        const r = await this.env.AI.run(model, { messages, max_tokens: MAX_TOKENS, temperature: 0.2 });
+        const text = (r?.response ?? r?.choices?.[0]?.message?.content ?? "").toString().trim();
+        if (text) return text;
+        lastError = new Error(`empty response from ${model}: ${JSON.stringify(r).slice(0, 300)}`);
+      } catch (e) {
+        lastError = e;
+      }
+      console.error("model failed", model, lastError?.message);
+    }
+    throw lastError;
   }
 
   async process(msg) {
@@ -250,50 +276,24 @@ export class ChatSession extends DurableObject {
       return;
     }
 
-    const history = (await this.ctx.storage.get("history")) || [];
-    history.push(entry);
-
     await tg(this.env, "sendChatAction", { chat_id: chatId, action: "typing" });
     const typing = setInterval(() => tg(this.env, "sendChatAction", { chat_id: chatId, action: "typing" }), 4500);
 
     let answer;
     try {
-      const messages = await this.buildMessages(history);
-      const response = await this.client.beta.messages
-        .stream({
-          model: MODEL,
-          max_tokens: 32000,
-          system: SYSTEM_PROMPT,
-          messages,
-          thinking: { type: "adaptive" },
-          output_config: { effort: "high" },
-          // При отказе модели запрос автоматически повторяется на запасной модели.
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-        })
-        .finalMessage();
-
-      if (response.stop_reason === "refusal") {
-        answer = "Не могу помочь с этим запросом. Попробуйте переформулировать.";
-      } else {
-        answer = response.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
-        if (response.stop_reason === "max_tokens") answer += "\n\n(Ответ обрезан — напишите «продолжи».)";
-        if (!answer) answer = "Пустой ответ, попробуйте ещё раз.";
-        history.push({ role: "assistant", text: answer });
-        while (history.length > MAX_HISTORY || (history.length && history[0].role !== "user")) history.shift();
-        await this.ctx.storage.put("history", history);
-      }
+      if (entry.file?.mime === "application/pdf") entry.pdfText = await this.pdfToText(entry.file);
+      const history = (await this.ctx.storage.get("history")) || [];
+      history.push(entry);
+      answer = await this.runModel(await this.buildMessages(history));
+      history.push({ role: "assistant", text: answer });
+      while (history.length > MAX_HISTORY || (history.length && history[0].role !== "user")) history.shift();
+      await this.ctx.storage.put("history", history);
     } catch (e) {
       if (e instanceof UserError) answer = e.message;
-      else if (e instanceof Anthropic.RateLimitError) answer = "Слишком много запросов. Попробуйте через минуту.";
-      else if (e instanceof Anthropic.AuthenticationError) answer = "Неверный ключ Claude API — проверьте секрет ANTHROPIC_API_KEY.";
-      else if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) {
-        answer = "На балансе Claude API закончились деньги. Пополните его: console.anthropic.com → Billing.";
-      } else if (e instanceof Anthropic.BadRequestError) {
-        console.error(e);
-        answer = "Не удалось обработать запрос (возможно, файл слишком большой).";
+      else if (/limit|quota|neurons|429/i.test(String(e?.message))) {
+        answer = "Дневной бесплатный лимит ИИ исчерпан. Попробуйте завтра.";
       } else {
-        console.error(e);
+        console.error("AI error", e?.stack || e);
         answer = "Сервис временно недоступен, попробуйте ещё раз.";
       }
     } finally {

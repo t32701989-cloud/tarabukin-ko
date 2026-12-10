@@ -1,13 +1,15 @@
-# Бот на Cloudflare Workers
+# Бот на Cloudflare Workers + Workers AI (бесплатно)
+
+ИИ работает на моделях Cloudflare Workers AI (Llama 4 Scout, запасная Mistral Small 3.1).
+Бесплатно в пределах дневного лимита Cloudflare. Ключ Claude не нужен.
+PDF читается как текст; чертежи лучше присылать картинкой.
 
 Работает круглосуточно, отдельный сервер не нужен. Адрес Worker:
 https://drawings-solver-bot.timoha-game.workers.dev
 
 ## Подключение (один раз)
 1. Откройте панель Cloudflare: **Workers & Pages → drawings-solver-bot → Settings → Variables and Secrets**.
-2. Добавьте два секрета (тип **Secret**):
-   - `TELEGRAM_BOT_TOKEN`: токен от @BotFather;
-   - `ANTHROPIC_API_KEY`: ключ с https://console.anthropic.com.
+2. Добавьте секрет (тип **Secret**) `TELEGRAM_BOT_TOKEN`: токен от @BotFather.
 3. Откройте в браузере https://drawings-solver-bot.timoha-game.workers.dev/setup.
    Должен появиться ответ `"ok": true` с именем бота. После этого напишите боту в Telegram.
 
