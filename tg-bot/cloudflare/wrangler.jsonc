@@ -1,0 +1,13 @@
+{
+  "name": "drawings-solver-bot",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "account_id": "d7f71a03daf3706dc0f5bf2cc6c2c789",
+  "durable_objects": {
+    "bindings": [{ "name": "CHATS", "class_name": "ChatSession" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatSession"] }],
+  "vars": { "ALLOWED_USERS": "" },
+  "observability": { "enabled": true }
+}
