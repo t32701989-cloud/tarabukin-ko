@@ -107,6 +107,25 @@ async function runClaude(env, messages) {
   return response.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
 }
 
+const DESCRIBE_PROMPT = `Ты — внимательный ассистент, который переписывает содержимое изображения для другого специалиста, который картинку не видит.
+Ничего не решай. Перепиши максимально точно и полно:
+1) Весь текст дословно (условия задач, номера, подписи).
+2) Если это чертёж, эпюр, схема или график: перечисли все элементы — точки и их обозначения (A', A'', B', 1, 2…), линии, оси (x, y, z), окружности, многоугольники, размеры и числа, углы, штриховку. Для каждого элемента укажи примерное положение (слева/справа, выше/ниже оси x, через какие точки проходит, что с чем пересекается) и, если можно, примерные координаты в долях ширины/высоты.
+3) Если на изображении несколько задач (клетки, номера) — опиши каждую клетку отдельно с её номером.
+4) Если что-то неразборчиво — так и напиши.`;
+
+// Заменяет изображения в последнем сообщении их подробным текстовым описанием.
+async function describeImages(env, messages) {
+  const last = messages[messages.length - 1];
+  const textPart = last.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
+  const desc = await runCloudflare(env, CF_PRO.image, DESCRIBE_PROMPT,
+    [{ role: "user", content: [...last.content.filter((c) => c.type === "image_url"),
+      { type: "text", text: `Пользователь спрашивает: «${textPart}». Перепиши всё с изображения, особенно то, что относится к этому вопросу.` }] }],
+    3000);
+  return [...messages.slice(0, -1), { role: "user", content:
+    `Пользователь прислал фото. Вот подробное описание того, что на нём (сделано другим ассистентом, рисунок ты не видишь):\n\n${desc}\n\nВопрос пользователя: ${textPart}` }];
+}
+
 /**
  * messages — история в формате [{role, content}], где content — строка
  * или массив [{type:"text"}, {type:"image_url"}]. Без системного сообщения.
@@ -126,7 +145,15 @@ export async function solve(env, plan, messages) {
         }
       }
     }
-    return runCloudflare(env, hasImage ? CF_PRO.image : CF_PRO.text, PRO_PROMPT, messages, 4096);
+    if (!hasImage) return runCloudflare(env, CF_PRO.text, PRO_PROMPT, messages, 4096);
+    // Pro с фото без Claude: 1) модель со зрением выписывает всё с картинки, 2) сильная модель решает по этим данным.
+    try {
+      const described = await describeImages(env, messages);
+      return await runCloudflare(env, CF_PRO.text, PRO_PROMPT, described, 6000);
+    } catch (e) {
+      console.error("pro two-step failed, single model:", e?.message);
+      return runCloudflare(env, CF_PRO.image, PRO_PROMPT, messages, 4096);
+    }
   }
   return runCloudflare(env, hasImage ? CF_FREE.image : CF_FREE.text, FREE_PROMPT, messages, 3000);
 }

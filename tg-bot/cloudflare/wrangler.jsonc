@@ -16,5 +16,6 @@
   ],
   "ai": { "binding": "AI" },
   "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
+  "vars": { "OWNER_USERNAMES": "realisesit" },
   "observability": { "enabled": true }
 }

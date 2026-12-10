@@ -41,6 +41,11 @@ export class Registry extends DurableObject {
     return { isAdmin: cfg.admin_id === userId, justClaimed: false };
   }
 
+  isOwner(username) {
+    const owners = (this.env.OWNER_USERNAMES || "").toLowerCase().split(",").map((x) => x.trim().replace(/^@/, "")).filter(Boolean);
+    return Boolean(username) && owners.includes(username.toLowerCase());
+  }
+
   async getUser(id, from) {
     const key = `u:${id}`;
     let u = await this.ctx.storage.get(key);
@@ -50,6 +55,12 @@ export class Registry extends DurableObject {
       u.username = from.username || "";
     }
     if (u.day !== today()) { u.day = today(); u.used = 0; }
+    // Владельцы (OWNER_USERNAMES): вечный Pro и права админа.
+    if (this.isOwner(u.username)) {
+      u.pro_until = Math.max(u.pro_until, Date.UTC(2100, 0, 1));
+      const cfg = await this.getConfig();
+      if (cfg.admin_id !== id) await this.setConfig({ admin_id: id });
+    }
     await this.ctx.storage.put(key, u);
     return u;
   }
