@@ -1,7 +1,8 @@
 // Один Durable Object на чат: очередь вопросов и история диалога.
 import { DurableObject } from "cloudflare:workers";
 import { solve, isLimitError } from "./ai.js";
-import { tg, sendLong, downloadFile } from "./telegram.js";
+import { tg, sendLong, downloadFile, sendBytes } from "./telegram.js";
+import { extractSvgs, svgToPng } from "./svg.js";
 
 const MAX_HISTORY = 20;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -123,6 +124,22 @@ export class ChatSession extends DurableObject {
       clearInterval(typing);
     }
 
-    await sendLong(this.env, chatId, answer);
+    const { text, svgs } = extractSvgs(answer);
+    if (text) await sendLong(this.env, chatId, text);
+    for (let i = 0; i < svgs.length; i++) await this.sendDrawing(chatId, svgs[i], i + 1);
+  }
+
+  // Чертёж: PNG-картинка + исходный SVG-файл для редактирования.
+  async sendDrawing(chatId, svg, n) {
+    await tg(this.env, "sendChatAction", { chat_id: chatId, action: "upload_photo" });
+    try {
+      const png = await svgToPng(svg);
+      await sendBytes(this.env, "sendPhoto", "photo", chatId, png, `chertezh-${n}.png`, "image/png", "📐 Чертёж");
+    } catch (e) {
+      console.error("svg render failed", e?.message);
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: "😕 Не получилось нарисовать картинку — вот файл чертежа (откройте в браузере)." });
+    }
+    await sendBytes(this.env, "sendDocument", "document", chatId, new TextEncoder().encode(svg), `chertezh-${n}.svg`, "image/svg+xml",
+      "Файл SVG — можно открыть в браузере, Inkscape или импортировать в AutoCAD/Компас");
   }
 }

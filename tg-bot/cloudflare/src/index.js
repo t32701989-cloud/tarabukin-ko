@@ -13,6 +13,7 @@
 import APP_HTML from "./app.html";
 import { tg, sendPhotoDataUrl } from "./telegram.js";
 import { solve, isLimitError } from "./ai.js";
+import { extractSvgs } from "./svg.js";
 export { ChatSession } from "./chat.js";
 export { Registry } from "./registry.js";
 
@@ -338,7 +339,9 @@ async function api(request, env, path) {
       return img ? { role, content: [{ type: "text", text }, { type: "image_url", image_url: { url: body.image } }] } : { role, content: text };
     });
     try {
-      return Response.json({ answer: await solve(env, c.plan, messages), plan: c.plan, left: c.left });
+      const full = await solve(env, c.plan, messages);
+      const { text, svgs } = extractSvgs(full);
+      return Response.json({ answer: text, full, svgs, plan: c.plan, left: c.left });
     } catch (e) {
       console.error("miniapp AI error", e?.stack || e);
       return Response.json({ error: isLimitError(e) ? "ИИ перегружен, попробуйте немного позже." : "Сервис временно недоступен, попробуйте ещё раз." }, { status: 503 });

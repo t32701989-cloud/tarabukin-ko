@@ -55,3 +55,15 @@ export async function downloadFile(env, fileId) {
   }
   return { data: btoa(binary), size: bytes.length, buf };
 }
+
+// Отправка файла из байтов (PNG-чертёж, SVG-файл).
+export async function sendBytes(env, method, field, chatId, bytes, filename, mime, caption) {
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  if (caption) form.append("caption", caption);
+  form.append(field, new Blob([bytes], { type: mime }), filename);
+  const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, { method: "POST", body: form });
+  const data = await res.json().catch(() => ({ ok: false }));
+  if (!data.ok) console.error(`Telegram ${method} failed:`, data.description);
+  return data;
+}
