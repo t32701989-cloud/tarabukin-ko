@@ -168,7 +168,7 @@ async function handleAdminCommand(env, msg, text) {
   const ok = (t) => tg(env, "sendMessage", { chat_id: chatId, text: "✅ " + t });
 
   if (cmd === "/setpay") {
-    await reg.setConfig({ pay_details: rest });
+    await reg.setConfig({ pay_details: rest, pay_details_set: true });
     return ok(rest ? `Реквизиты сохранены:\n${rest}` : "Реквизиты удалены, оплата переводом скрыта.");
   }
   if (cmd === "/setprice" && args.length >= 2 && parseInt(args[0]) > 0 && parseInt(args[1]) > 0) {

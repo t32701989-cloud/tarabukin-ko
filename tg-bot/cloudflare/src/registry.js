@@ -15,13 +15,20 @@ export const DEFAULT_CONFIG = {
 
 export class Registry extends DurableObject {
   async getConfig() {
-    return { ...DEFAULT_CONFIG, ...((await this.ctx.storage.get("config")) || {}) };
+    // Реквизиты по умолчанию — из секрета PAY_DETAILS; админ может заменить их командой /setpay.
+    const defaults = { ...DEFAULT_CONFIG, pay_details: this.env.PAY_DETAILS || "" };
+    const stored = (await this.ctx.storage.get("config")) || {};
+    // Пустые реквизиты, сохранённые старой версией вместе с остальными настройками, не перекрывают PAY_DETAILS.
+    if (stored.pay_details === "" && !stored.pay_details_set) delete stored.pay_details;
+    return { ...defaults, ...stored };
   }
 
+  // Сохраняем только изменённые поля, чтобы значения по умолчанию (например, PAY_DETAILS) продолжали действовать.
   async setConfig(patch) {
-    const cfg = { ...(await this.getConfig()), ...patch };
-    await this.ctx.storage.put("config", cfg);
-    return cfg;
+    const stored = { ...((await this.ctx.storage.get("config")) || {}), ...patch };
+    if (stored.pay_details === "" && !("pay_details" in patch)) delete stored.pay_details;
+    await this.ctx.storage.put("config", stored);
+    return this.getConfig();
   }
 
   // Становится админом только первый, кто отправил /admin.
