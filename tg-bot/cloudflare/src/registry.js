@@ -2,6 +2,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { tg } from "./telegram.js";
 import { detectLang, t } from "./i18n.js";
+import { makeQuiz } from "./ai.js";
 
 const DAY = 24 * 3600 * 1000;
 const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -9,7 +10,14 @@ const today = () => dayStr(Date.now());
 // понедельник текущей недели — ключ недельного рейтинга
 const weekKey = () => { const d = new Date(); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return dayStr(d.getTime()); };
 const STREAK_MILESTONES = [3, 7, 14, 30, 50, 100, 365];
-export const POINTS = { question: 1, quiz_right: 2, quiz_perfect: 5, mock: 10, review_right: 3 };
+export const POINTS = { question: 1, quiz_right: 2, quiz_perfect: 5, mock: 10, review_right: 3, daytask: 5 };
+// Предметы для задачи дня — по кругу.
+const DAY_SUBJECTS = {
+  ru: ["Математика", "Физика", "Русский язык", "Химия", "История", "Биология", "Английский", "География", "Информатика", "Геометрия", "Литература", "Обществознание"],
+  uk: ["Математика", "Фізика", "Українська мова", "Хімія", "Історія України", "Біологія", "Англійська мова", "Географія", "Інформатика", "Геометрія", "Українська література", "Всесвітня історія"],
+  en: ["Math", "Physics", "English grammar", "Chemistry", "History", "Biology", "Geography", "Computer science", "Geometry", "Literature", "Economics", "Astronomy"],
+};
+const rnd = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
 
 // Значки: ключ → условие (тексты значков — в i18n).
 export const BADGES = [
@@ -31,6 +39,9 @@ export const DEFAULT_CONFIG = {
   free_daily: 10,
   trial_days: 1, // пробный Pro новым пользователям
   ref_days: 3, // бонус за приглашённого друга
+  week_stars: 50, week_rub: 50, // Pro на неделю
+  fam_stars: 400, fam_rub: 300, fam_size: 5, // семейный / классный Pro на месяц
+  disc_pct: 20, disc_streak: 7, // скидка на месяц за серию дней
 };
 
 export class Registry extends DurableObject {
@@ -105,15 +116,21 @@ export class Registry extends DurableObject {
     const u = await this.getUser(id, from);
     const cfg = await this.getConfig();
     const pro = u.pro_until > Date.now();
+    const streak = u.last_active === today() || u.last_active === dayStr(Date.now() - DAY) ? u.streak || 0 : 0;
+    const disc = cfg.disc_pct > 0 && streak >= cfg.disc_streak ? cfg.disc_pct : 0;
+    const off = (x) => Math.max(1, Math.round(x * (1 - disc / 100)));
     return {
       id,
+      base_stars: cfg.price_stars, base_rub: cfg.price_rub, discount: disc, disc_pct: cfg.disc_pct, disc_streak: cfg.disc_streak,
+      week_stars: cfg.week_stars, week_rub: cfg.week_rub, fam_stars: cfg.fam_stars, fam_rub: cfg.fam_rub, fam_size: cfg.fam_size,
+      dark: Boolean(u.dark), pay_kind: u.pay_kind || "month",
       plan: pro ? "pro" : "free",
       pro_until: u.pro_until,
       trial: Boolean(u.trial && pro),
       left: pro ? null : Math.max(cfg.free_daily - u.used, 0),
       free_daily: cfg.free_daily,
-      price_stars: cfg.price_stars,
-      price_rub: cfg.price_rub,
+      price_stars: off(cfg.price_stars),
+      price_rub: off(cfg.price_rub),
       pro_days: cfg.pro_days,
       has_card: Boolean(cfg.pay_details),
       state: u.state, quiz_subj: u.quiz_subj || null,
@@ -124,7 +141,7 @@ export class Registry extends DurableObject {
       tutor: Boolean(u.tutor),
       muted: Boolean(u.muted),
       points: u.points || 0,
-      streak: u.last_active === today() || u.last_active === dayStr(Date.now() - DAY) ? u.streak || 0 : 0,
+      streak,
       is_admin: cfg.admin_id === id,
       is_new: u.isNew,
     };
@@ -145,12 +162,13 @@ export class Registry extends DurableObject {
     u.used += 1;
     u.total = (u.total || 0) + 1;
     const milestone = this.touch(u, POINTS.question);
+    u.wq = (u.wq || 0) + 1;
     await this.saveUser(u);
     const st = (await this.ctx.storage.get(`s:${today()}`)) || { requests: 0, users: [] };
     st.requests += 1;
     if (!st.users.includes(id)) st.users.push(id);
     await this.ctx.storage.put(`s:${today()}`, st);
-    return { ok: true, plan: pro ? "pro" : "free", left: pro ? null : cfg.free_daily - u.used, lang: u.lang, exam: u.exam, tutor: Boolean(u.tutor), milestone };
+    return { ok: true, plan: pro ? "pro" : "free", left: pro ? null : cfg.free_daily - u.used, lang: u.lang, exam: u.exam, tutor: Boolean(u.tutor), dark: Boolean(u.dark), milestone };
   }
 
   // ---------- очки и серии ----------
@@ -165,7 +183,7 @@ export class Registry extends DurableObject {
       u.best_streak = Math.max(u.best_streak || 0, u.streak);
       if (STREAK_MILESTONES.includes(u.streak)) milestone = u.streak;
     }
-    if (u.week !== weekKey()) { u.week = weekKey(); u.wpts = 0; }
+    if (u.week !== weekKey()) { u.week = weekKey(); u.wpts = 0; u.wq = 0; }
     u.points = (u.points || 0) + pts;
     u.wpts = (u.wpts || 0) + pts;
     return milestone;
@@ -232,6 +250,7 @@ export class Registry extends DurableObject {
     if (r.mock) { u.mocks = (u.mocks || 0) + 1; pts += POINTS.mock; } else if (!okIds.size && !(r.review_bad || []).length) u.quizzes = (u.quizzes || 0) + 1;
     if (r.total > 0 && right === Number(r.total)) { u.perfect = (u.perfect || 0) + 1; pts += POINTS.quiz_perfect; }
     const milestone = this.touch(u, pts);
+    if (!r.mock && r.topic && r.total > 0) this.addResult(u, r.topic, right, Number(r.total));
     await this.saveUser(u);
     return { points: u.points, added: pts, milestone };
   }
@@ -331,7 +350,7 @@ export class Registry extends DurableObject {
     if (p.used_by.includes(id)) return { ok: false, reason: "used" };
     p.used_by.push(id);
     await this.ctx.storage.put(key, p);
-    return { ok: true, until: await this.grantPro(id, p.days), gift_from: p.gift_from || null, days: p.days };
+    return { ok: true, until: await this.grantPro(id, p.days), gift_from: p.gift_from || null, family_of: p.family_of || null, days: p.days };
   }
 
   // ---------- тесты (quiz-опросы Telegram) ----------
@@ -366,9 +385,9 @@ export class Registry extends DurableObject {
     await this.ctx.storage.put(`tests:${userId}`, id ? list.filter((x) => x.id !== id) : []);
   }
 
-  async startQuiz(userId, chatId, polls, kind = "quiz") {
+  async startQuiz(userId, chatId, polls, kind = "quiz", extra = {}) {
     const u = await this.getUser(userId);
-    u.quiz = { total: polls.length, answered: 0, correct: 0, chat: chatId, kind };
+    u.quiz = { total: polls.length, answered: 0, correct: 0, chat: chatId, kind, topic: extra.topic || "", cid: extra.cid || null };
     await this.saveUser(u);
     for (const p of polls) await this.ctx.storage.put(`q:${p.id}`, { user: userId, correct: p.correct, q: p.q, mid: p.mid || null });
   }
@@ -378,6 +397,14 @@ export class Registry extends DurableObject {
     if (!q || q.user !== userId) return null;
     await this.ctx.storage.delete(`q:${pollId}`);
     const u = await this.getUser(userId);
+    if (q.daytask) {
+      if (u.dt_done === q.daytask) return null;
+      u.dt_done = q.daytask;
+      const right = options?.[0] === q.correct;
+      const milestone = this.touch(u, right ? POINTS.daytask : 0);
+      await this.saveUser(u);
+      return { daytask: true, right, chat: userId, lang: langOfUser(u), milestone };
+    }
     if (!u.quiz) return null;
     u.quiz.answered += 1;
     const right = options?.[0] === q.correct;
@@ -391,9 +418,11 @@ export class Registry extends DurableObject {
       if (m) m.due = Date.now() + 2 * DAY;
     } else if (q.q) this.addMistake(u, q.q);
     const done = u.quiz.answered >= u.quiz.total;
-    const res = { done, correct: u.quiz.correct, total: u.quiz.total, chat: u.quiz.chat, kind: u.quiz.kind, lang: langOfUser(u), mistakes: (u.mistakes || []).length };
+    const res = { done, correct: u.quiz.correct, total: u.quiz.total, chat: u.quiz.chat, kind: u.quiz.kind, lang: langOfUser(u), mistakes: (u.mistakes || []).length,
+      cid: u.quiz.cid || null, name: shortName(u) };
     if (done) {
-      if (u.quiz.kind === "quiz") u.quizzes = (u.quizzes || 0) + 1;
+      if (u.quiz.topic && u.quiz.kind !== "review") this.addResult(u, u.quiz.topic, u.quiz.correct, u.quiz.total);
+      if (u.quiz.kind !== "review") u.quizzes = (u.quizzes || 0) + 1;
       if (u.quiz.correct === u.quiz.total) { u.perfect = (u.perfect || 0) + 1; pts += POINTS.quiz_perfect; }
       u.quiz = null;
     }
@@ -401,6 +430,224 @@ export class Registry extends DurableObject {
     res.points = u.points;
     await this.saveUser(u);
     return res;
+  }
+
+  // ---------- результаты тестов по темам (для недельного отчёта) ----------
+
+  addResult(u, topic, correct, total) {
+    u.results = [...(u.results || []), { topic: String(topic).slice(0, 80), correct, total, ts: Date.now() }].slice(-40);
+  }
+
+  // Отчёт за 7 дней: вопросы, тесты, % верных, слабые темы.
+  async report(id) {
+    const u = await this.getUser(id);
+    const since = Date.now() - 7 * DAY;
+    const res = (u.results || []).filter((r) => r.ts >= since);
+    const byTopic = {};
+    for (const r of res) { const k = r.topic; byTopic[k] = byTopic[k] || { c: 0, n: 0 }; byTopic[k].c += r.correct; byTopic[k].n += r.total; }
+    const weak = Object.entries(byTopic).map(([topic, v]) => ({ topic, pct: Math.round((100 * v.c) / v.n) })).filter((w) => w.pct < 60).sort((a, b) => a.pct - b.pct).slice(0, 3);
+    const subjects = [...new Set(res.map((r) => r.topic.split(/[:,.(]/)[0].trim()).filter(Boolean))].slice(0, 6);
+    const alive = u.last_active === today() || u.last_active === dayStr(Date.now() - DAY);
+    return {
+      name: shortName(u), q: u.week === weekKey() ? u.wq || 0 : 0, tests: res.length, correct: res.reduce((a, r) => a + r.correct, 0),
+      total: res.reduce((a, r) => a + r.total, 0), pts: u.week === weekKey() ? u.wpts || 0 : 0, streak: alive ? u.streak || 0 : 0,
+      weak, subjects, mistakes: (u.mistakes || []).length, active: u.last_active >= dayStr(since),
+    };
+  }
+
+  // Воскресенье: отчёт каждому активному ученику и его родителям.
+  async weekly() {
+    const users = [...(await this.ctx.storage.list({ prefix: "u:" })).values()];
+    const items = [];
+    for (const u0 of users) {
+      if (u0.blocked || !u0.last_active || u0.last_active < dayStr(Date.now() - 7 * DAY)) continue;
+      const r = await this.report(u0.id);
+      const lang = langOfUser(u0);
+      const markup = r.weak.length ? { inline_keyboard: [[{ text: t(lang, "btn_weak_quiz", r.weak[0].topic), callback_data: "wq" }]] } : undefined;
+      if (!u0.muted) items.push({ chat: u0.id, text: t(lang, "report", r) + (r.weak.length ? t(lang, "report_tip") : ""), parse: "HTML", markup });
+      for (const pid of u0.parents || []) {
+        const pu = await this.ctx.storage.get(`u:${pid}`);
+        const pl = pu ? langOfUser(pu) : lang;
+        items.push({ chat: pid, text: t(pl, "parent_report_head", r.name) + t(pl, "report", r), parse: "HTML" });
+      }
+    }
+    if (items.length) await this.queueMessages(items);
+    return items.length;
+  }
+
+  async weakTopic(id) {
+    const r = await this.report(id);
+    return r.weak[0]?.topic || null;
+  }
+
+  // ---------- домашка ----------
+
+  async addHw(id, items) {
+    const u = await this.getUser(id);
+    const d = today();
+    u.hw = [...(u.hw || []).filter((x) => x.due >= d && !x.done), ...items.map((x) => ({ ...x, done: false }))].slice(-30);
+    await this.saveUser(u);
+    return u.hw;
+  }
+
+  async getHw(id) {
+    const u = await this.getUser(id);
+    const d = today();
+    return (u.hw || []).filter((x) => x.due >= d && !x.done);
+  }
+
+  async hwDone(id, i, clear = false) {
+    const u = await this.getUser(id);
+    const list = (u.hw || []).filter((x) => x.due >= today() && !x.done);
+    if (clear) u.hw = [];
+    else { if (list[i]) list[i].done = true; u.hw = list; }
+    await this.saveUser(u);
+    return (u.hw || []).filter((x) => !x.done);
+  }
+
+  // ---------- дуэли и тесты для класса ----------
+
+  async createChallenge(kind, owner, ownerName, topic, quiz) {
+    const id = rnd(8);
+    await this.ctx.storage.put(`c:${id}`, { id, kind, owner, owner_name: ownerName, topic: String(topic).slice(0, 120), quiz, results: [], created: Date.now() });
+    const u = await this.getUser(owner);
+    u.challenges = [{ id, kind, topic: String(topic).slice(0, 120), ts: Date.now() }, ...(u.challenges || [])].slice(0, 20);
+    await this.saveUser(u);
+    return id;
+  }
+
+  async getChallenge(id) {
+    return (await this.ctx.storage.get(`c:${id}`)) || null;
+  }
+
+  async listChallenges(owner, kind = null) {
+    const u = await this.getUser(owner);
+    const out = [];
+    for (const c of u.challenges || []) {
+      if (kind && c.kind !== kind) continue;
+      const full = await this.ctx.storage.get(`c:${c.id}`);
+      if (full) out.push({ id: c.id, kind: c.kind, topic: c.topic, ts: c.ts, n: full.quiz.length, done: full.results.length });
+    }
+    return out;
+  }
+
+  async finishChallenge(cid, userId, name, correct, total) {
+    const c = await this.ctx.storage.get(`c:${cid}`);
+    if (!c) return null;
+    c.results = c.results.filter((r) => r.id !== userId);
+    c.results.push({ id: userId, name, correct, total, ts: Date.now() });
+    c.results.sort((a, b) => b.correct - a.correct || a.ts - b.ts);
+    await this.ctx.storage.put(`c:${cid}`, c);
+    return c;
+  }
+
+  // ---------- задача дня ----------
+
+  async getDayTask(lang) {
+    const d = today();
+    let dt = (await this.ctx.storage.get(`dt:${d}`)) || {};
+    if (!dt[lang]) {
+      const list = DAY_SUBJECTS[lang] || DAY_SUBJECTS.ru;
+      const dayNo = Math.floor(Date.now() / DAY);
+      const subject = list[dayNo % list.length];
+      try {
+        const [q] = await makeQuiz(this.env, { plan: "pro", lang, exam: null },
+          `${subject}: одна интересная задача дня для школьников 7–11 класса — с изюминкой, решается за 1–3 минуты, не банальная`, 1);
+        if (q) { dt[lang] = { subject, q }; await this.ctx.storage.put(`dt:${d}`, dt); }
+      } catch (e) { console.error("daytask gen", e?.message); }
+    }
+    return dt[lang] ? { date: d, ...dt[lang] } : null;
+  }
+
+  async registerPoll(pollId, data) {
+    await this.ctx.storage.put(`q:${pollId}`, data);
+  }
+
+  async dayTaskDone(id) {
+    const u = await this.getUser(id);
+    return u.dt_done === today();
+  }
+
+  // Ответ на задачу дня из мини-приложения.
+  async answerDayTask(id, idx, lang = null) {
+    const dt = await this.getDayTask(lang || langOfUser(await this.getUser(id)));
+    const u = await this.getUser(id);
+    if (!dt || u.dt_done === today()) return { done: true };
+    u.dt_done = today();
+    const right = Number(idx) === dt.q.correct;
+    const milestone = this.touch(u, right ? POINTS.daytask : 0);
+    await this.saveUser(u);
+    return { right, correct: dt.q.correct, explanation: dt.q.explanation, points: u.points, milestone };
+  }
+
+  // Утро: задача дня всем активным за неделю (по языкам — по одной генерации).
+  async morning() {
+    const users = [...(await this.ctx.storage.list({ prefix: "u:" })).values()];
+    const weekAgo = dayStr(Date.now() - 7 * DAY);
+    const tasks = {};
+    const items = [];
+    for (const u of users) {
+      if (u.muted || u.blocked || !u.last_active || u.last_active < weekAgo) continue;
+      const lang = langOfUser(u);
+      if (!(lang in tasks)) tasks[lang] = await this.getDayTask(lang);
+      const dt = tasks[lang];
+      if (dt) items.push({ chat: u.id, poll: { q: dt.q, head: t(lang, "daytask_head", dt.subject), date: dt.date } });
+    }
+    if (items.length) await this.queueMessages(items);
+    return items.length;
+  }
+
+  // ---------- родители ----------
+
+  async parentLink(id) {
+    const u = await this.getUser(id);
+    if (!u.pcode) { u.pcode = rnd(6); await this.saveUser(u); }
+    return `${id}_${u.pcode}`;
+  }
+
+  async linkParent(payload, parentId) {
+    const [cid, code] = String(payload).split("_");
+    const child = await this.ctx.storage.get(`u:${Number(cid)}`);
+    if (!child || !code || child.pcode !== code || child.id === parentId) return null;
+    child.parents = [...new Set([...(child.parents || []), parentId])].slice(0, 4);
+    await this.ctx.storage.put(`u:${child.id}`, child);
+    return { childId: child.id, name: shortName(child), lang: langOfUser(child) };
+  }
+
+  async unlinkParents(id) {
+    const u = await this.getUser(id);
+    u.parents = []; u.pcode = rnd(6);
+    await this.saveUser(u);
+  }
+
+  // ---------- семейный Pro ----------
+
+  async createFamily(buyerId) {
+    const cfg = await this.getConfig();
+    const code = "FAM" + rnd(7);
+    await this.ctx.storage.put(`p:${code}`, { days: cfg.pro_days, uses: Math.max(1, cfg.fam_size - 1), used_by: [], family_of: buyerId });
+    return { code, size: cfg.fam_size };
+  }
+
+  // ---------- заметки по предметам ----------
+
+  async getNotes(id, subject) {
+    const all = (await this.ctx.storage.get(`notes:${id}`)) || {};
+    return all[subject || "*"] || [];
+  }
+
+  async addNote(id, subject, note) {
+    const all = (await this.ctx.storage.get(`notes:${id}`)) || {};
+    const k = subject || "*";
+    all[k] = [...(all[k] || []), String(note).slice(0, 300)].slice(-10);
+    await this.ctx.storage.put(`notes:${id}`, all);
+    return all[k];
+  }
+
+  async clearNotes(id, subject) {
+    const all = (await this.ctx.storage.get(`notes:${id}`)) || {};
+    delete all[subject || "*"];
+    await this.ctx.storage.put(`notes:${id}`, all);
   }
 
   // ---------- статистика и рассылка ----------
@@ -444,7 +691,13 @@ export class Registry extends DurableObject {
       const lang = langOfUser(u);
       const item = u.plan?.days.find((x) => x.d === d);
       const due = (u.mistakes || []).filter((m) => m.due <= Date.now()).length;
-      if (item) {
+      const tomorrow = dayStr(Date.now() + DAY);
+      const hwAll = (u.hw || []).filter((x) => x.due >= d && !x.done);
+      const hw = hwAll.map((x, i) => ({ ...x, i })).filter((x) => x.due === tomorrow);
+      if (hw.length) {
+        items.push({ chat: u.id, text: t(lang, "hw_remind", hw.map((x) => `• ${x.subject}: ${x.task}`).join("\n")), markup: { inline_keyboard:
+          hw.slice(0, 8).map((x) => [{ text: `🆘 ${x.subject}: ${x.task}`.slice(0, 60), callback_data: `hw:${x.i}` }, { text: "✅", callback_data: `hwd:${x.i}` }]) } });
+      } else if (item) {
         const topic = item.topic === "🎯 mock" ? t(lang, "plan_mock") : item.topic === "🔁 review" ? t(lang, "plan_review") : item.topic;
         items.push({ chat: u.id, text: t(lang, "plan_today", topic, u.plan.subject), markup: { inline_keyboard: [
           [{ text: t(lang, "btn_plan_quiz"), callback_data: "plan:quiz" }, { text: t(lang, "btn_plan_explain"), callback_data: "plan:explain" }],
@@ -458,6 +711,8 @@ export class Registry extends DurableObject {
     if (items.length) await this.queueMessages(items);
     return items.length;
   }
+
+  async setDark(id) { const u = await this.getUser(id); u.dark = !u.dark; await this.saveUser(u); return u.dark; }
 
   async setMuted(id, muted) { await this.update(id, { muted }); }
 
@@ -475,7 +730,15 @@ export class Registry extends DurableObject {
     const end = Math.min(ob.idx + 40, ob.items.length);
     for (; ob.idx < end; ob.idx++) {
       const it = ob.items[ob.idx];
-      const r = await tg(this.env, "sendMessage", { chat_id: it.chat, text: it.text, ...(it.markup ? { reply_markup: it.markup } : {}) });
+      let r;
+      if (it.poll) {
+        const q = it.poll.q;
+        r = await tg(this.env, "sendPoll", { chat_id: it.chat, question: `${it.poll.head}\n\n${q.question}`.slice(0, 300), options: q.options.map((o) => ({ text: o })),
+          type: "quiz", correct_option_id: q.correct, explanation: q.explanation || undefined, is_anonymous: false });
+        if (r.ok) await this.ctx.storage.put(`q:${r.result.poll.id}`, { user: it.chat, correct: q.correct, q, daytask: it.poll.date });
+      } else {
+        r = await tg(this.env, "sendMessage", { chat_id: it.chat, text: it.text, ...(it.parse ? { parse_mode: it.parse } : {}), ...(it.markup ? { reply_markup: it.markup } : {}) });
+      }
       r.ok ? ob.ok++ : ob.fail++;
       // пользователь заблокировал бота — больше не пишем ему напоминания
       if (!r.ok && /blocked|deactivated|chat not found/i.test(r.description || "")) {

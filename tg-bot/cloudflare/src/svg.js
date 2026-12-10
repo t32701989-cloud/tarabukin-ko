@@ -174,3 +174,18 @@ export function svgToDxf(svgRaw) {
   out.push("0", "ENDSEC", "0", "EOF");
   return out.join("\r\n");
 }
+
+// Тёмная версия картинки: белый фон → тёмный, чёрные линии и текст → светлые, сетка → приглушённая. Цветные линии не трогаем.
+export function darkSvg(svg) {
+  const map = [
+    [/(["':\s])(?:white|#fff|#ffffff)(?=["';\s)])/gi, "$1#17212b"],
+    [/(["':\s])(?:black|#000|#000000|#111|#111111|#222|#222222|#333|#333333)(?=["';\s)])/gi, "$1#e8eaed"],
+    [/(["':\s])(?:#555|#555555|#666|#666666)(?=["';\s)])/gi, "$1#aab3bf"],
+    [/(["':\s])(?:#e3e6ec|#ccd|#ccc|#cccccc|#ddd|#dddddd|#eee|#eeeeee)(?=["';\s)])/gi, "$1#2e3a47"],
+    [/#1a5fc4/gi, "#5aa0ff"],
+  ];
+  let out = svg;
+  for (const [re, to] of map) out = out.replace(re, to);
+  // текст без цвета по умолчанию чёрный — делаем светлым
+  return out.replace(/<text\b(?![^>]*\bfill=)/gi, '<text fill="#e8eaed"');
+}

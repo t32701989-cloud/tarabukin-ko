@@ -1,6 +1,7 @@
 // Тексты бота на трёх языках. Язык выбирается автоматически по Telegram или командой /lang.
 
 import { X } from "./i18n_extra.js";
+import { Y } from "./i18n_more.js";
 
 export const LANGS = ["uk", "ru", "en"];
 
@@ -210,7 +211,7 @@ const T = {
 };
 
 export function t(lang, key, ...args) {
-  const v = (X[lang] || X.ru)[key] ?? (T[lang] || T.ru)[key] ?? X.ru[key] ?? T.ru[key];
+  const v = (Y[lang] || Y.ru)[key] ?? (X[lang] || X.ru)[key] ?? (T[lang] || T.ru)[key] ?? Y.ru[key] ?? X.ru[key] ?? T.ru[key];
   return typeof v === "function" ? v(...args) : v;
 }
 
@@ -221,16 +222,16 @@ export function date(ms, lang) {
 // Какое действие у кнопки нижнего меню (на любом языке).
 export function menuAction(text) {
   for (const lang of LANGS) {
-    for (const [k, label] of Object.entries({ ...T[lang].kb, ...X[lang].kb2 })) if (label === text) return k;
+    for (const [k, label] of Object.entries({ ...T[lang].kb, ...X[lang].kb2, ...Y[lang].kb3 })) if (label === text) return k;
   }
   return null;
 }
 
 export function mainKeyboard(lang) {
-  const k = { ...T[lang].kb, ...X[lang].kb2 };
+  const k = { ...T[lang].kb, ...X[lang].kb2, ...Y[lang].kb3 };
   return {
-    keyboard: [[{ text: k.ask }, { text: k.subject }], [{ text: k.quiz }, { text: k.check }], [{ text: k.summary }, { text: k.progress }],
-      [{ text: k.plan }, { text: k.exam }], [{ text: k.pro }, { text: k.invite }, { text: k.lang }]],
+    keyboard: [[{ text: k.ask }, { text: k.subject }], [{ text: k.quiz }, { text: k.duel }], [{ text: k.hw }, { text: k.check }],
+      [{ text: k.summary }, { text: k.progress }], [{ text: k.plan }, { text: k.exam }], [{ text: k.pro }, { text: k.invite }, { text: k.lang }]],
     resize_keyboard: true,
     is_persistent: true,
   };

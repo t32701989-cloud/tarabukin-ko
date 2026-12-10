@@ -12,7 +12,7 @@
 
 import APP_HTML from "./app.html";
 import { tg, sendPhotoDataUrl } from "./telegram.js";
-import { solve, makeQuiz, quizCount, makeMock, makeCards, makePlan, isLimitError } from "./ai.js";
+import { solve, makeQuiz, quizCount, makeMock, makeCards, makePlan, isLimitError, listTasks, makeHomework } from "./ai.js";
 import { extractSvgs, sanitize } from "./svg.js";
 import { expandPlots } from "./plot.js";
 import { t, date, detectLang, menuAction, mainKeyboard, EXAMS, LANGS } from "./i18n.js";
@@ -42,10 +42,22 @@ const welcomeKeyboard = (lang, origin) => ({ inline_keyboard: [
 ] });
 
 const proKeyboard = (lang, st) => ({ inline_keyboard: [
-  [{ text: t(lang, "pay_stars", st.price_stars), callback_data: "pay_stars" }],
-  ...(st.has_card ? [[{ text: t(lang, "pay_card", st.price_rub), callback_data: "pay_card" }]] : []),
+  [{ text: t(lang, "btn_p_month", st.price_stars), callback_data: "pay_stars" }],
+  [{ text: t(lang, "btn_p_week", st.week_stars), callback_data: "pay_week" }, { text: t(lang, "btn_p_fam", st.fam_stars), callback_data: "pay_fam" }],
+  ...(st.has_card ? [[{ text: t(lang, "btn_c_month", st.price_rub), callback_data: "pay_card" }],
+    [{ text: t(lang, "btn_c_week", st.week_rub), callback_data: "pay_card_week" }, { text: t(lang, "btn_c_fam", st.fam_rub), callback_data: "pay_card_fam" }]] : []),
   [{ text: t(lang, "promo_btn"), callback_data: "promo" }, { text: t(lang, "gift_btn"), callback_data: "gift" }],
 ] });
+
+// Тарифы: месяц (со скидкой за серию), неделя, семья, подарок.
+const KIND = {
+  month: (st) => ({ days: st.pro_days, stars: st.price_stars, rub: st.price_rub, title: `Pro — ${st.pro_days} days` }),
+  week: (st) => ({ days: 7, stars: st.week_stars, rub: st.week_rub, title: "Pro — 7 days" }),
+  fam: (st) => ({ days: st.pro_days, stars: st.fam_stars, rub: st.fam_rub, title: `Family Pro — ${st.fam_size} people, ${st.pro_days} days` }),
+  gift: (st) => ({ days: st.pro_days, stars: st.base_stars ?? st.price_stars, rub: st.base_rub ?? st.price_rub, title: `🎁 Pro gift — ${st.pro_days} days` }),
+};
+const kindOf = (k) => (KIND[k] ? k : "month");
+const proText = (lang, st) => t(lang, "pro_text2", st);
 
 const examKeyboard = (lang) => ({ inline_keyboard: [
   [{ text: "🇺🇦 " + EXAMS.nmt[lang], callback_data: "exam:nmt" }],
@@ -59,23 +71,42 @@ const langKeyboard = { inline_keyboard: [[
   { text: "🇬🇧 English", callback_data: "lang:en" },
 ]] };
 
-function invoiceParams(st, userId, gift = false) {
+function invoiceParams(st, userId, kind = "month") {
+  if (kind === true) kind = "gift";
+  const k = KIND[kindOf(kind)](st);
   return {
-    title: gift ? `🎁 Pro gift — ${st.pro_days} days` : `Pro — ${st.pro_days} days`,
-    description: gift ? "Подарок: Pro для друга. После оплаты придёт ссылка-подарок / Gift link for a friend."
+    title: k.title,
+    description: kind === "gift" ? "Подарок: Pro для друга. После оплаты придёт ссылка-подарок / Gift link for a friend."
+      : kind === "fam" ? `Pro для ${st.fam_size} человек: вам и ещё ${st.fam_size - 1} по ссылке / Pro for ${st.fam_size} people.`
       : "Pro: без лимита, самый умный ИИ, подробные объяснения / unlimited, smartest AI.",
-    payload: `${gift ? "gift" : "pro"}:${userId}`,
+    payload: `${kindOf(kind) === "month" ? "pro" : kindOf(kind)}:${userId}`,
     currency: "XTR",
-    prices: [{ label: `Pro ${st.pro_days}d`, amount: st.price_stars }],
+    prices: [{ label: `Pro ${k.days}d`, amount: k.stars }],
     provider_token: "",
   };
 }
 
-async function notifyAdminReceipt(env, cfg, from, sendFn) {
+// Выдать оплаченный тариф: месяц / неделя / семья (+ ссылка на семейный Pro).
+async function grantKind(env, chatId, userId, lang, kind, st, msgKey = "paid") {
+  const reg = registry(env);
+  const k = KIND[kindOf(kind)](st);
+  const until = await reg.grantPro(userId, k.days);
+  await send(env, chatId, t(lang, msgKey, date(until, lang)), { reply_markup: mainKeyboard(lang) });
+  if (kind === "fam") {
+    const f = await reg.createFamily(userId);
+    const link = `https://t.me/${await getBotUsername(env)}?start=gift_${f.code}`;
+    const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t(lang, "fam_share_text"))}`;
+    await send(env, chatId, t(lang, "fam_ready", link, f.code, f.size), { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: t(lang, "btn_fam_share"), url: share }]] } });
+  }
+  return until;
+}
+
+async function notifyAdminReceipt(env, cfg, from, sendFn, kind = "month", rub = cfg.price_rub) {
   const who = `${from.first_name || ""} ${from.last_name || ""}`.trim() + (from.username ? ` @${from.username}` : "");
-  const caption = `💳 Скриншот оплаты Pro\nОт: ${who}\nID: ${from.id}\n\nПроверьте поступление ${cfg.price_rub} ₽.`;
+  const what = { month: "Pro на месяц", week: "Pro на неделю", fam: "Семейный Pro" }[kindOf(kind)];
+  const caption = `💳 Скриншот оплаты: ${what}\nОт: ${who}\nID: ${from.id}\n\nПроверьте поступление ${rub} ₽.`;
   const markup = { inline_keyboard: [[
-    { text: "✅ Одобрить", callback_data: `ok:${from.id}` },
+    { text: "✅ Одобрить", callback_data: `ok:${from.id}:${kindOf(kind)}` },
     { text: "❌ Отклонить", callback_data: `no:${from.id}` },
   ]] };
   return sendFn(caption, markup);
@@ -93,7 +124,7 @@ async function enqueueJob(env, chatId, from, lang, job, { group = false } = {}) 
     return false;
   }
   const task = job.task ?? (c.tutor && job.type === "ask" && !group ? "tutor" : null);
-  const ctx = { plan: c.plan, lang, exam: c.exam, task, group };
+  const ctx = { plan: c.plan, lang, exam: c.exam, task, group, uid: from.id, dark: Boolean(c.dark) };
   await chat(env, chatId).enqueue({ ...job, ctx });
   if (c.milestone) await send(env, chatId, t(lang, "streak_up", c.milestone));
   if (c.plan === "free" && c.left === 2 && !group) await send(env, chatId, t(lang, "left2"));
@@ -102,7 +133,7 @@ async function enqueueJob(env, chatId, from, lang, job, { group = false } = {}) 
 
 // Задание без списания лимита (PDF, озвучка, повтор ошибок, график).
 async function enqueueFree(env, chatId, st, job, group = false) {
-  await chat(env, chatId).enqueue({ ...job, ctx: { plan: st.plan, lang: langOf(st), exam: st.exam, task: null, group } });
+  await chat(env, chatId).enqueue({ ...job, ctx: { plan: st.plan, lang: langOf(st), exam: st.exam, task: null, group, uid: st.id, dark: Boolean(st.dark) } });
 }
 
 async function showProfile(env, chatId, userId, lang) {
@@ -198,6 +229,85 @@ async function showMyTests(env, chatId, userId, lang) {
 // «Сделай тест по …», «тест на тему …» — сразу составляем тест.
 const QUIZ_RE = /^(?:сделай|составь|создай|дай|зроби|склади|створи|дай|make|create|give me)?\s*(?:мне\s+|мені\s+|me\s+)?(?:тест|тести|тесты|test|quiz)\s+(?:по|на тему|на|з|із|про|on|about)\s+(.{3,})/i;
 
+async function payCard(env, chatId, userId, lang, st, kind) {
+  const reg = registry(env);
+  const cfg = await reg.getConfig();
+  if (!cfg.pay_details) return send(env, chatId, t(lang, "card_unavailable"));
+  await reg.update(userId, { state: "awaiting_receipt", pay_kind: kindOf(kind) });
+  return send(env, chatId, t(lang, "card_text", KIND[kindOf(kind)](st).rub, cfg.pay_details),
+    { reply_markup: { inline_keyboard: [[{ text: t(lang, "cancel"), callback_data: "cancel_state" }]] } });
+}
+
+const hwLine = (x) => `• ${x.subject ? x.subject + ": " : ""}${x.task}`;
+async function showHw(env, chatId, userId, lang) {
+  const list = await registry(env).getHw(userId);
+  if (!list.length) {
+    await registry(env).update(userId, { state: "hw_input" });
+    return send(env, chatId, t(lang, "hw_ask"));
+  }
+  const fmt = (d) => new Date(d).toLocaleDateString({ uk: "uk-UA", ru: "ru-RU", en: "en-GB" }[lang], { day: "numeric", month: "short" });
+  const text = list.map((x) => `${hwLine(x)} (${fmt(x.due)})`).join("\n");
+  const rows = list.slice(0, 10).map((x, i) => [{ text: `🆘 ${x.subject}: ${x.task}`.slice(0, 50), callback_data: `hw:${i}` }, { text: "✅", callback_data: `hwd:${i}` }]);
+  rows.push([{ text: t(lang, "btn_hw_add"), callback_data: "hwadd" }, { text: t(lang, "btn_hw_clear"), callback_data: "hwclr" }]);
+  return send(env, chatId, t(lang, "hw_list", text.replace(/&/g, "&amp;").replace(/</g, "&lt;")), { parse_mode: "HTML", reply_markup: { inline_keyboard: rows } });
+}
+
+async function showReport(env, chatId, userId, lang) {
+  const r = await registry(env).report(userId);
+  if (!r.q && !r.tests) return send(env, chatId, t(lang, "report_empty"));
+  const markup = r.weak.length ? { inline_keyboard: [[{ text: t(lang, "btn_weak_quiz", r.weak[0].topic), callback_data: "wq" }]] } : undefined;
+  return send(env, chatId, t(lang, "report", r) + (r.weak.length ? t(lang, "report_tip") : ""), { parse_mode: "HTML", ...(markup ? { reply_markup: markup } : {}) });
+}
+
+// Задача дня по запросу: викторина Telegram.
+async function sendDayTask(env, chatId, userId, lang) {
+  const reg = registry(env);
+  if (await reg.dayTaskDone(userId)) return send(env, chatId, t(lang, "daytask_done"));
+  const dt = await reg.getDayTask(lang);
+  if (!dt) return send(env, chatId, t(lang, "daytask_none"));
+  const q = dt.q;
+  const r = await tg(env, "sendPoll", { chat_id: chatId, question: `${t(lang, "daytask_head", dt.subject)}\n\n${q.question}`.slice(0, 300),
+    options: q.options.map((o) => ({ text: o })), type: "quiz", correct_option_id: q.correct, explanation: q.explanation || undefined, is_anonymous: false });
+  if (r.ok) await reg.registerPoll(r.result.poll.id, { user: userId, correct: q.correct, q, daytask: dt.date });
+}
+
+async function showClasses(env, chatId, userId, lang) {
+  const list = await registry(env).listChallenges(userId);
+  if (!list.length) return send(env, chatId, t(lang, "classes_none"));
+  const rows = list.map((c) => [{ text: `${c.kind === "class" ? "👩‍🏫" : "⚔️"} ${c.topic.slice(0, 40)} · ${c.done}`, callback_data: `cres:${c.id}` }]);
+  return send(env, chatId, t(lang, "classes_list"), { parse_mode: "HTML", reply_markup: { inline_keyboard: rows } });
+}
+
+async function showNotes(env, chatId, userId, lang) {
+  const subj = await chat(env, chatId).getSubject();
+  const list = await registry(env).getNotes(userId, subj);
+  if (!list.length) return send(env, chatId, t(lang, "notes_none", subj), { parse_mode: "HTML" });
+  return send(env, chatId, t(lang, "notes_list", subj, list), { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: t(lang, "btn_notes_clear"), callback_data: "nclr" }]] } });
+}
+
+async function saveHw(env, chatId, from, lang, st, text) {
+  const reg = registry(env);
+  await tg(env, "sendChatAction", { chat_id: chatId, action: "typing" });
+  let items = [];
+  try { items = await makeHomework(env, { plan: st.plan, lang }, text); } catch (e) { console.error("hw parse", e?.message); }
+  if (!items.length) return send(env, chatId, t(lang, "hw_fail"));
+  await reg.addHw(from.id, items);
+  const list = await reg.getHw(from.id);
+  const rows = list.slice(0, 10).map((x, i) => [{ text: `🆘 ${x.subject}: ${x.task}`.slice(0, 50), callback_data: `hw:${i}` }, { text: "✅", callback_data: `hwd:${i}` }]);
+  return send(env, chatId, t(lang, "hw_saved", items.map(hwLine).join("\n")), { reply_markup: { inline_keyboard: rows } });
+}
+
+// Дуэль или тест для класса: тема (или вопросы учителя) → тест → ссылка.
+async function startChallenge(env, chatId, from, lang, st, kind, text) {
+  const topic = String(text).slice(0, kind === "class" ? 4000 : 300);
+  const count = quizCount(topic, st.plan);
+  return enqueueJob(env, chatId, from, lang, { type: "challenge", create: true, kind, chatId, userId: from.id, name: fullName(from), topic, count });
+}
+
+const fullName = (from) => [from?.first_name, from?.last_name].filter(Boolean).join(" ") || "🙂";
+// «Запомни, что …» / «запам'ятай …» / «remember that …» — заметка.
+const NOTE_RE = /^(?:запомни|запам['’]?ятай|remember)[,:\s]+(?:что|що|that)?\s*(.{3,300})$/i;
+
 // ---------- кнопки (callback) ----------
 
 async function handleCallback(env, cq) {
@@ -215,6 +325,29 @@ async function handleCallback(env, cq) {
     if (data === "act:tts" && lang !== "en") return send(env, chatId, t(lang, "tts_only_en"));
     return enqueueFree(env, chatId, st, { type: "action", chatId, action: data.slice(4) }, group);
   }
+  if (data === "act:kid" || data === "act:uni") return enqueueJob(env, chatId, cq.from, lang, { type: "action", chatId, action: data.slice(4) }, { group });
+  if (data.startsWith("pg:")) return enqueueFree(env, chatId, st, { type: "page", chatId, n: data.slice(3) }, group);
+  if (data.startsWith("hw:")) {
+    const item = (await reg.getHw(userId))[Number(data.slice(3))];
+    if (!item) return showHw(env, chatId, userId, lang);
+    return enqueueJob(env, chatId, cq.from, lang, { type: "ask", msg: { chat: { id: chatId }, from: cq.from, text: t(lang, "hw_help_q", item.subject, item.task) } });
+  }
+  if (data.startsWith("hwd:")) { await reg.hwDone(userId, Number(data.slice(4))); await send(env, chatId, t(lang, "hw_done")); return showHw(env, chatId, userId, lang); }
+  if (data === "hwclr") { await reg.hwDone(userId, 0, true); return send(env, chatId, t(lang, "hw_cleared")); }
+  if (data === "hwadd") { await reg.update(userId, { state: "hw_input" }); return send(env, chatId, t(lang, "hw_ask")); }
+  if (data.startsWith("cres:")) {
+    const c = await reg.getChallenge(data.slice(5));
+    if (!c || c.owner !== userId) return send(env, chatId, t(lang, "duel_gone"));
+    return send(env, chatId, c.kind === "class" ? t(lang, "class_results", c.topic, c.results) : t(lang, "duel_board", c.topic, c.results), { parse_mode: "HTML" });
+  }
+  if (data === "wq") {
+    const topic = await reg.weakTopic(userId);
+    if (!topic) return send(env, chatId, t(lang, "report_empty"));
+    return enqueueJob(env, chatId, cq.from, lang, { type: "quiz", chatId, userId, topic, count: quizCount(topic, st.plan) });
+  }
+  if (data === "nclr") { await reg.clearNotes(userId, await chat(env, chatId).getSubject()); return send(env, chatId, t(lang, "notes_cleared")); }
+  if (data === "pay_week" || data === "pay_fam") return tg(env, "sendInvoice", { chat_id: chatId, ...invoiceParams(st, userId, data.slice(4)) });
+  if (data === "pay_card_week" || data === "pay_card_fam") return payCard(env, chatId, userId, lang, st, data.slice(9));
   if (data.startsWith("subj:")) {
     const i = +data.slice(5);
     const name = i > 0 ? t(lang, "subjects")[i] : null;
@@ -242,23 +375,17 @@ async function handleCallback(env, cq) {
   if (data === "plan:delete") { await reg.setPlan(userId, null); return send(env, chatId, t(lang, "plan_deleted")); }
   if (data === "gift") {
     await send(env, chatId, t(lang, "gift_text", st));
-    return tg(env, "sendInvoice", { chat_id: chatId, ...invoiceParams(st, userId, true) });
+    return tg(env, "sendInvoice", { chat_id: chatId, ...invoiceParams(st, userId, "gift") });
   }
 
   if (data === "free") return send(env, chatId, t(lang, "free_ok"), { reply_markup: mainKeyboard(lang) });
-  if (data === "buy") return send(env, chatId, t(lang, "pro_text", st), { reply_markup: proKeyboard(lang, st) });
-  if (data === "pay_stars") return tg(env, "sendInvoice", { chat_id: chatId, ...invoiceParams(st, userId) });
+  if (data === "buy") return send(env, chatId, proText(lang, st), { parse_mode: "HTML", reply_markup: proKeyboard(lang, st) });
+  if (data === "pay_stars") return tg(env, "sendInvoice", { chat_id: chatId, ...invoiceParams(st, userId, "month") });
   if (data === "promo") {
     await reg.update(userId, { state: "promo" });
     return send(env, chatId, t(lang, "promo_ask"));
   }
-  if (data === "pay_card") {
-    const cfg = await reg.getConfig();
-    if (!cfg.pay_details) return send(env, chatId, t(lang, "card_unavailable"));
-    await reg.update(userId, { state: "awaiting_receipt" });
-    return send(env, chatId, t(lang, "card_text", cfg.price_rub, cfg.pay_details),
-      { reply_markup: { inline_keyboard: [[{ text: t(lang, "cancel"), callback_data: "cancel_state" }]] } });
-  }
+  if (data === "pay_card") return payCard(env, chatId, userId, lang, st, "month");
   if (data === "cancel_state") {
     await reg.update(userId, { state: null });
     return send(env, chatId, t(lang, "canceled"));
@@ -284,13 +411,13 @@ async function handleCallback(env, cq) {
   if (data.startsWith("ok:") || data.startsWith("no:")) {
     const cfg = await reg.getConfig();
     if (cfg.admin_id !== userId) return;
-    const target = Number(data.slice(3));
+    const [, tid, kind = "month"] = data.split(":");
+    const target = Number(tid);
     const tst = await reg.status(target);
     const tl = langOf(tst);
     const caption = cq.message?.caption || "";
     if (data.startsWith("ok:")) {
-      const until = await reg.grantPro(target, cfg.pro_days);
-      await send(env, target, t(tl, "approved", date(until, tl)));
+      const until = await grantKind(env, target, target, tl, kindOf(kind), tst, "approved");
       await tg(env, "editMessageCaption", { chat_id: chatId, message_id: cq.message.message_id, caption: `${caption}\n\n✅ Одобрено, Pro до ${date(until, "ru")}` });
     } else {
       await reg.update(target, { state: null });
@@ -321,12 +448,15 @@ async function handleAdminCommand(env, msg, text) {
       `📊 Сегодня: ${s.today_requests} вопросов от ${s.today_users} чел.\n\n` +
       `Цена: ${cfg.price_stars} ⭐ / ${cfg.price_rub} ₽ за ${cfg.pro_days} дн.\nБесплатно в день: ${cfg.free_daily}\n` +
       `Пробный Pro: ${cfg.trial_days} дн. · За друга: ${cfg.ref_days} дн.\n` +
+      `Неделя: ${cfg.week_stars} ⭐ / ${cfg.week_rub} ₽ · Семья (${cfg.fam_size} чел.): ${cfg.fam_stars} ⭐ / ${cfg.fam_rub} ₽\n` +
+      `Скидка за серию: ${cfg.disc_pct}% от ${cfg.disc_streak} дней\n` +
       `Реквизиты: ${cfg.pay_details || "не заданы — оплата переводом скрыта"}\n\n` +
       "Команды:\n" +
       "/setpay текст — реквизиты для перевода\n" +
       "/setprice 150 100 — цена в звёздах и рублях\n" +
       "/setdays 30 — срок Pro\n/setfree 10 — бесплатных вопросов в день\n" +
       "/settrial 1 — пробный Pro новым (0 — выкл.)\n/setref 3 — дней Pro за друга\n" +
+      "/setweek 50 50 — неделя: звёзды и рубли\n/setfam 400 300 5 — семья: звёзды, рубли, человек\n/setdisc 20 7 — скидка % за серию N дней (0 — выкл.)\n" +
       "/givepro ID 30 — выдать Pro\n/takepro ID — забрать Pro\n" +
       "/addpromo КОД 7 100 — промокод на 7 дней, 100 активаций\n/delpromo КОД · /promos — список\n" +
       "/broadcast текст — рассылка всем");
@@ -349,6 +479,19 @@ async function handleAdminCommand(env, msg, text) {
   if (cmd === "/setfree" && int(args[0]) >= 0) { await reg.setConfig({ free_daily: int(args[0]) }); return ok(`Бесплатных вопросов в день: ${int(args[0])}`); }
   if (cmd === "/settrial" && int(args[0]) >= 0) { await reg.setConfig({ trial_days: int(args[0]) }); return ok(`Пробный Pro: ${int(args[0])} дн.`); }
   if (cmd === "/setref" && int(args[0]) >= 0) { await reg.setConfig({ ref_days: int(args[0]) }); return ok(`За друга: ${int(args[0])} дн. Pro`); }
+  if (cmd === "/setweek" && int(args[0]) > 0 && int(args[1]) > 0) {
+    await reg.setConfig({ week_stars: int(args[0]), week_rub: int(args[1]) });
+    return ok(`Неделя: ${int(args[0])} ⭐ / ${int(args[1])} ₽`);
+  }
+  if (cmd === "/setfam" && int(args[0]) > 0 && int(args[1]) > 0) {
+    const size = Math.min(Math.max(int(args[2]) || 5, 2), 50);
+    await reg.setConfig({ fam_stars: int(args[0]), fam_rub: int(args[1]), fam_size: size });
+    return ok(`Семья: ${int(args[0])} ⭐ / ${int(args[1])} ₽ на ${size} чел.`);
+  }
+  if (cmd === "/setdisc" && int(args[0]) >= 0) {
+    await reg.setConfig({ disc_pct: Math.min(int(args[0]), 90), disc_streak: int(args[1]) || 7 });
+    return ok(`Скидка ${int(args[0])}% за серию от ${int(args[1]) || 7} дней`);
+  }
   if (cmd === "/givepro" && Number(args[0])) {
     const until = await reg.grantPro(Number(args[0]), int(args[1]) || cfg.pro_days);
     const tst = await reg.status(Number(args[0]));
@@ -374,7 +517,7 @@ async function handleAdminCommand(env, msg, text) {
 
 // ---------- сообщения ----------
 
-const ADMIN_CMDS = /^\/(admin|setpay|setprice|setdays|setfree|settrial|setref|givepro|takepro|addpromo|delpromo|promos|broadcast)(@\w+)?\b/;
+const ADMIN_CMDS = /^\/(admin|setpay|setprice|setdays|setfree|settrial|setref|setweek|setfam|setdisc|givepro|takepro|addpromo|delpromo|promos|broadcast)(@\w+)?\b/;
 
 async function handleMessage(env, msg, origin) {
   const chatId = msg.chat.id;
@@ -388,9 +531,9 @@ async function handleMessage(env, msg, origin) {
   const lang = langOf(st);
 
   if (msg.successful_payment) {
-    if (String(msg.successful_payment.invoice_payload || "").startsWith("gift:")) return sendGift(env, chatId, from.id, lang);
-    const until = await reg.grantPro(from.id, st.pro_days);
-    return send(env, chatId, t(lang, "paid", date(until, lang)), { reply_markup: mainKeyboard(lang) });
+    const kind = String(msg.successful_payment.invoice_payload || "").split(":")[0];
+    if (kind === "gift") return sendGift(env, chatId, from.id, lang);
+    return grantKind(env, chatId, from.id, lang, kind === "pro" ? "month" : kindOf(kind), st);
   }
 
   // /start [ref_ID]
@@ -401,6 +544,19 @@ async function handleMessage(env, msg, origin) {
       if (r) await send(env, r.refId, t(r.lang, "ref_bonus", date(r.until, r.lang)));
     }
     if (payload.startsWith("gift_")) await redeem(env, reg, chatId, from.id, lang, payload.slice(5), from);
+    if (!st.lang) await reg.update(from.id, { lang });
+    if (payload.startsWith("duel_") || payload.startsWith("ct_")) {
+      await send(env, chatId, t(lang, "menu_hint"), { reply_markup: mainKeyboard(lang) });
+      return enqueueFree(env, chatId, st, { type: "challenge", chatId, userId: from.id, cid: payload.split("_")[1] });
+    }
+    if (payload.startsWith("par_")) {
+      const r = await reg.linkParent(payload.slice(4), from.id);
+      if (!r) return send(env, chatId, t(lang, "parent_bad"));
+      await send(env, r.childId, t(r.lang, "parent_child", fullName(from)));
+      await send(env, chatId, t(lang, "parent_linked", r.name));
+      const rep = await reg.report(r.childId);
+      return send(env, chatId, t(lang, "report", rep), { parse_mode: "HTML", reply_markup: mainKeyboard(lang) });
+    }
     if (!st.lang) await reg.update(from.id, { lang });
     if (st.plan === "pro" && !st.trial) {
       await send(env, chatId, t(lang, "welcome_back", date(st.pro_until, lang)),
@@ -419,7 +575,10 @@ async function handleMessage(env, msg, origin) {
   const action = menuAction(text) || { quiz: "quiz", check: "check", summary: "summary", exam: "exam", pro: "pro", buy: "pro",
     invite: "invite", ref: "invite", lang: "lang", language: "lang", help: "help", menu: "ask", me: "progress", profile: "progress",
     progress: "progress", plan: "plan", top: "top", review: "review", mock: "mock", essay: "essay", cards: "cards", steps: "steps",
-    tutor: "steps", gift: "gift", remind: "remind", plot: "plot", subject: "subject", subjects: "subject", mytests: "mytests", tests: "mytests" }[cmd] || null;
+    tutor: "steps", gift: "gift", remind: "remind", plot: "plot", subject: "subject", subjects: "subject", mytests: "mytests", tests: "mytests",
+    formulas: "formulas", f: "formulas", hw: "hw", homework: "hw", dz: "hw", duel: "duel", daily: "daily", day: "daily", report: "report",
+    teacher: "teacher", classtest: "teacher", classes: "classes", results: "classes", parent: "parent", parents: "parent",
+    note: "note", notes: "notes", dark: "dark" }[cmd] || null;
   const arg = cmd ? text.replace(/^\/\S+\s*/, "").trim() : "";
 
   if (action) await reg.update(from.id, { state: null });
@@ -435,7 +594,30 @@ async function handleMessage(env, msg, origin) {
     case "check": await reg.update(from.id, { state: "check" }); return send(env, chatId, t(lang, "check_ask"));
     case "summary": await reg.update(from.id, { state: "summary" }); return send(env, chatId, t(lang, "summary_ask"));
     case "exam": return send(env, chatId, t(lang, "exam_choose", st.exam ? EXAMS[st.exam]?.[lang] : ""), { reply_markup: examKeyboard(lang) });
-    case "pro": return send(env, chatId, t(lang, "pro_text", st), { reply_markup: proKeyboard(lang, st) });
+    case "pro": return send(env, chatId, proText(lang, st), { parse_mode: "HTML", reply_markup: proKeyboard(lang, st) });
+    case "formulas":
+      if (arg) return enqueueJob(env, chatId, from, lang, { type: "ask", msg: { ...msg, text: arg }, task: "formulas" });
+      await reg.update(from.id, { state: "formulas_input" }); return send(env, chatId, t(lang, "formulas_ask"));
+    case "hw":
+      if (arg) return saveHw(env, chatId, from, lang, st, arg);
+      return showHw(env, chatId, from.id, lang);
+    case "duel":
+      if (arg) return startChallenge(env, chatId, from, lang, st, "duel", arg);
+      await reg.update(from.id, { state: "duel_topic" }); return send(env, chatId, t(lang, "duel_ask"));
+    case "teacher":
+      if (arg) return startChallenge(env, chatId, from, lang, st, "class", arg);
+      await reg.update(from.id, { state: "class_topic" }); return send(env, chatId, t(lang, "teacher_ask"));
+    case "classes": return showClasses(env, chatId, from.id, lang);
+    case "daily": return sendDayTask(env, chatId, from.id, lang);
+    case "report": return showReport(env, chatId, from.id, lang);
+    case "parent":
+      if (/^(off|выкл|вимк|stop)/i.test(arg)) { await reg.unlinkParents(from.id); return send(env, chatId, t(lang, "parent_off")); }
+      return send(env, chatId, t(lang, "parent_link", `https://t.me/${await getBotUsername(env)}?start=par_${await reg.parentLink(from.id)}`));
+    case "note":
+      if (!arg) return send(env, chatId, t(lang, "note_help"));
+      { const subj = await chat(env, chatId).getSubject(); await reg.addNote(from.id, subj, arg); return send(env, chatId, t(lang, "note_saved", subj), { parse_mode: "HTML" }); }
+    case "notes": return showNotes(env, chatId, from.id, lang);
+    case "dark": return send(env, chatId, t(lang, (await reg.setDark(from.id)) ? "dark_on" : "dark_off"));
     case "invite": return send(env, chatId, t(lang, "invite", await refLink(env, from.id), st.refs));
     case "lang": return send(env, chatId, t(lang, "lang_choose"), { reply_markup: langKeyboard });
     case "progress": return showProfile(env, chatId, from.id, lang);
@@ -472,10 +654,11 @@ async function handleMessage(env, msg, origin) {
     const cfg = await reg.getConfig();
     if (!cfg.admin_id) return send(env, chatId, t(lang, "no_admin"));
     const fileId = msg.photo ? msg.photo[msg.photo.length - 1].file_id : msg.document.file_id;
+    const kind = kindOf(st.pay_kind);
     const r = await notifyAdminReceipt(env, cfg, from, (caption, reply_markup) =>
       msg.photo
         ? tg(env, "sendPhoto", { chat_id: cfg.admin_id, photo: fileId, caption, reply_markup })
-        : tg(env, "sendDocument", { chat_id: cfg.admin_id, document: fileId, caption, reply_markup }));
+        : tg(env, "sendDocument", { chat_id: cfg.admin_id, document: fileId, caption, reply_markup }), kind, KIND[kind](st).rub);
     if (!r.ok) return send(env, chatId, t(lang, "receipt_fail"));
     await reg.update(from.id, { state: "receipt_sent" });
     return send(env, chatId, t(lang, "receipt_ok"));
@@ -487,6 +670,24 @@ async function handleMessage(env, msg, origin) {
   if (st.state === "plan_input" && text && !text.startsWith("/")) {
     await reg.update(from.id, { state: null });
     return enqueueJob(env, chatId, from, lang, { type: "plan", chatId, userId: from.id, text: text.slice(0, 2000) });
+  }
+  if (st.state === "formulas_input" && text && !text.startsWith("/")) {
+    await reg.update(from.id, { state: null });
+    return enqueueJob(env, chatId, from, lang, { type: "ask", msg, task: "formulas" });
+  }
+  if (st.state === "hw_input" && text && !text.startsWith("/")) {
+    await reg.update(from.id, { state: null });
+    return saveHw(env, chatId, from, lang, st, text);
+  }
+  if ((st.state === "duel_topic" || st.state === "class_topic") && text && !text.startsWith("/")) {
+    await reg.update(from.id, { state: null });
+    return startChallenge(env, chatId, from, lang, st, st.state === "duel_topic" ? "duel" : "class", text);
+  }
+  const nm = text.match(NOTE_RE);
+  if (nm && !st.state) {
+    const subj = await chat(env, chatId).getSubject();
+    await reg.addNote(from.id, subj, nm[1]);
+    return send(env, chatId, t(lang, "note_saved", subj), { parse_mode: "HTML" });
   }
   if (st.state === "cards_topic" && text && !text.startsWith("/")) {
     await reg.update(from.id, { state: null });
@@ -515,9 +716,28 @@ async function handleMessage(env, msg, origin) {
 async function handlePollAnswer(env, pa) {
   const userId = pa.user?.id;
   if (!userId) return;
-  const r = await registry(env).quizAnswer(pa.poll_id, userId, pa.option_ids);
+  const reg = registry(env);
+  const r = await reg.quizAnswer(pa.poll_id, userId, pa.option_ids);
   if (!r) return;
   if (r.milestone) await send(env, r.chat, t(r.lang, "streak_up", r.milestone));
+  if (r.daytask) return send(env, r.chat, t(r.lang, r.right ? "daytask_right" : "daytask_wrong"));
+  if (r.done && r.cid) {
+    const c = await reg.finishChallenge(r.cid, userId, r.name, r.correct, r.total);
+    if (!c) return;
+    if (c.kind === "class") {
+      await send(env, r.chat, t(r.lang, "class_done", r.correct, r.total));
+      const ost = await reg.status(c.owner);
+      return send(env, c.owner, t(langOf(ost), "class_new", r.name, r.correct, r.total, c.topic), { parse_mode: "HTML",
+        reply_markup: { inline_keyboard: [[{ text: t(langOf(ost), "btn_results"), callback_data: `cres:${c.id}` }]] } });
+    }
+    // дуэль: таблица всем участникам
+    if (c.results.length < 2) return send(env, r.chat, t(r.lang, "quiz_result", r.correct, r.total) + "\n\n" + t(r.lang, "duel_wait"));
+    for (const p of c.results) {
+      const pst = await reg.status(p.id);
+      await send(env, p.id, t(langOf(pst), "duel_board", c.topic, c.results), { parse_mode: "HTML" });
+    }
+    return;
+  }
   if (r.done) {
     const extra = t(r.lang, "quiz_points", r.points) + (r.correct < r.total && r.mistakes ? t(r.lang, "quiz_mistakes", r.mistakes) : "");
     await send(env, r.chat, t(r.lang, "quiz_result", r.correct, r.total) + extra);
@@ -597,7 +817,7 @@ async function api(request, env, path) {
 
   if (path === "/api/quizresult") {
     const r = await reg.recordQuiz(user.id, {
-      correct: body.correct, total: body.total, mock: Boolean(body.mock),
+      correct: body.correct, total: body.total, mock: Boolean(body.mock), topic: typeof body.topic === "string" ? body.topic.slice(0, 80) : "",
       wrong: Array.isArray(body.wrong) ? body.wrong : [], review_ok: body.review_ok || [], review_bad: body.review_bad || [],
     });
     if (r.milestone) await send(env, user.id, t(lang, "streak_up", r.milestone));
@@ -661,19 +881,20 @@ async function api(request, env, path) {
     if (LANGS.includes(body.lang)) patch.lang = body.lang;
     if (body.exam === null || EXAMS[body.exam]) patch.exam = body.exam;
     if (typeof body.tutor === "boolean") patch.tutor = body.tutor;
+    if (typeof body.dark === "boolean") patch.dark = body.dark;
     await reg.update(user.id, patch);
     return Response.json({ ok: true });
   }
 
   if (path === "/api/invoice") {
-    const r = await tg(env, "createInvoiceLink", invoiceParams(st, user.id, Boolean(body.gift)));
+    const r = await tg(env, "createInvoiceLink", invoiceParams(st, user.id, body.gift ? "gift" : kindOf(body.kind)));
     return r.ok ? Response.json({ link: r.result }) : Response.json({ error: t(lang, "error") }, { status: 500 });
   }
 
   if (path === "/api/card") {
     const cfg = await reg.getConfig();
     if (!cfg.pay_details) return Response.json({ error: t(lang, "card_unavailable") }, { status: 400 });
-    return Response.json({ details: cfg.pay_details, price_rub: cfg.price_rub });
+    return Response.json({ details: cfg.pay_details, price_rub: KIND[kindOf(body.kind)](st).rub });
   }
 
   if (path === "/api/receipt") {
@@ -682,7 +903,8 @@ async function api(request, env, path) {
     if (typeof body.image !== "string" || !body.image.startsWith("data:image/") || body.image.length > 12e6) {
       return Response.json({ error: t(lang, "receipt_fail") }, { status: 400 });
     }
-    const r = await notifyAdminReceipt(env, cfg, user, (caption, markup) => sendPhotoDataUrl(env, cfg.admin_id, body.image, caption, markup));
+    const kind = kindOf(body.kind);
+    const r = await notifyAdminReceipt(env, cfg, user, (caption, markup) => sendPhotoDataUrl(env, cfg.admin_id, body.image, caption, markup), kind, KIND[kind](st).rub);
     if (!r.ok) return Response.json({ error: t(lang, "receipt_fail") }, { status: 500 });
     await reg.update(user.id, { state: "receipt_sent" });
     return Response.json({ ok: true });
@@ -692,6 +914,69 @@ async function api(request, env, path) {
     const r = await reg.redeemPromo(user.id, String(body.code || ""));
     return r.ok ? Response.json({ ok: true, text: t(lang, "promo_ok", date(r.until, lang)) })
       : Response.json({ error: t(lang, r.reason === "used" ? "promo_used" : "promo_bad") }, { status: 400 });
+  }
+
+  // Страница с задачами: список заданий на фото.
+  if (path === "/api/tasks") {
+    if (typeof body.image !== "string" || !body.image.startsWith("data:image/") || body.image.length > 12e6) return Response.json({ tasks: [] });
+    try { return Response.json({ tasks: await listTasks(env, body.image) }); } catch (e) { console.error("api tasks", e?.message); return Response.json({ tasks: [] }); }
+  }
+
+  if (path === "/api/hw") {
+    if (body.text) {
+      const c = await reg.consume(user.id, user);
+      if (!c.ok) return Response.json({ error: "limit" }, { status: 402 });
+      try {
+        const items = await makeHomework(env, { plan: c.plan, lang }, String(body.text));
+        if (!items.length) return Response.json({ error: t(lang, "hw_fail") }, { status: 400 });
+        await reg.addHw(user.id, items);
+      } catch (e) { console.error("api hw", e?.message); return Response.json({ error: t(lang, isLimitError(e) ? "ai_busy" : "hw_fail") }, { status: 503 }); }
+    }
+    if (Number.isInteger(body.done)) await reg.hwDone(user.id, body.done);
+    if (body.clear) await reg.hwDone(user.id, 0, true);
+    return Response.json({ hw: await reg.getHw(user.id) });
+  }
+
+  // Дуэль / тест для класса из сохранённого теста; результаты; список.
+  if (path === "/api/challenge") {
+    if (body.testId) {
+      const test = await reg.getTest(user.id, String(body.testId));
+      if (!test?.quiz?.length) return Response.json({ error: t(lang, "duel_gone") }, { status: 404 });
+      const kind = body.kind === "class" ? "class" : "duel";
+      const cid = await reg.createChallenge(kind, user.id, fullName(user), test.topic, test.quiz);
+      if (kind === "duel" && body.score) await reg.finishChallenge(cid, user.id, fullName(user).split(" ")[0], Number(body.score.correct) || 0, Number(body.score.total) || test.quiz.length);
+      return Response.json({ id: cid, link: `https://t.me/${await getBotUsername(env)}?start=${kind === "class" ? "ct" : "duel"}_${cid}`,
+        share_text: t(lang, kind === "class" ? "class_share_text" : "duel_share_text") });
+    }
+    if (body.id) {
+      const c = await reg.getChallenge(String(body.id));
+      if (!c || c.owner !== user.id) return Response.json({ error: t(lang, "duel_gone") }, { status: 404 });
+      return Response.json({ topic: c.topic, kind: c.kind, results: c.results.map(({ name, correct, total, ts }) => ({ name, correct, total, ts })) });
+    }
+    return Response.json({ list: await reg.listChallenges(user.id) });
+  }
+
+  if (path === "/api/daytask") {
+    if (Number.isInteger(body.answer)) return Response.json(await reg.answerDayTask(user.id, body.answer, lang));
+    const dt = await reg.getDayTask(lang);
+    if (!dt) return Response.json({ error: t(lang, "daytask_none") }, { status: 503 });
+    const done = await reg.dayTaskDone(user.id);
+    return Response.json({ subject: dt.subject, question: dt.q.question, options: dt.q.options, done,
+      ...(done ? { correct: dt.q.correct, explanation: dt.q.explanation } : {}) });
+  }
+
+  if (path === "/api/report") return Response.json({ report: await reg.report(user.id) });
+
+  if (path === "/api/parent") {
+    if (body.off) { await reg.unlinkParents(user.id); return Response.json({ ok: true, text: t(lang, "parent_off") }); }
+    return Response.json({ link: `https://t.me/${await getBotUsername(env)}?start=par_${await reg.parentLink(user.id)}` });
+  }
+
+  if (path === "/api/notes") {
+    const subject = typeof body.subject === "string" && body.subject ? body.subject.slice(0, 40) : null;
+    if (body.add) await reg.addNote(user.id, subject, String(body.add).slice(0, 300));
+    if (body.clear) await reg.clearNotes(user.id, subject);
+    return Response.json({ notes: await reg.getNotes(user.id, subject) });
   }
 
   if (path === "/api/mytests") {
@@ -720,7 +1005,9 @@ async function api(request, env, path) {
   if (path === "/api/solve") {
     const history = (Array.isArray(body.messages) ? body.messages : []).slice(-20);
     if (!history.length || history[history.length - 1].role !== "user") return Response.json({ error: t(lang, "error") }, { status: 400 });
-    const task = ["simpler", "similar", "check", "summary", "tutor", "essay"].includes(body.task) ? body.task : null;
+    const task = ["simpler", "similar", "check", "summary", "tutor", "essay", "kid", "uni", "formulas"].includes(body.task) ? body.task : null;
+    const subject = typeof body.subject === "string" && body.subject ? body.subject.slice(0, 40) : null;
+    const notes = await reg.getNotes(user.id, subject).catch(() => []);
     const c = await reg.consume(user.id, user);
     if (!c.ok) return Response.json({ error: "limit" }, { status: 402 });
     const messages = history.map((m, i) => {
@@ -730,7 +1017,7 @@ async function api(request, env, path) {
       return img ? { role, content: [{ type: "text", text }, { type: "image_url", image_url: { url: body.image } }] } : { role, content: text };
     });
     try {
-      const full = await solve(env, { plan: c.plan, lang, exam: c.exam, task }, messages);
+      const full = await solve(env, { plan: c.plan, lang, exam: c.exam, task, subject: subject || undefined, notes }, messages);
       const { text, svgs } = extractSvgs(expandPlots(full, lang));
       return Response.json({ answer: text, full, svgs: svgs.map(sanitize), plan: c.plan, left: c.left });
     } catch (e) {
@@ -750,17 +1037,23 @@ async function webhookSecret(env) {
 }
 
 const COMMANDS = {
-  ru: [["start", "Главное меню"], ["subject", "📚 Выбрать предмет (свой чат)"], ["quiz", "🧠 Тест на любую тему"], ["mytests", "🗂 Мои тесты"], ["review", "🔁 Повторить ошибки"], ["mock", "🎯 Пробный вариант"], ["plan", "📅 План подготовки"],
+  ru: [["start", "Главное меню"], ["subject", "📚 Выбрать предмет (свой чат)"], ["quiz", "🧠 Тест на любую тему"], ["mytests", "🗂 Мои тесты"],
+    ["hw", "📝 Домашка на завтра"], ["duel", "⚔️ Дуэль с другом"], ["daily", "🌅 Задача дня"], ["formulas", "📐 Справочник формул"], ["report", "📊 Отчёт за неделю"],
+    ["teacher", "👩‍🏫 Тест для класса"], ["classes", "📋 Результаты класса и дуэлей"], ["parent", "👨‍👩‍👧 Отчёты родителям"], ["note", "📌 Запомнить заметку"], ["notes", "📌 Мои заметки"], ["dark", "🌙 Тёмные графики"], ["review", "🔁 Повторить ошибки"], ["mock", "🎯 Пробный вариант"], ["plan", "📅 План подготовки"],
     ["steps", "🪜 Режим «по шагам»"], ["check", "✅ Проверить ДЗ"], ["essay", "✍️ Проверить сочинение"], ["summary", "📝 Конспект по фото"],
     ["cards", "🃏 Карточки"], ["plot", "📈 График по формуле"], ["me", "🏆 Мой прогресс"], ["top", "🥇 Рейтинг недели"], ["exam", "🎓 Экзамены"],
     ["pro", "⭐ Pro"], ["gift", "🎁 Подарить Pro"], ["promo", "🎟 Промокод"], ["invite", "🤝 Пригласить друга"], ["lang", "🌐 Язык"],
     ["remind", "🔔 Напоминания"], ["new", "Новый вопрос"], ["status", "Мой тариф"], ["help", "Помощь"]],
-  uk: [["start", "Головне меню"], ["subject", "📚 Обрати предмет (свій чат)"], ["quiz", "🧠 Тест на будь-яку тему"], ["mytests", "🗂 Мої тести"], ["review", "🔁 Повторити помилки"], ["mock", "🎯 Пробний варіант"], ["plan", "📅 План підготовки"],
+  uk: [["start", "Головне меню"], ["subject", "📚 Обрати предмет (свій чат)"], ["quiz", "🧠 Тест на будь-яку тему"], ["mytests", "🗂 Мої тести"],
+    ["hw", "📝 Домашка на завтра"], ["duel", "⚔️ Дуель з другом"], ["daily", "🌅 Задача дня"], ["formulas", "📐 Довідник формул"], ["report", "📊 Звіт за тиждень"],
+    ["teacher", "👩‍🏫 Тест для класу"], ["classes", "📋 Результати класу й дуелей"], ["parent", "👨‍👩‍👧 Звіти батькам"], ["note", "📌 Запам'ятати нотатку"], ["notes", "📌 Мої нотатки"], ["dark", "🌙 Темні графіки"], ["review", "🔁 Повторити помилки"], ["mock", "🎯 Пробний варіант"], ["plan", "📅 План підготовки"],
     ["steps", "🪜 Режим «по кроках»"], ["check", "✅ Перевірити ДЗ"], ["essay", "✍️ Перевірити твір"], ["summary", "📝 Конспект з фото"],
     ["cards", "🃏 Картки"], ["plot", "📈 Графік за формулою"], ["me", "🏆 Мій прогрес"], ["top", "🥇 Рейтинг тижня"], ["exam", "🎓 Іспити"],
     ["pro", "⭐ Pro"], ["gift", "🎁 Подарувати Pro"], ["promo", "🎟 Промокод"], ["invite", "🤝 Запросити друга"], ["lang", "🌐 Мова"],
     ["remind", "🔔 Нагадування"], ["new", "Нове питання"], ["status", "Мій тариф"], ["help", "Допомога"]],
-  en: [["start", "Main menu"], ["subject", "📚 Pick a subject (own chat)"], ["quiz", "🧠 Test on any topic"], ["mytests", "🗂 My tests"], ["review", "🔁 Review mistakes"], ["mock", "🎯 Mock exam"], ["plan", "📅 Study plan"],
+  en: [["start", "Main menu"], ["subject", "📚 Pick a subject (own chat)"], ["quiz", "🧠 Test on any topic"], ["mytests", "🗂 My tests"],
+    ["hw", "📝 Homework for tomorrow"], ["duel", "⚔️ Duel a friend"], ["daily", "🌅 Problem of the day"], ["formulas", "📐 Formula sheet"], ["report", "📊 Weekly report"],
+    ["teacher", "👩‍🏫 Class test"], ["classes", "📋 Class & duel results"], ["parent", "👨‍👩‍👧 Reports to parents"], ["note", "📌 Save a note"], ["notes", "📌 My notes"], ["dark", "🌙 Dark graphs"], ["review", "🔁 Review mistakes"], ["mock", "🎯 Mock exam"], ["plan", "📅 Study plan"],
     ["steps", "🪜 Step-by-step mode"], ["check", "✅ Check homework"], ["essay", "✍️ Check an essay"], ["summary", "📝 Notes from photo"],
     ["cards", "🃏 Flashcards"], ["plot", "📈 Plot a function"], ["me", "🏆 My progress"], ["top", "🥇 Weekly leaderboard"], ["exam", "🎓 Exams"],
     ["pro", "⭐ Pro"], ["gift", "🎁 Gift Pro"], ["promo", "🎟 Promo code"], ["invite", "🤝 Invite a friend"], ["lang", "🌐 Language"],
@@ -791,9 +1084,17 @@ async function setup(env, origin) {
 }
 
 export default {
-  // Раз в день (wrangler.jsonc → triggers.crons): напоминания о плане, ошибках и серии.
+  // Расписание (wrangler.jsonc → triggers.crons): утром — задача дня; вечером — домашка, план, ошибки, серия; в воскресенье — недельный отчёт.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(registry(env).daily().then((n) => console.log("daily reminders queued:", n)));
+    const reg = registry(env);
+    if (event.cron === "0 6 * * *") {
+      ctx.waitUntil(reg.morning().then((n) => console.log("day task queued:", n)));
+      return;
+    }
+    ctx.waitUntil((async () => {
+      console.log("daily reminders queued:", await reg.daily());
+      if (new Date().getUTCDay() === 0) console.log("weekly reports queued:", await reg.weekly());
+    })());
   },
 
   async fetch(request, env) {

@@ -1,9 +1,9 @@
 // Один Durable Object на чат: очередь заданий и история диалога.
 // Каждое задание обрабатывается в отдельном вызове alarm() — так не упираемся в лимит 50 запросов на вызов.
 import { DurableObject } from "cloudflare:workers";
-import { solve, makeQuiz, makeCards, makePlan, speak, transcribe, isLimitError } from "./ai.js";
+import { solve, makeQuiz, makeCards, makePlan, speak, transcribe, isLimitError, listTasks } from "./ai.js";
 import { tg, sendLong, downloadFile, sendBytes, sendDocGroup } from "./telegram.js";
-import { extractSvgs, svgToPng, svgToDxf, sanitize } from "./svg.js";
+import { extractSvgs, svgToPng, svgToDxf, sanitize, darkSvg } from "./svg.js";
 import { expandPlots, parseSpec, plotSvg } from "./plot.js";
 import { makePdf } from "./pdf.js";
 import { t, date } from "./i18n.js";
@@ -14,7 +14,16 @@ const registry = (env) => env.REGISTRY.get(env.REGISTRY.idFromName("global"));
 const MAX_HISTORY = 20;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
-const ACTION_TEXT = { simpler: "Объясни проще, пожалуйста.", similar: "Дай похожую задачу для тренировки." };
+const ACTION_TEXT = { simpler: "Объясни проще, пожалуйста.", similar: "Дай похожую задачу для тренировки.",
+  kid: "Объясни это как для 5 класса.", uni: "Объясни это на уровне студента." };
+// В подписи уже указано, какую задачу решать, — список задач не нужен.
+const NAMES_TASK = /\d|№|#|задач|завдан|упр|вправ|task|exercise|все|всі|all/i;
+
+let botName = null;
+async function botUsername(env) {
+  if (!botName) botName = (await tg(env, "getMe", {})).result?.username || "qarek_bot";
+  return botName;
+}
 
 class UserError extends Error {}
 
@@ -65,6 +74,7 @@ export class ChatSession extends DurableObject {
     const chatId = job.chatId ?? job.msg?.chat?.id;
     try {
       if (job.type === "quiz") await this.runQuiz(job);
+      else if (job.type === "challenge") await this.runChallenge(job);
       else if (job.type === "review") await this.runReview(job);
       else if (job.type === "plan") await this.runPlan(job);
       else if (job.type === "cards") await this.runCards(job, job.text);
@@ -162,6 +172,7 @@ export class ChatSession extends DurableObject {
   answerButtons(lang, group) {
     const rows = [[{ text: t(lang, "btn_simpler"), callback_data: "act:simpler" }, { text: t(lang, "btn_similar"), callback_data: "act:similar" }]];
     if (group) return { inline_keyboard: rows };
+    rows.push([{ text: t(lang, "btn_kid"), callback_data: "act:kid" }, { text: t(lang, "btn_uni"), callback_data: "act:uni" }]);
     rows.push([{ text: t(lang, "btn_check"), callback_data: "act:check" }, { text: t(lang, "btn_pdf"), callback_data: "act:pdf" }]);
     rows.push(lang === "en"
       ? [{ text: t(lang, "btn_cards"), callback_data: "act:cards" }, { text: t(lang, "btn_tts"), callback_data: "act:tts" }]
@@ -176,6 +187,14 @@ export class ChatSession extends DurableObject {
     let entry;
     if (job.type === "action") {
       entry = { role: "user", text: ACTION_TEXT[job.action] };
+    } else if (job.type === "page") {
+      // выбрана задача со страницы
+      const page = await this.ctx.storage.get("page");
+      if (!page || Date.now() - page.ts > 24 * 3600 * 1000) { await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "page_gone") }); return; }
+      const item = job.n === "all" ? null : page.tasks[Number(job.n)];
+      const what = item ? `Реши ТОЛЬКО задание ${item.n}${item.text ? ` («${item.text}»)` : ""} с этого фото. Остальные не решай.`
+        : `Реши по порядку все задания с этого фото: ${page.tasks.map((x) => x.n).join(", ")}. Каждое — с заголовком «Задание N».`;
+      entry = { role: "user", text: `${page.caption ? page.caption + "\n" : ""}${what}`, file: page.file };
     } else {
       const parsed = await this.parseMessage(job.msg, lang);
       if (parsed.error) {
@@ -183,6 +202,10 @@ export class ChatSession extends DurableObject {
         return;
       }
       entry = parsed.entry;
+      // Фото страницы без номера задачи — сначала спрашиваем, какую решать.
+      if (entry.file && entry.file.mime !== "application/pdf" && !ctx.group && !ctx.task && !NAMES_TASK.test(job.msg.caption || "")) {
+        if (await this.offerPageTasks(chatId, entry, job.msg.caption || "", lang)) return;
+      }
     }
 
     const stopTyping = this.startTyping(chatId);
@@ -194,7 +217,8 @@ export class ChatSession extends DurableObject {
       const history = (await this.ctx.storage.get(hk)) || [];
       history.push(entry);
       const task = job.type === "action" ? job.action : ctx.task;
-      answer = await solve(this.env, { ...ctx, task, subject }, await this.buildMessages(history, lang));
+      const notes = ctx.uid && !ctx.group ? await registry(this.env).getNotes(ctx.uid, subject).catch(() => []) : [];
+      answer = await solve(this.env, { ...ctx, task, subject, notes }, await this.buildMessages(history, lang));
       history.push({ role: "assistant", text: answer.slice(0, 20000) });
       while (history.length > MAX_HISTORY || (history.length && history[0].role !== "user")) history.shift();
       await this.ctx.storage.put(hk, history);
@@ -214,16 +238,46 @@ export class ChatSession extends DurableObject {
     const { text, svgs } = extractSvgs(expandPlots(answer, lang));
     const buttons = this.answerButtons(lang, ctx.group);
     if (text) await sendLong(this.env, chatId, text, svgs.length ? {} : { reply_markup: buttons });
-    for (let i = 0; i < Math.min(svgs.length, 2); i++) await this.sendDrawing(chatId, svgs[i], i + 1, lang);
+    for (let i = 0; i < Math.min(svgs.length, 2); i++) await this.sendDrawing(chatId, svgs[i], i + 1, lang, ctx.dark);
     if (svgs.length) await tg(this.env, "sendMessage", { chat_id: chatId, text: "👇", reply_markup: buttons });
+    // справочник формул — сразу и PDF
+    if (ctx.task === "formulas") {
+      try {
+        const pdf = await answerPdf(answer, job.msg?.text || "", lang);
+        await sendBytes(this.env, "sendDocument", "document", chatId, pdf, "formuly.pdf", "application/pdf", t(lang, "pdf_caption"));
+      } catch (e) { console.error("formulas pdf", e?.message); }
+    }
+  }
+
+  // Ищем задачи на фото; если их несколько — кнопки «какую решить». true — если спросили.
+  async offerPageTasks(chatId, entry, caption, lang) {
+    try {
+      const { data, size } = await downloadFile(this.env, entry.file.id);
+      if (size > MAX_IMAGE_BYTES) return false;
+      const tasks = await listTasks(this.env, `data:${entry.file.mime};base64,${data}`);
+      if (tasks.length < 2) return false;
+      await this.ctx.storage.put("page", { file: entry.file, caption, tasks, ts: Date.now() });
+      const rows = [];
+      tasks.forEach((x, i) => {
+        const b = { text: `№${x.n}${x.text ? " · " + x.text : ""}`.slice(0, 40), callback_data: `pg:${i}` };
+        if (!rows.length || rows[rows.length - 1].length >= 2) rows.push([b]); else rows[rows.length - 1].push(b);
+      });
+      rows.push([{ text: t(lang, "btn_page_all"), callback_data: "pg:all" }]);
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "page_found", tasks.length), reply_markup: { inline_keyboard: rows } });
+      return true;
+    } catch (e) {
+      console.error("page tasks", e?.message);
+      return false;
+    }
   }
 
   // Чертёж: PNG-картинка + файлы SVG и DXF одним альбомом. График функции — только картинка.
-  async sendDrawing(chatId, svgRaw, n, lang) {
+  async sendDrawing(chatId, svgRaw, n, lang, dark = false) {
     const svg = sanitize(svgRaw);
+    const view = dark ? darkSvg(svg) : svg;
     if (svg.includes('data-plot="1"')) {
       try {
-        const r = await sendBytes(this.env, "sendPhoto", "photo", chatId, await svgToPng(svg), `grafik-${n}.png`, "image/png", t(lang, "plot_caption"));
+        const r = await sendBytes(this.env, "sendPhoto", "photo", chatId, await svgToPng(view), `grafik-${n}.png`, "image/png", t(lang, "plot_caption"));
         if (r.ok) return;
       } catch (e) {
         console.error("plot render failed", e?.message);
@@ -231,7 +285,7 @@ export class ChatSession extends DurableObject {
     }
     let rendered = false;
     try {
-      const png = await svgToPng(svg);
+      const png = await svgToPng(view);
       const r = await sendBytes(this.env, "sendPhoto", "photo", chatId, png, `chertezh-${n}.png`, "image/png", t(lang, "drawing"));
       rendered = r.ok;
     } catch (e) {
@@ -269,6 +323,12 @@ export class ChatSession extends DurableObject {
       await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "quiz_fail") });
       return;
     }
+    const polls = await this.sendPolls(chatId, quiz);
+    await registry(this.env).startQuiz(userId, chatId, polls, "quiz", { topic: topic || (testId ? (await registry(this.env).getTest(userId, testId))?.topic : "") });
+    if (saved && !ctx.group) await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "mytests_saved") });
+  }
+
+  async sendPolls(chatId, quiz) {
     const polls = [];
     for (let i = 0; i < quiz.length; i++) {
       const q = quiz[i];
@@ -283,8 +343,47 @@ export class ChatSession extends DurableObject {
       });
       if (r.ok) polls.push({ id: r.result.poll.id, correct: q.correct, q });
     }
-    await registry(this.env).startQuiz(userId, chatId, polls, "quiz");
-    if (saved && !ctx.group) await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "mytests_saved") });
+    return polls;
+  }
+
+  // Дуэль / тест для класса: создать (job.create) или пройти по ссылке (job.cid).
+  async runChallenge(job) {
+    const { chatId, userId, ctx } = job;
+    const reg = registry(this.env);
+    const lang = ctx.lang;
+    let c;
+    if (job.create) {
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "quiz_wait") });
+      const stop = this.startTyping(chatId);
+      let quiz = [];
+      try { quiz = await makeQuiz(this.env, ctx, job.topic, job.count); } catch (e) { console.error("challenge quiz", e?.message); }
+      stop();
+      if (!quiz.length) { await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "quiz_fail") }); return; }
+      const title = String(job.topic).split("\n")[0].slice(0, 80);
+      const cid = await reg.createChallenge(job.kind, userId, job.name || "🙂", title, quiz);
+      const link = `https://t.me/${await botUsername(this.env)}?start=${job.kind === "class" ? "ct" : "duel"}_${cid}`;
+      const shareText = t(lang, job.kind === "class" ? "class_share_text" : "duel_share_text");
+      const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareText)}`;
+      if (job.kind === "class") {
+        await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "class_ready", link, title, quiz.length), parse_mode: "HTML",
+          reply_markup: { inline_keyboard: [[{ text: t(lang, "btn_share_class"), url: share }], [{ text: t(lang, "btn_results"), callback_data: `cres:${cid}` }]] } });
+        return;
+      }
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "duel_ready", link, title), parse_mode: "HTML",
+        reply_markup: { inline_keyboard: [[{ text: t(lang, "btn_duel_share"), url: share }]] } });
+      c = await reg.getChallenge(cid);
+    } else {
+      c = await reg.getChallenge(job.cid);
+      if (!c) { await tg(this.env, "sendMessage", { chat_id: chatId, text: t(lang, "duel_gone") }); return; }
+      if (c.results.some((r) => r.id === userId)) {
+        await tg(this.env, "sendMessage", { chat_id: chatId, parse_mode: "HTML",
+          text: c.kind === "duel" ? t(lang, "duel_board", c.topic, c.results) : t(lang, "duel_again") });
+        return;
+      }
+      await tg(this.env, "sendMessage", { chat_id: chatId, text: c.kind === "class" ? t(lang, "class_join", c.topic) : t(lang, "duel_join", c.owner_name, c.topic), parse_mode: "HTML" });
+    }
+    const polls = await this.sendPolls(chatId, c.quiz);
+    await reg.startQuiz(userId, chatId, polls, c.kind, { topic: c.topic, cid: c.id });
   }
 
   // Повтор ошибок: вопросы, в которых ошибся раньше, снова приходят викторинами.
@@ -355,7 +454,7 @@ export class ChatSession extends DurableObject {
       await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "plot_fail", e.message) });
       return;
     }
-    const r = await sendBytes(this.env, "sendPhoto", "photo", chatId, await svgToPng(svg), "grafik.png", "image/png", t(ctx.lang, "plot_caption"));
+    const r = await sendBytes(this.env, "sendPhoto", "photo", chatId, await svgToPng(ctx.dark ? darkSvg(svg) : svg), "grafik.png", "image/png", t(ctx.lang, "plot_caption"));
     if (!r.ok) await tg(this.env, "sendMessage", { chat_id: chatId, text: t(ctx.lang, "error") });
   }
 

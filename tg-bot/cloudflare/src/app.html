@@ -159,6 +159,17 @@
   input, select { border: 0; border-radius: 8px; padding: 8px 10px; background: var(--bg); color: var(--text); font: inherit; width: 100%; }
   .result { margin-top: 10px; padding: 9px 10px; background: var(--bg); border-radius: 8px; font-weight: 600; white-space: pre-line; }
   .note { font-size: 12px; color: var(--hint); margin-top: 6px; }
+  html.darkpics .drawing img { filter: invert(0.92) hue-rotate(180deg); background: #fff; }
+  .row2 > * { flex: 1; min-width: 0; }
+  .pcard { background: var(--bg2); border-radius: 14px; padding: 12px; margin: 10px 0; }
+  .pcard h3 { margin: 0 0 8px; font-size: 15px; }
+  .pcard .opt { margin: 6px 0; }
+  .hwrow { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--bg); }
+  .hwrow > div { flex: 1; min-width: 0; } .hwrow small { display: block; color: var(--hint); font-size: 12px; } .hwrow span { display: block; font-size: 14px; }
+  .hwrow button, .mini { border: 0; border-radius: 8px; padding: 5px 9px; background: var(--bg); font-size: 13px; }
+  .tchips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .notechip { display: flex; justify-content: space-between; gap: 6px; background: var(--bg2); border-radius: 8px; padding: 6px 8px; margin: 4px 0; font-size: 13px; }
+  .notechip button { border: 0; background: none; color: var(--hint); }
 </style>
 </head>
 <body>
@@ -208,6 +219,7 @@
 
   <!-- ===== История ===== -->
   <section class="page" id="page-hist">
+    <div style="padding:0 12px 6px"><input class="textin" id="histSearch" style="margin:0"></div>
     <div class="scroll" id="histBox"></div>
   </section>
 
@@ -285,8 +297,11 @@
       <h2>⭐ Pro</h2>
       <div class="sub" id="paySub"></div>
       <div id="payChoose">
+        <div class="note" id="discNote" style="text-align:center;margin:0 0 6px"></div>
         <button class="bigbtn gold" id="payStars"></button>
+        <div class="row2"><button class="bigbtn gold" id="payWeek"></button><button class="bigbtn gold" id="payFam"></button></div>
         <button class="bigbtn main" id="payCard"></button>
+        <div class="row2" id="cardMore"><button class="bigbtn main" id="payCardWeek"></button><button class="bigbtn main" id="payCardFam"></button></div>
         <button class="bigbtn ghost" id="giftBtn" data-i="gift_btn"></button>
         <h4 data-i="promo_h"></h4>
         <div class="inline"><input class="textin" id="promoIn" autocapitalize="characters"><button id="promoBtn" data-i="apply"></button></div>
@@ -329,6 +344,12 @@
         <button data-v="">—</button><button data-v="nmt">🇺🇦 НМТ/ЗНО</button><button data-v="oge" data-i="oge"></button><button data-v="ege" data-i="ege"></button>
       </div>
       <div class="note" data-i="exam_note"></div>
+      <h4 data-i="s_pics"></h4>
+      <div class="seg" id="segPics"><button data-v="light" data-i="pics_light"></button><button data-v="dark" data-i="pics_dark"></button></div>
+      <h4 id="notesH"></h4>
+      <div id="notesList"></div>
+      <div class="inline"><input class="textin" id="noteIn"><button id="noteAdd">+</button></div>
+      <div class="note" data-i="notes_s"></div>
       <button class="bigbtn ghost" data-close data-i="close"></button>
     </div>
   </div>
@@ -589,6 +610,63 @@ const L2 = {
   },
 };
 for (const l of Object.keys(L2)) Object.assign(L[l], L2[l]);
+const L3 = {
+  ru: {
+    m_formulas: "📐 Формулы", ph_formulas: "Предмет и класс: физика 9 класс…", formulas_default: "Справочник формул",
+    a_kid: "👶 Как для 5 класса", a_uni: "🎓 Как для студента", q_kid: "Объясни как для 5 класса", q_uni: "Объясни на уровне студента",
+    page_found: (n) => `📄 На фото задач: ${n}. Какую решить?`, page_all: "✅ Все по порядку", page_q: (n, x) => `Реши ТОЛЬКО задание ${n}${x ? ` («${x}»)` : ""} с этого фото. Остальные не решай.`,
+    page_all_q: (l) => `Реши по порядку все задания с этого фото: ${l}. Каждое — с заголовком «Задание N».`, page_look: "Смотрю, сколько задач на фото… ⏳",
+    dt_h: "🌅 Задача дня", dt_ok: "🎉 Верно! +5 очков", dt_bad: "Не совсем. Завтра будет новая задача!", dt_done: "Сегодняшняя задача решена ✅",
+    hw_h: "📝 Домашка", hw_ph: "Что задали? «завтра алгебра №245, физика §12»", hw_add: "Записать", hw_empty: "Домашки нет — запишите, напомню вечером.", hw_help: "Помочь",
+    hw_q: (s, x) => `Помоги с домашним заданием по предмету «${s}»: ${x}. Если это номер из учебника и условия нет — попроси прислать фото условия.`,
+    rep_h: "📊 Неделя", rep_q: "вопросов", rep_t: "тестов", rep_pct: "верно", rep_weak: "Слабые темы", rep_none: "Слабых тем нет 👍", rep_test: "Тест",
+    ch_h: "⚔️ Дуэли и тесты для класса", ch_none: "Создайте дуэль или тест для класса: вкладка «Тесты» → «Мои тесты» → ⚔️ или 👩‍🏫.", ch_res: "Результаты", ch_nobody: "Пока никто не прошёл",
+    duel_btn: "⚔️ Вызвать друга", class_btn: "👩‍🏫 Классу", ch_made: "Ссылка готова — отправьте её.", ch_hint: "⚔️ — дуэль с другом, 👩‍🏫 — тест для класса с таблицей результатов.",
+    par_h: "👨‍👩‍👧 Родителям", par_btn: "Отправить ссылку родителю", par_s: "Родитель будет каждое воскресенье получать ваш отчёт.", par_off: "Отключить отчёты родителям", par_text: "Подключись к моим отчётам об учёбе:",
+    week_stars: (n) => `⭐ Неделя — ${n} звёзд`, fam_stars: (n, k) => `⭐ Семья (${k}) — ${n} звёзд`, week_card: (n) => `💳 Неделя — ${n} ₽`, fam_card: (n) => `💳 Семья — ${n} ₽`,
+    disc: (p, d) => `🔥 Скидка ${p}% за серию ${d}+ дней!`, disc_hint: (p, d) => `🔥 Держите серию ${d}+ дней — месяц будет со скидкой ${p}%.`,
+    notes_h: (s) => `📌 Заметки для бота${s ? ` · ${s}` : ""}`, notes_ph: "Например: у нас учебник Мерзляка", notes_s: "Бот учитывает их в ответах по выбранному предмету.",
+    s_pics: "🖼 Чертежи и графики", pics_light: "☀️ Светлые", pics_dark: "🌙 Тёмные",
+    hist_search: "🔎 Поиск по истории", hist_nothing: "Ничего не нашлось.",
+  },
+  uk: {
+    m_formulas: "📐 Формули", ph_formulas: "Предмет і клас: фізика 9 клас…", formulas_default: "Довідник формул",
+    a_kid: "👶 Як для 5 класу", a_uni: "🎓 Як для студента", q_kid: "Поясни як для 5 класу", q_uni: "Поясни на рівні студента",
+    page_found: (n) => `📄 На фото задач: ${n}. Яку розв'язати?`, page_all: "✅ Усі по черзі", page_q: (n, x) => `Розв'яжи ЛИШЕ завдання ${n}${x ? ` («${x}»)` : ""} з цього фото. Інші не розв'язуй.`,
+    page_all_q: (l) => `Розв'яжи по черзі всі завдання з цього фото: ${l}. Кожне — із заголовком «Завдання N».`, page_look: "Дивлюся, скільки задач на фото… ⏳",
+    dt_h: "🌅 Задача дня", dt_ok: "🎉 Правильно! +5 очок", dt_bad: "Не зовсім. Завтра буде нова задача!", dt_done: "Сьогоднішню задачу розв'язано ✅",
+    hw_h: "📝 Домашка", hw_ph: "Що задали? «завтра алгебра №245, фізика §12»", hw_add: "Записати", hw_empty: "Домашки немає — запишіть, нагадаю ввечері.", hw_help: "Допомогти",
+    hw_q: (s, x) => `Допоможи з домашнім завданням з предмета «${s}»: ${x}. Якщо це номер з підручника і умови немає — попроси надіслати фото умови.`,
+    rep_h: "📊 Тиждень", rep_q: "питань", rep_t: "тестів", rep_pct: "правильно", rep_weak: "Слабкі теми", rep_none: "Слабких тем немає 👍", rep_test: "Тест",
+    ch_h: "⚔️ Дуелі та тести для класу", ch_none: "Створіть дуель або тест для класу: вкладка «Тести» → «Мої тести» → ⚔️ або 👩‍🏫.", ch_res: "Результати", ch_nobody: "Поки ніхто не пройшов",
+    duel_btn: "⚔️ Викликати друга", class_btn: "👩‍🏫 Класу", ch_made: "Посилання готове — надішліть його.", ch_hint: "⚔️ — дуель з другом, 👩‍🏫 — тест для класу з таблицею результатів.",
+    par_h: "👨‍👩‍👧 Батькам", par_btn: "Надіслати посилання батькам", par_s: "Батьки щонеділі отримуватимуть ваш звіт.", par_off: "Вимкнути звіти батькам", par_text: "Підключись до моїх звітів про навчання:",
+    week_stars: (n) => `⭐ Тиждень — ${n} зірок`, fam_stars: (n, k) => `⭐ Сім'я (${k}) — ${n} зірок`, week_card: (n) => `💳 Тиждень — ${n} ₽`, fam_card: (n) => `💳 Сім'я — ${n} ₽`,
+    disc: (p, d) => `🔥 Знижка ${p}% за серію ${d}+ днів!`, disc_hint: (p, d) => `🔥 Тримайте серію ${d}+ днів — місяць буде зі знижкою ${p}%.`,
+    notes_h: (s) => `📌 Нотатки для бота${s ? ` · ${s}` : ""}`, notes_ph: "Наприклад: у нас підручник Мерзляка", notes_s: "Бот враховує їх у відповідях з обраного предмета.",
+    s_pics: "🖼 Креслення й графіки", pics_light: "☀️ Світлі", pics_dark: "🌙 Темні",
+    hist_search: "🔎 Пошук в історії", hist_nothing: "Нічого не знайшлося.",
+  },
+  en: {
+    m_formulas: "📐 Formulas", ph_formulas: "Subject and grade: physics grade 9…", formulas_default: "Formula sheet",
+    a_kid: "👶 Like I'm 10", a_uni: "🎓 University level", q_kid: "Explain like I'm 10", q_uni: "Explain at university level",
+    page_found: (n) => `📄 ${n} tasks in the photo. Which one?`, page_all: "✅ All in order", page_q: (n, x) => `Solve ONLY task ${n}${x ? ` (“${x}”)` : ""} from this photo. Don't solve the others.`,
+    page_all_q: (l) => `Solve all tasks from this photo in order: ${l}. Head each one “Task N”.`, page_look: "Looking for tasks in the photo… ⏳",
+    dt_h: "🌅 Problem of the day", dt_ok: "🎉 Correct! +5 points", dt_bad: "Not quite. New problem tomorrow!", dt_done: "Today's problem is solved ✅",
+    hw_h: "📝 Homework", hw_ph: "What's assigned? “tomorrow algebra #245, physics §12”", hw_add: "Save", hw_empty: "No homework — save it and I'll remind you in the evening.", hw_help: "Help",
+    hw_q: (s, x) => `Help me with homework in ${s}: ${x}. If it's a textbook number and the task text is missing, ask me for a photo.`,
+    rep_h: "📊 This week", rep_q: "questions", rep_t: "tests", rep_pct: "correct", rep_weak: "Weak topics", rep_none: "No weak topics 👍", rep_test: "Test",
+    ch_h: "⚔️ Duels and class tests", ch_none: "Create a duel or class test: Tests tab → My tests → ⚔️ or 👩‍🏫.", ch_res: "Results", ch_nobody: "Nobody has taken it yet",
+    duel_btn: "⚔️ Challenge a friend", class_btn: "👩‍🏫 For a class", ch_made: "Link ready — send it.", ch_hint: "⚔️ — duel a friend, 👩‍🏫 — class test with a results table.",
+    par_h: "👨‍👩‍👧 Parents", par_btn: "Send a link to a parent", par_s: "They'll get your report every Sunday.", par_off: "Turn off parent reports", par_text: "Follow my study reports:",
+    week_stars: (n) => `⭐ Week — ${n} stars`, fam_stars: (n, k) => `⭐ Family (${k}) — ${n} stars`, week_card: (n) => `💳 Week — ${n} ₽`, fam_card: (n) => `💳 Family — ${n} ₽`,
+    disc: (p, d) => `🔥 ${p}% off for a ${d}+ day streak!`, disc_hint: (p, d) => `🔥 Keep a ${d}+ day streak and the month is ${p}% off.`,
+    notes_h: (s) => `📌 Notes for the bot${s ? ` · ${s}` : ""}`, notes_ph: "E.g. our textbook is Cambridge Maths 8", notes_s: "The bot uses them in answers for the chosen subject.",
+    s_pics: "🖼 Drawings and graphs", pics_light: "☀️ Light", pics_dark: "🌙 Dark",
+    hist_search: "🔎 Search history", hist_nothing: "Nothing found.",
+  },
+};
+for (const l of Object.keys(L3)) Object.assign(L[l], L3[l]);
 
 const LOCALE = { ru: "ru-RU", uk: "uk-UA", en: "en-GB" };
 const userLang = tg?.initDataUnsafe?.user?.language_code || navigator.language || "ru";
@@ -640,7 +718,10 @@ function renderStatus() {
   $("payStars").textContent = t("pay_stars", me.price_stars);
   $("payCard").textContent = t("pay_card", me.price_rub);
   $("step1").textContent = t("step1", me.price_rub);
-  $("payCard").hidden = !me.has_card;
+  $("payCard").hidden = !me.has_card; $("cardMore").hidden = !me.has_card;
+  $("payWeek").textContent = t("week_stars", me.week_stars); $("payFam").textContent = t("fam_stars", me.fam_stars, me.fam_size);
+  $("payCardWeek").textContent = t("week_card", me.week_rub); $("payCardFam").textContent = t("fam_card", me.fam_rub);
+  $("discNote").textContent = me.discount ? t("disc", me.discount, me.disc_streak) : me.disc_pct ? t("disc_hint", me.disc_pct, me.disc_streak) : "";
   $("inviteTxt").textContent = t("invite_txt", me.refs || 0);
   $("refLink").textContent = me.ref_link || "";
   const exam = me.exam ? " · 🎓 " + ({ nmt: "НМТ", oge: lang === "uk" ? "ОДЕ" : "ОГЭ", ege: lang === "uk" ? "ЄДІ" : "ЕГЭ" }[me.exam]) : "";
@@ -670,28 +751,37 @@ $("gear").onclick = () => $("setSheet").classList.add("show");
 $("choosePro").onclick = () => { localStorage.setItem("planChosen", "1"); openPay(); };
 $("chooseFree").onclick = () => { localStorage.setItem("planChosen", "1"); $("planSheet").classList.remove("show"); };
 
-$("payStars").onclick = async () => {
-  const r = await call("/api/invoice");
+let payKind = "month";
+$("payWeek").onclick = () => payStars("week");
+$("payFam").onclick = () => payStars("fam");
+$("payCardWeek").onclick = () => payCard("week");
+$("payCardFam").onclick = () => payCard("fam");
+$("payStars").onclick = () => payStars("month");
+async function payStars(kind) {
+  const r = await call("/api/invoice", { kind });
   if (!r.link) return alertMsg(r.error || t("inv_err"));
   if (tg?.openInvoice) {
     tg.openInvoice(r.link, (status) => {
       if (status === "paid") { $("paySheet").classList.remove("show"); alertMsg(t("paid")); setTimeout(loadMe, 1500); }
     });
   } else location.href = r.link;
-};
-$("payCard").onclick = async () => {
-  const r = await call("/api/card");
+}
+$("payCard").onclick = () => payCard("month");
+async function payCard(kind) {
+  payKind = kind;
+  const r = await call("/api/card", { kind });
+  if (r.price_rub) $("step1").textContent = t("step1", r.price_rub);
   if (!r.details) return alertMsg(r.error || t("card_na"));
   $("cardDetails").textContent = r.details;
   $("payChoose").hidden = true; $("payCardBox").hidden = false;
-};
+}
 $("sendReceipt").onclick = () => $("receiptFile").click();
 $("receiptFile").onchange = async () => {
   const f = $("receiptFile").files[0]; $("receiptFile").value = "";
   if (!f) return;
   $("sendReceipt").disabled = true; $("sendReceipt").textContent = t("sending");
   try {
-    const r = await call("/api/receipt", { image: await compress(f) });
+    const r = await call("/api/receipt", { image: await compress(f), kind: payKind });
     if (r.ok) { $("payCardBox").hidden = true; $("payDone").hidden = false; }
     else alertMsg(r.error || t("err"));
   } catch { alertMsg(t("img_err")); }
@@ -724,6 +814,33 @@ document.querySelectorAll("#segLang button").forEach((b) => b.onclick = () => {
 document.querySelectorAll("#segTheme button").forEach((b) => b.onclick = () => {
   theme = b.dataset.v; localStorage.setItem("theme", theme); applyTheme();
 });
+// тёмные чертежи
+let darkPics = localStorage.getItem("darkpics") === "1";
+function applyPics() { document.documentElement.classList.toggle("darkpics", darkPics); segActive("segPics", darkPics ? "dark" : "light"); }
+document.querySelectorAll("#segPics button").forEach((b) => b.onclick = () => {
+  darkPics = b.dataset.v === "dark"; localStorage.setItem("darkpics", darkPics ? "1" : "0"); applyPics();
+  call("/api/settings", { dark: darkPics });
+});
+// заметки для текущего предмета
+const curSubject = () => (subjectIdx > 0 ? t("subjects")[subjectIdx] : "");
+async function renderNotes(list) {
+  $("notesH").textContent = t("notes_h", curSubject());
+  $("noteIn").placeholder = t("notes_ph");
+  if (!list) list = (await call("/api/notes", { subject: curSubject() }).catch(() => ({}))).notes || [];
+  const box = $("notesList"); box.innerHTML = "";
+  list.forEach((n) => { const d = document.createElement("div"); d.className = "notechip"; d.innerHTML = `<span>📌 ${esc(n)}</span>`; box.appendChild(d); });
+  if (list.length) {
+    const c = document.createElement("button"); c.className = "mini"; c.textContent = "🗑";
+    c.onclick = async () => renderNotes((await call("/api/notes", { subject: curSubject(), clear: true })).notes || []);
+    box.appendChild(c);
+  }
+}
+$("noteAdd").onclick = async () => {
+  const v = $("noteIn").value.trim(); if (!v) return;
+  $("noteIn").value = "";
+  renderNotes((await call("/api/notes", { subject: curSubject(), add: v }).catch(() => ({}))).notes || []);
+};
+$("gear").addEventListener("click", () => renderNotes());
 document.querySelectorAll("#segExam button").forEach((b) => b.onclick = () => {
   const exam = b.dataset.v || null;
   if (me) { me.exam = exam; renderStatus(); }
@@ -752,7 +869,7 @@ function renderSubjects() {
 }
 function renderModes() {
   const box = $("modes"); box.innerHTML = "";
-  ["ask", "tutor", "check", "essay", "summary"].forEach((m) => {
+  ["ask", "tutor", "check", "essay", "summary", "formulas"].forEach((m) => {
     const b = document.createElement("button");
     b.className = "chip" + (m === mode ? " active" : ""); b.textContent = t("m_" + m);
     b.onclick = () => { mode = m; renderModes(); input.focus(); };
@@ -827,6 +944,7 @@ function answerActions() {
   chat.querySelectorAll(".actions").forEach((a) => a.remove());
   const box = document.createElement("div"); box.className = "actions";
   [["a_simpler", () => send({ text: t("q_simpler"), task: "simpler" })],
+   ["a_kid", () => send({ text: t("q_kid"), task: "kid" })], ["a_uni", () => send({ text: t("q_uni"), task: "uni" })],
    ["a_similar", () => send({ text: t("q_similar"), task: "similar" })],
    ["a_check", () => { mode = "check"; renderModes(); input.focus(); }],
    ["a_tts", speakLast], ["a_pdf", pdfLast],
@@ -923,12 +1041,34 @@ $("newtask").onclick = () => {
 async function send(opts = {}) {
   if (busy) return;
   const typed = opts.text ?? input.value.trim();
-  const img = opts.text ? null : image;
+  const img = opts.image || (opts.text ? null : image);
   if (!typed && !img) return;
   const task = opts.task || (mode === "ask" ? null : mode);
-  let text = typed || t({ check: "check_default", summary: "summary_default", tutor: "tutor_default", essay: "essay_default" }[mode] || "photo_default");
+  // Фото страницы без подписи: сначала узнаём, сколько там задач.
+  if (img && !typed && !opts.text && mode === "ask" && !opts.noPage) {
+    busy = true; sendBtn.disabled = true;
+    bubble("user", "", img);
+    input.value = ""; image = null; $("preview").style.display = "none";
+    const wait = bubble("bot typing", t("page_look"));
+    let tasks = [];
+    try { tasks = (await call("/api/tasks", { image: img })).tasks || []; } catch {}
+    wait.remove(); busy = false; sendBtn.disabled = false;
+    if (tasks.length < 2) return send({ image: img, noPage: true, silent: true });
+    const d = bubble("bot", t("page_found", tasks.length));
+    const box = document.createElement("div"); box.className = "tchips";
+    const pick = (text) => { box.remove(); send({ image: img, text, noPage: true, shown: text }); };
+    tasks.forEach((x) => {
+      const b = document.createElement("button"); b.className = "chip"; b.textContent = `${x.n}. ${String(x.text).slice(0, 50)}`;
+      b.onclick = () => pick(t("page_q", x.n, String(x.text).slice(0, 80))); box.appendChild(b);
+    });
+    const all = document.createElement("button"); all.className = "chip"; all.textContent = t("page_all");
+    all.onclick = () => pick(t("page_all_q", tasks.map((x) => x.n).join(", "))); box.appendChild(all);
+    d.after(box); box.scrollIntoView({ block: "end" });
+    return;
+  }
+  let text = typed || t({ check: "check_default", summary: "summary_default", tutor: "tutor_default", essay: "essay_default", formulas: "formulas_default" }[mode] || "photo_default");
   if (subjectIdx > 0 && !opts.text) text = `${t("subj")}: ${t("subjects")[subjectIdx]}.\n${text}`;
-  bubble("user", typed, img);
+  if (!opts.silent) bubble("user", opts.shown || typed, opts.image ? null : img);
   if (!opts.text) { input.value = ""; input.style.height = "auto"; image = null; $("preview").style.display = "none"; }
   const history = convo.msgs.map((m) => ({ role: m.role, text: m.text }));
   history.push({ role: "user", text: img ? "[фото]\n" + text : text });
@@ -937,7 +1077,7 @@ async function send(opts = {}) {
   busy = true; sendBtn.disabled = true;
   const wait = bubble("bot typing", t("thinking"));
   try {
-    const r = await call("/api/solve", { messages: history.slice(-20), image: img, task });
+    const r = await call("/api/solve", { messages: history.slice(-20), image: img, task, subject: curSubject() });
     wait.remove();
     if (r.answer || r.svgs?.length) {
       convo.msgs.push({ role: "user", text: history[history.length - 1].text, shown: typed });
@@ -946,7 +1086,7 @@ async function send(opts = {}) {
       (r.svgs || []).forEach(drawing);
       answerActions();
       $("newtask").hidden = false;
-      if (["check", "essay", "summary"].includes(mode)) { mode = "ask"; renderModes(); }
+      if (["check", "essay", "summary", "formulas"].includes(mode)) { mode = "ask"; renderModes(); }
       saveConvo();
       if (me && r.plan === "free") { me.left = r.left; renderStatus(); }
       tg?.HapticFeedback?.notificationOccurred("success");
@@ -973,10 +1113,17 @@ function saveConvo() {
   }
   renderHistory();
 }
+$("histSearch").oninput = () => renderHistory();
 function renderHistory() {
-  const box = $("histBox"); const h = loadHist();
-  if (!h.length) { box.innerHTML = `<div class="empty"><div class="big">🕘</div>${esc(t("hist_empty"))}</div>`; return; }
+  const box = $("histBox"); const all = loadHist();
+  $("histSearch").placeholder = t("hist_search");
+  $("histSearch").parentElement.hidden = !all.length;
+  if (!all.length) { box.innerHTML = `<div class="empty"><div class="big">🕘</div>${esc(t("hist_empty"))}</div>`; return; }
+  const qv = $("histSearch").value.trim().toLowerCase();
+  const h = qv ? all.filter((item) => (t("subjects")[item.subj] || "").toLowerCase().includes(qv) ||
+    item.msgs.some((m) => String(m.shown || m.text || "").toLowerCase().includes(qv))) : all;
   box.innerHTML = "";
+  if (!h.length) box.innerHTML = `<div class="note" style="text-align:center;padding:20px">${esc(t("hist_nothing"))}</div>`;
   h.forEach((item) => {
     const first = item.msgs.find((m) => m.role === "user");
     const b = document.createElement("button"); b.className = "hitem";
@@ -1060,7 +1207,7 @@ async function renderMyTests() {
   const list = r.tests || [];
   if (!list.length || quiz || testMode !== "test" || !$("qGo")) return;
   const box = document.createElement("div"); box.id = "myTests";
-  box.innerHTML = `<div class="h3" style="margin-top:14px">${esc(t("mt_t"))}</div>`;
+  box.innerHTML = `<div class="h3" style="margin-top:14px">${esc(t("mt_t"))}</div><div class="note">${esc(t("ch_hint"))}</div>`;
   list.forEach((x) => {
     const b = document.createElement("button"); b.className = "hitem";
     b.innerHTML = `<small>${esc(dateStr(x.ts))} · ${esc(t("mt_n", x.n))} · ▶️ ${esc(t("mt_again"))}</small><span>${esc(x.topic)}</span>`;
@@ -1069,10 +1216,11 @@ async function renderMyTests() {
       waitBox("thinking");
       const g = await call("/api/mytests", { id: x.id }).catch(() => ({}));
       if (!g.test?.quiz?.length) return renderQuizStart();
-      quiz = { kind: "quiz", topic: x.topic, items: g.test.quiz, i: 0, correct: 0, wrong: [] };
+      quiz = { kind: "quiz", topic: x.topic, items: g.test.quiz, i: 0, correct: 0, wrong: [], testId: x.id };
       renderQuestion();
     };
     box.appendChild(b);
+    const cr = challengeRow(x.id); cr.style.marginTop = "-4px"; box.appendChild(cr);
   });
   const del = document.createElement("button"); del.className = "bigbtn ghost"; del.textContent = t("mt_del");
   del.onclick = () => {
@@ -1112,8 +1260,24 @@ async function startQuiz() {
   if (qCount) full += ", " + t("count_fmt", qCount);
   const r = await gen("/api/quiz", { topic: full }, "quiz_wait", renderQuizStart);
   if (!r?.quiz?.length) return;
-  quiz = { kind: "quiz", topic, items: r.quiz, i: 0, correct: 0, wrong: [] };
+  quiz = { kind: "quiz", topic: full, items: r.quiz, i: 0, correct: 0, wrong: [], testId: r.testId };
   renderQuestion();
+}
+// ⚔️ дуэль / 👩‍🏫 тест для класса из сохранённого теста
+function challengeRow(testId, score) {
+  const row = document.createElement("div"); row.className = "row2";
+  [["duel", "duel_btn"], ["class", "class_btn"]].forEach(([kind, k]) => {
+    const b = document.createElement("button"); b.className = "bigbtn ghost"; b.textContent = t(k);
+    b.onclick = async (e) => {
+      e.stopPropagation();
+      const r = await call("/api/challenge", { testId, kind, ...(kind === "duel" && score ? { score } : {}) }).catch(() => ({}));
+      if (!r.link) return alertMsg(r.error || t("net"));
+      const url = `https://t.me/share/url?url=${encodeURIComponent(r.link)}&text=${encodeURIComponent(r.share_text || "")}`;
+      tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
+    };
+    row.appendChild(b);
+  });
+  return row;
 }
 async function startMock() {
   const topic = $("qTopic").value.trim();
@@ -1198,8 +1362,9 @@ function renderScore() {
   box.innerHTML = `<div class="empty" style="margin-top:30px"><div class="big">${c === n ? "🏆" : c >= n * 0.7 ? "👍" : "💪"}</div><div class="score">${esc(t("score", c, n))}</div></div>`;
   if (kind === "review") sendResult({ correct: c, total: n, review_ok: quiz.ok, review_bad: quiz.bad });
   else {
-    sendResult({ correct: c, total: n, wrong: quiz.wrong });
+    sendResult({ correct: c, total: n, wrong: quiz.wrong, topic });
     if (quiz.wrong.length) box.insertAdjacentHTML("beforeend", `<div class="note" style="text-align:center">${esc(t("saved_review"))}</div>`);
+    if (quiz.testId) box.appendChild(challengeRow(quiz.testId, { correct: c, total: n }));
   }
   const again = document.createElement("button"); again.className = "bigbtn main"; again.textContent = t("again");
   again.onclick = () => (kind === "review" ? setTestMode("review") : (renderQuizStart(topic), startQuiz()));
@@ -1228,7 +1393,7 @@ function finishMock() {
   const box = $("quizBox");
   box.innerHTML = `<div class="empty" style="margin-top:20px"><div class="big">🎯</div><div class="score">${esc(t("score", c, n))}</div>
     <b>${esc(examScore(pct, quiz.exam))}</b><div class="note">${esc(t("approx"))}</div></div>`;
-  sendResult({ correct: c, total: n, wrong, mock: true });
+  sendResult({ correct: c, total: n, wrong, mock: true, topic: quiz.topic });
   if (wrong.length) {
     box.insertAdjacentHTML("beforeend", `<div class="h3">${esc(t("wrong_list"))}</div>`);
     items.forEach((q, i) => {
@@ -1297,8 +1462,122 @@ async function renderProgress() {
     <div class="h3">${esc(t("top_h"))}</div><div class="lb">${b.top.length ? lbRows(b.top) : esc(t("nobody"))}${b.rank > 10 ? `<div class="me"><span>${b.rank}. ${esc(b.my.name)}</span><span>${b.my.pts}</span></div>` : ""}</div>
     <div class="h3">${esc(t("friends_h"))}</div>` + (b.friends.length ? `<div class="lb">${lbRows(b.friends)}</div>` : `<div class="note">${esc(t("invite_more"))}</div>`) +
     `<div class="h3">${esc(t("plan_h"))}</div><div id="planBox"></div>`;
-  box.innerHTML = html;
+  box.innerHTML = `<div id="dtBox"></div><div id="hwBox"></div><div id="repBox"></div>` + html + `<div id="chBox"></div><div id="parBox"></div>`;
   renderPlan(pl.plan);
+  renderDayTask(); renderHw(); renderReport(); renderChallenges(); renderParent();
+}
+
+// Задача дня
+async function renderDayTask() {
+  const box = $("dtBox"); if (!box) return;
+  const r = await call("/api/daytask").catch(() => ({}));
+  if (!r.question) return;
+  box.innerHTML = `<div class="h3">${esc(t("dt_h"))} · ${esc(r.subject)}</div>`;
+  const card = document.createElement("div"); card.className = "qcard";
+  card.innerHTML = `<div class="q">${esc(r.question)}</div>`;
+  const show = (correct, picked, expl, msg) => {
+    card.querySelectorAll(".opt").forEach((x, j) => { x.disabled = true; if (j === correct) x.classList.add("right"); else if (j === picked) x.classList.add("wrong"); });
+    if (msg) card.insertAdjacentHTML("beforeend", `<div class="note" style="text-align:center">${esc(msg)}</div>`);
+    if (expl) card.insertAdjacentHTML("beforeend", `<div class="expl">💡 ${esc(expl)}</div>`);
+  };
+  r.options.forEach((o, idx) => {
+    const b = document.createElement("button"); b.className = "opt"; b.textContent = o;
+    b.onclick = async () => {
+      if (b.disabled) return;
+      card.querySelectorAll(".opt").forEach((x) => x.disabled = true);
+      const a = await call("/api/daytask", { answer: idx }).catch(() => ({}));
+      if (a.correct === undefined) return renderDayTask();
+      tg?.HapticFeedback?.notificationOccurred(a.right ? "success" : "error");
+      show(a.correct, idx, a.explanation, a.right ? t("dt_ok") : t("dt_bad"));
+    };
+    card.appendChild(b);
+  });
+  box.appendChild(card);
+  if (r.done) show(r.correct, -1, r.explanation, t("dt_done"));
+}
+
+// Домашка
+async function renderHw(list) {
+  const box = $("hwBox"); if (!box) return;
+  if (!list) list = (await call("/api/hw").catch(() => ({}))).hw || [];
+  const fmtD = (d) => new Date(d).toLocaleDateString(LOCALE[lang], { weekday: "short", day: "numeric", month: "short" });
+  box.innerHTML = `<div class="h3">${esc(t("hw_h"))}</div>` + (list.length ? "" : `<div class="note">${esc(t("hw_empty"))}</div>`);
+  list.forEach((x, i) => {
+    const row = document.createElement("div"); row.className = "hwrow";
+    row.innerHTML = `<div><small>${esc(fmtD(x.due))} · ${esc(x.subject)}</small><span>${esc(x.task)}</span></div>`;
+    const help = document.createElement("button"); help.className = "mini"; help.textContent = "💡 " + t("hw_help");
+    help.onclick = () => { showTab("solve"); send({ text: t("hw_q", x.subject, x.task) }); };
+    const done = document.createElement("button"); done.className = "mini"; done.textContent = "✅";
+    done.onclick = async () => renderHw((await call("/api/hw", { done: i }).catch(() => ({}))).hw);
+    row.append(help, done); box.appendChild(row);
+  });
+  const inl = document.createElement("div"); inl.className = "inline";
+  inl.innerHTML = `<input class="textin" id="hwIn" placeholder="${esc(t("hw_ph"))}"><button id="hwAdd">${esc(t("hw_add"))}</button>`;
+  box.appendChild(inl);
+  $("hwAdd").onclick = async () => {
+    const v = $("hwIn").value.trim(); if (!v) return $("hwIn").focus();
+    $("hwAdd").disabled = true;
+    const r = await call("/api/hw", { text: v }).catch(() => ({ error: t("net") }));
+    if (r.status === 402) { openPay(); return renderHw(); }
+    if (r.error) { alertMsg(r.error); $("hwAdd").disabled = false; return; }
+    renderHw(r.hw);
+  };
+}
+
+// Отчёт за неделю
+async function renderReport() {
+  const box = $("repBox"); if (!box) return;
+  const r = (await call("/api/report").catch(() => ({}))).report;
+  if (!r) return;
+  const pct = r.total ? Math.round((100 * r.correct) / r.total) : 0;
+  box.innerHTML = `<div class="h3">${esc(t("rep_h"))}</div><div class="stat"><div><b>${r.q}</b>${esc(t("rep_q"))}</div><div><b>${r.tests}</b>${esc(t("rep_t"))}</div><div><b>${r.total ? pct + "%" : "—"}</b>${esc(t("rep_pct"))}</div></div>`;
+  if (!r.tests) return;
+  if (!r.weak.length) return box.insertAdjacentHTML("beforeend", `<div class="note">${esc(t("rep_none"))}</div>`);
+  box.insertAdjacentHTML("beforeend", `<div class="note">${esc(t("rep_weak"))}:</div>`);
+  r.weak.forEach((w) => {
+    const row = document.createElement("div"); row.className = "hwrow";
+    row.innerHTML = `<div><span>${esc(w.topic)}</span><small>${w.pct}%</small></div>`;
+    const b = document.createElement("button"); b.className = "mini"; b.textContent = "🧠 " + t("rep_test");
+    b.onclick = () => { showTab("quiz"); setTestMode("test"); $("qTopic").value = w.topic; startQuiz(); };
+    row.appendChild(b); box.appendChild(row);
+  });
+}
+
+// Мои дуэли и тесты для класса
+async function renderChallenges() {
+  const box = $("chBox"); if (!box) return;
+  const list = (await call("/api/challenge").catch(() => ({}))).list || [];
+  box.innerHTML = `<div class="h3">${esc(t("ch_h"))}</div>` + (list.length ? "" : `<div class="note">${esc(t("ch_none"))}</div>`);
+  list.forEach((c) => {
+    const row = document.createElement("div"); row.className = "hwrow";
+    row.innerHTML = `<div><small>${c.kind === "class" ? "👩‍🏫" : "⚔️"} ${esc(dateStr(c.ts))} · ${c.done} ✍️</small><span>${esc(c.topic)}</span></div>`;
+    const b = document.createElement("button"); b.className = "mini"; b.textContent = "📋 " + t("ch_res");
+    const res = document.createElement("div"); res.className = "lb"; res.hidden = true;
+    b.onclick = async () => {
+      if (!res.hidden) { res.hidden = true; return; }
+      const r = await call("/api/challenge", { id: c.id }).catch(() => ({}));
+      const rows = r.results || [];
+      res.innerHTML = rows.length ? rows.map((x, i) => `<div><span>${["🥇", "🥈", "🥉"][i] || i + 1 + "."} ${esc(x.name)}</span><span>${x.correct}/${x.total}</span></div>`).join("") : esc(t("ch_nobody"));
+      res.hidden = false;
+    };
+    row.appendChild(b); box.append(row, res);
+  });
+}
+
+// Отчёты родителям
+function renderParent() {
+  const box = $("parBox"); if (!box) return;
+  box.innerHTML = `<div class="h3">${esc(t("par_h"))}</div><div class="note">${esc(t("par_s"))}</div>`;
+  const go = document.createElement("button"); go.className = "bigbtn main"; go.textContent = t("par_btn");
+  go.onclick = async () => {
+    const r = await call("/api/parent").catch(() => ({}));
+    if (!r.link) return alertMsg(r.error || t("net"));
+    const url = `https://t.me/share/url?url=${encodeURIComponent(r.link)}&text=${encodeURIComponent(t("par_text"))}`;
+    tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
+  };
+  const off = document.createElement("button"); off.className = "linkbtn"; off.textContent = t("par_off");
+  off.onclick = async () => { const r = await call("/api/parent", { off: true }).catch(() => ({})); if (r.text) alertMsg(r.text); };
+  box.append(go, off);
 }
 function planLabel(x) { return x.topic === "🎯 mock" ? t("plan_mock") : x.topic === "🔁 review" ? t("plan_review") : x.topic; }
 function renderPlan(plan) {
@@ -1367,7 +1646,7 @@ function runCalc(card) {
 function runCalcs() { document.querySelectorAll("[data-calc]").forEach(runCalc); }
 document.querySelectorAll("[data-calc]").forEach((card) => card.addEventListener("input", () => runCalc(card)));
 
-applyTheme();
+applyTheme(); applyPics();
 tg?.onEvent?.("themeChanged", applyTheme);
 applyLang();
 loadMe();
