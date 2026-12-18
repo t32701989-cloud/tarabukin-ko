@@ -1,0 +1,25 @@
+"""Собирает EggGame.rbxlx из двух скриптов: python3 build_rbxlx.py"""
+import os
+here = os.path.dirname(os.path.abspath(__file__))
+server = open(os.path.join(here, "EggGame.server.lua"), encoding="utf-8").read()
+client = open(os.path.join(here, "EggGameUI.client.lua"), encoding="utf-8").read()
+assert "]]>" not in server and "]]>" not in client
+
+def item(cls, ref, name, children="", source=None):
+    props = f'<string name="Name">{name}</string>'
+    if source is not None:
+        props += f'<ProtectedString name="Source"><![CDATA[{source}]]></ProtectedString>'
+    return f'<Item class="{cls}" referent="{ref}"><Properties>{props}</Properties>{children}</Item>\n'
+
+xml = ('<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" '
+       'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+       'xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">\n'
+       + item("Workspace", "RBX0001", "Workspace")
+       + item("ServerScriptService", "RBX0002", "ServerScriptService",
+              item("Script", "RBX0003", "EggGame", source=server))
+       + item("StarterPlayer", "RBX0004", "StarterPlayer",
+              item("StarterPlayerScripts", "RBX0005", "StarterPlayerScripts",
+                   item("LocalScript", "RBX0006", "EggGameUI", source=client)))
+       + '</roblox>\n')
+open(os.path.join(here, "EggGame.rbxlx"), "w", encoding="utf-8").write(xml)
+print("EggGame.rbxlx готов")
