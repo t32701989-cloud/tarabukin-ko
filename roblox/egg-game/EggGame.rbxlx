@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
+local CollectionService = game:GetService("CollectionService")
 
 ---------------------------------------------------------------------
 -- НАСТРОЙКИ
@@ -32,8 +33,8 @@ local WAKE_DELAY = 0.8          -- Страж «просыпается» пер�
 local HIT_RANGE = 13
 local HIT_COOLDOWN = 0.3
 local BASE_WALKSPEED = 16
-local SPEED_PER_POINT = 0.08
-local SPEED_CAP = 300
+local SPEED_PER_POINT = 0.03
+local SPEED_CAP = 1500
 local GUARD_HOME = Vector3.new(0, 0.4, 296)
 local CATCH_RADIUS = 7
 
@@ -62,7 +63,7 @@ local EGGS = {
 		},
 	},
 	{
-		name = "Золотое яйцо", hp = 1500, respawn = 25, guardianSpeed = 26,
+		name = "Золотое яйцо", hp = 1500, respawn = 25, guardianSpeed = 28,
 		color = Color3.fromRGB(255, 200, 40), spot = Color3.fromRGB(255, 250, 200),
 		position = Vector3.new(9, 5, 276),
 		pets = {
@@ -115,7 +116,7 @@ if oldRemotes then oldRemotes:Destroy() end
 local remoteFolder = Instance.new("Folder")
 remoteFolder.Name = "EggRemotes"
 local remotes = {}
-for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded" }) do
+for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded", "Built" }) do
 	local r = Instance.new("RemoteEvent")
 	r.Name = name
 	r.Parent = remoteFolder
@@ -244,8 +245,8 @@ end
 
 local rng = Random.new(7)
 
-local GRASS_A = Color3.fromRGB(120, 205, 85)
-local GRASS_B = Color3.fromRGB(105, 190, 75)
+local GRASS_A = Color3.fromRGB(110, 220, 70)
+local GRASS_B = Color3.fromRGB(95, 205, 58)
 local DIRT = Color3.fromRGB(150, 100, 60)
 local DIRT_DARK = Color3.fromRGB(125, 82, 50)
 local BRICK = Color3.fromRGB(170, 95, 70)
@@ -268,9 +269,16 @@ end
 -- центральная площадь базы
 local laneRows = math.floor((GATE_Z - BASE_BACK_Z) / 8)
 local laneEnd = BASE_BACK_Z + laneRows * 8
-checker(-LANE_HALF, BASE_BACK_Z, LANE_HALF * 2 / 8, laneRows, 8, Color3.fromRGB(245, 235, 210), Color3.fromRGB(232, 220, 192), "LaneTile")
+checker(-LANE_HALF, BASE_BACK_Z, LANE_HALF * 2 / 8, laneRows, 8, Color3.fromRGB(110, 225, 70), Color3.fromRGB(98, 210, 60), "LaneTile")
+-- тёмная дорога от магазина к воротам (как в видео)
+for z = -34, GATE_Z - 4, 4 do
+	studs({ Name = "Road", Size = Vector3.new(12, 0.45, 4), Position = Vector3.new(0, 0.23, z + 2), Color = (math.floor(z / 4) % 2 == 0) and Color3.fromRGB(75, 78, 90) or Color3.fromRGB(68, 70, 82) })
+end
+for _, sx in ipairs({ -6.5, 6.5 }) do
+	deco({ Name = "RoadEdge", Size = Vector3.new(1, 0.5, GATE_Z + 34), Position = Vector3.new(sx, 0.25, (GATE_Z - 34) / 2), Color = Color3.fromRGB(255, 255, 255) })
+end
 if GATE_Z - laneEnd > 0.1 then
-	studs({ Name = "GateApron", Size = Vector3.new(LANE_HALF * 2, 0.4, GATE_Z - laneEnd), Position = Vector3.new(0, 0.2, (GATE_Z + laneEnd) / 2), Color = Color3.fromRGB(232, 220, 192) })
+	studs({ Name = "GateApron", Size = Vector3.new(LANE_HALF * 2, 0.4, GATE_Z - laneEnd), Position = Vector3.new(0, 0.2, (GATE_Z + laneEnd) / 2), Color = Color3.fromRGB(98, 210, 60) })
 end
 
 -- Стены базы (кирпич + трава сверху + невидимый барьер)
@@ -337,10 +345,20 @@ spawn.CanCollide = false
 spawn.Parent = MAP
 
 -- Беговые дорожки: настоящие тренажёры, 4 штуки в ряд (лента едет назад, бежать надо вперёд к пульту)
-local treadmills = {}
-local stripeFolder = Instance.new("Folder")
-stripeFolder.Name = "TreadStripes"
-stripeFolder.Parent = MAP
+local belts = {}          -- [belt] = { rate, owner }
+local function addStripes(belt, count, color, speed, neon, parent)
+	for k = 0, count - 1 do
+		local s = deco({ Name = "Stripe", Size = Vector3.new(belt.Size.X - 0.1, belt.Size.Y + 0.02, 0.3),
+			CFrame = belt.CFrame * CFrame.new(0, 0, -belt.Size.Z / 2 + (k + 0.5) * belt.Size.Z / count),
+			Color = color, Material = neon and Enum.Material.Neon or Enum.Material.SmoothPlastic, Parent = parent })
+		s:SetAttribute("BeltCF", belt.CFrame)
+		s:SetAttribute("BeltLen", belt.Size.Z)
+		s:SetAttribute("Off", -belt.Size.Z / 2 + (k + 0.5) * belt.Size.Z / count)
+		s:SetAttribute("Speed", speed)
+		CollectionService:AddTag(s, "TreadStripe")
+	end
+end
+
 local TREAD_BODY = Color3.fromRGB(235, 237, 242)
 local TREAD_DARK = Color3.fromRGB(45, 47, 55)
 local TREAD_ACCENT = { Color3.fromRGB(255, 90, 70), Color3.fromRGB(60, 160, 255), Color3.fromRGB(60, 160, 255), Color3.fromRGB(255, 90, 70) }
@@ -365,13 +383,7 @@ for ti, x in ipairs({ -28, -16, 16, 28 }) do
 			Position = Vector3.new(x, 1.3, cz + ez * BELT_LEN / 2), Color = Color3.fromRGB(150, 155, 165), Material = Enum.Material.Metal })
 	end
 	-- рифлёные полосы ленты (клиент двигает их назад)
-	for k = 0, 11 do
-		local stripe = deco({ Name = "Stripe", Size = Vector3.new(5.1, 0.32, 0.25), Position = Vector3.new(x, 1.56, cz - BELT_LEN / 2 + (k + 0.5) * BELT_LEN / 12),
-			Color = Color3.fromRGB(70, 72, 82), Parent = stripeFolder })
-		stripe:SetAttribute("BeltX", x)
-		stripe:SetAttribute("BeltZ", cz)
-		stripe:SetAttribute("BeltLen", BELT_LEN)
-	end
+	addStripes(belt, 12, Color3.fromRGB(70, 72, 82), -14, false, MAP)
 	-- кожух мотора спереди
 	local front = cz + BELT_LEN / 2 + 1.4
 	newPart({ Name = "TreadMotor", Size = Vector3.new(7, 1.8, 2.8), Position = Vector3.new(x, 1.5, front), Color = TREAD_BODY, Material = Enum.Material.SmoothPlastic })
@@ -408,7 +420,7 @@ for ti, x in ipairs({ -28, -16, 16, 28 }) do
 		deco({ Name = "TreadButton", Shape = Enum.PartType.Ball, Size = Vector3.new(0.45, 0.45, 0.45), CFrame = console.CFrame * CFrame.new(k * 0.9 + (k == 0 and 0 or k * 1.6), -0.95, -0.5),
 			Color = ({ Color3.fromRGB(255, 70, 70), Color3.fromRGB(80, 220, 120), Color3.fromRGB(255, 200, 50) })[k + 2], Material = Enum.Material.Neon })
 	end
-	table.insert(treadmills, belt)
+	belts[belt] = { rate = 1, owner = 0 }
 end
 -- общая табличка над дорожками
 for _, side in ipairs({ -1, 1 }) do
@@ -599,25 +611,114 @@ for _, z in ipairs({ -56, -26, 4, 32 }) do
 	end
 end
 
--- Базы игроков: 3 слева, 3 справа
+-- Базы игроков: 3 слева, 3 справа. Ярко-зелёный пол со студами, забор, свои беговые дорожки
+-- и домик для питомцев. Питомцы свободно бегают по базе (кругов-пьедесталов больше нет).
 local PLOT_COLORS = {
-	Color3.fromRGB(255, 110, 110), Color3.fromRGB(255, 180, 80), Color3.fromRGB(250, 225, 90),
-	Color3.fromRGB(110, 215, 130), Color3.fromRGB(100, 170, 255), Color3.fromRGB(190, 130, 255),
+	Color3.fromRGB(255, 90, 90), Color3.fromRGB(255, 165, 50), Color3.fromRGB(255, 220, 60),
+	Color3.fromRGB(80, 210, 110), Color3.fromRGB(70, 160, 255), Color3.fromRGB(180, 110, 255),
 }
 local function lighten(c, k) return c:Lerp(Color3.new(1, 1, 1), k) end
+
+-- уровни личных беговых дорожек: чем дороже, тем больше скорости в секунду
+local MILL_TIERS = {
+	{ name = "Деревянная дорожка", rate = 2, cost = 150, frame = Color3.fromRGB(165, 112, 62), mat = Enum.Material.WoodPlanks, belt = Color3.fromRGB(45, 45, 50), stripe = Color3.fromRGB(90, 90, 95) },
+	{ name = "Спортивная дорожка", rate = 5, cost = 2500, frame = Color3.fromRGB(60, 150, 255), mat = Enum.Material.SmoothPlastic, belt = Color3.fromRGB(30, 32, 40), stripe = Color3.fromRGB(120, 200, 255), glow = Color3.fromRGB(120, 200, 255) },
+	{ name = "Золотая дорожка", rate = 12, cost = 30000, frame = Color3.fromRGB(255, 200, 30), mat = Enum.Material.SmoothPlastic, belt = Color3.fromRGB(25, 25, 28), stripe = Color3.fromRGB(255, 210, 60), glow = Color3.fromRGB(255, 140, 20) },
+	{ name = "Лавовая дорожка", rate = 30, cost = 400000, frame = Color3.fromRGB(60, 35, 35), mat = Enum.Material.Basalt, belt = Color3.fromRGB(35, 15, 10), stripe = Color3.fromRGB(255, 110, 20), glow = Color3.fromRGB(255, 80, 20), fire = true },
+	{ name = "Космическая дорожка", rate = 80, cost = 6000000, frame = Color3.fromRGB(45, 30, 95), mat = Enum.Material.SmoothPlastic, belt = Color3.fromRGB(15, 15, 40), stripe = Color3.fromRGB(120, 240, 255), glow = Color3.fromRGB(120, 230, 255), stars = true },
+}
+local FREE_SLOTS, MAX_SLOTS = 8, 20
+local function slotCost(slots) return math.floor(500 * 2.5 ^ (slots - FREE_SLOTS)) end
+local MILL_LEN, MILL_W = 14, 7
+
+-- личная беговая дорожка: cf — центр на полу, бежать нужно в сторону -Z (к пульту)
+local function buildMill(cf, tier, ownerId)
+	local t = MILL_TIERS[tier]
+	local model = Instance.new("Model")
+	model.Name = "Treadmill" .. tier
+	local function p(props)
+		props.Parent = model
+		props.CFrame = cf * props.CFrame
+		return newPart(props)
+	end
+	local function d(props)
+		props.Parent = model
+		props.CFrame = cf * props.CFrame
+		return deco(props)
+	end
+	local frameMat = t.mat
+	for _, side in ipairs({ -1, 1 }) do
+		p({ Name = "MillRail", Size = Vector3.new(1.2, 1.9, MILL_LEN), CFrame = CFrame.new(side * 3.1, 1.35, 0), Color = t.frame, Material = frameMat })
+		d({ Name = "MillRailTop", Size = Vector3.new(1.3, 0.25, MILL_LEN + 0.1), CFrame = CFrame.new(side * 3.1, 2.3, 0), Color = t.frame:Lerp(Color3.new(1, 1, 1), 0.35), Material = frameMat })
+		-- поручни
+		p({ Name = "MillPost", Size = Vector3.new(0.5, 4, 0.5), CFrame = CFrame.new(side * 3.1, 4.2, -5.4), Color = Color3.fromRGB(50, 50, 60), Material = Enum.Material.Metal })
+		d({ Name = "MillHandle", Size = Vector3.new(0.45, 0.45, 4), CFrame = CFrame.new(side * 3.1, 6, -3.6), Color = Color3.fromRGB(30, 30, 35), Material = Enum.Material.Fabric })
+	end
+	p({ Name = "MillFront", Size = Vector3.new(7.4, 2.2, 1.4), CFrame = CFrame.new(0, 1.5, -MILL_LEN / 2 - 0.4), Color = t.frame, Material = frameMat })
+	d({ Name = "MillBack", Size = Vector3.new(7.4, 0.8, 0.8), CFrame = CFrame.new(0, 0.8, MILL_LEN / 2 + 0.2), Color = t.frame, Material = frameMat })
+	local belt = p({ Name = "MillBelt", Size = Vector3.new(5, 0.5, MILL_LEN - 0.4), CFrame = CFrame.new(0, 0.95, 0), Color = t.belt, Material = Enum.Material.Fabric })
+	belt.AssemblyLinearVelocity = cf:VectorToWorldSpace(Vector3.new(0, 0, 8 + tier * 3))
+	if t.glow then
+		d({ Name = "MillGlow", Size = Vector3.new(7.8, 0.3, MILL_LEN + 1.2), CFrame = CFrame.new(0, 0.5, 0), Color = t.glow, Material = Enum.Material.Neon })
+	end
+	-- пульт с экраном
+	local console = p({ Name = "MillConsole", Size = Vector3.new(6.8, 2, 0.8), CFrame = CFrame.new(0, 6.6, -5.6) * CFrame.Angles(math.rad(25), 0, 0), Color = t.frame, Material = frameMat })
+	local screen = d({ Name = "MillScreen", Size = Vector3.new(5, 1.4, 0.1), CFrame = CFrame.new(0, 6.6, -5.6) * CFrame.Angles(math.rad(25), 0, 0) * CFrame.new(0, 0, -0.42), Color = Color3.fromRGB(12, 16, 30), Material = Enum.Material.Glass })
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Front
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 60
+	sg.LightInfluence = 0
+	sg.Parent = screen
+	local tl = Instance.new("TextLabel")
+	tl.BackgroundTransparency = 1
+	tl.Size = UDim2.new(1, 0, 1, 0)
+	tl.Text = "+" .. t.rate .. " СКОРОСТЬ/с"
+	tl.TextColor3 = t.glow or Color3.fromRGB(120, 255, 140)
+	tl.Font = FONT
+	tl.TextScaled = true
+	tl.Parent = sg
+	addStripes(belt, 10, t.stripe, 8 + tier * 3, t.glow ~= nil, model)
+	if t.fire or t.stars then
+		for _, side in ipairs({ -1, 1 }) do
+			local att = d({ Name = "MillFx", Size = Vector3.new(0.2, 0.2, MILL_LEN), CFrame = CFrame.new(side * 3.1, 2.4, 0), Transparency = 1 })
+			local pe = Instance.new("ParticleEmitter")
+			pe.Texture = t.fire and "rbxasset://textures/particles/fire_main.dds" or "rbxasset://textures/particles/sparkles_main.dds"
+			pe.Color = ColorSequence.new(t.glow, t.fire and Color3.fromRGB(255, 220, 80) or Color3.new(1, 1, 1))
+			pe.LightEmission = 1
+			pe.Size = NumberSequence.new(t.fire and 1.2 or 0.5, 0)
+			pe.Rate = t.fire and 40 or 15
+			pe.Lifetime = NumberRange.new(0.5, 1)
+			pe.Speed = NumberRange.new(2, 4)
+			pe.EmissionDirection = Enum.NormalId.Top
+			pe.Parent = att
+		end
+	end
+	local label = billboard(console, t.name .. "\n+" .. t.rate .. " скорости/с", t.glow or Color3.fromRGB(255, 220, 140), UDim2.new(0, 220, 0, 56), Vector3.new(0, 3.2, 0), 80)
+	label.Parent.Name = "MillTag"
+	model.Parent = MAP
+	belts[belt] = { rate = t.rate, owner = ownerId }
+	return model, belt
+end
 
 local plots = {}
 local PLOT_W, PLOT_D = 42, 36
 local plotZs = { -52, -16, 20 }
 local plotIndex = 0
+local PLOT_GRASS_A = Color3.fromRGB(105, 220, 65)
+local PLOT_GRASS_B = Color3.fromRGB(92, 205, 55)
 for _, side in ipairs({ -1, 1 }) do
 	for _, cz in ipairs(plotZs) do
 		plotIndex = plotIndex + 1
 		local color = PLOT_COLORS[plotIndex]
 		local cx = side * (LANE_HALF + PLOT_W / 2)
 		local inward = -side                      -- направление к центру площади
-		local plot = { index = plotIndex, center = Vector3.new(cx, 0, cz), inward = inward, color = color, owner = nil, pedestals = {} }
-		checker(cx - PLOT_W / 2, cz - PLOT_D / 2, PLOT_W / 6, PLOT_D / 6, 6, lighten(color, 0.55), lighten(color, 0.7), "PlotTile")
+		local plot = { index = plotIndex, center = Vector3.new(cx, 0, cz), inward = inward, color = color, owner = nil, mills = {}, petModels = {} }
+		checker(cx - PLOT_W / 2, cz - PLOT_D / 2, PLOT_W / 6, PLOT_D / 6, 6, PLOT_GRASS_A, PLOT_GRASS_B, "PlotTile")
+		-- цветная кайма по краю базы
+		for _, edgeZ in ipairs({ cz - PLOT_D / 2 + 0.5, cz + PLOT_D / 2 - 0.5 }) do
+			deco({ Name = "PlotBorder", Size = Vector3.new(PLOT_W, 0.45, 1), Position = Vector3.new(cx, 0.25, edgeZ), Color = color })
+		end
 		-- забор между базами
 		for _, edgeZ in ipairs({ cz - PLOT_D / 2, cz + PLOT_D / 2 }) do
 			if edgeZ > BASE_BACK_Z + 1 and edgeZ < GATE_Z - 1 then
@@ -629,34 +730,63 @@ for _, side in ipairs({ -1, 1 }) do
 				newPart({ Name = "FenceRail", Size = Vector3.new(PLOT_W - 2, 0.5, 0.4), Position = Vector3.new(cx, 1.6, edgeZ), Color = WOOD, Material = Enum.Material.Wood })
 			end
 		end
-		-- вход на базу: неоновая полоса со стороны площади
-		deco({ Name = "PlotEntrance", Size = Vector3.new(0.6, 0.5, PLOT_D), Position = Vector3.new(cx + inward * PLOT_W / 2, 0.5, cz), Color = color, Material = Enum.Material.Neon })
-		-- вывеска у стены
-		local backX = cx - inward * (PLOT_W / 2 - 1.5)
-		-- кусты у задней стены
-		for bz = cz - PLOT_D / 2 + 3, cz + PLOT_D / 2 - 3, 6 do
-			if math.abs(bz - cz) > 8 then
-				deco({ Name = "Bush", Size = Vector3.new(3, 2.4, 3.6), Position = Vector3.new(backX - inward * 0.2, 1.4, bz), Color = Color3.fromRGB(90, 170, 70), Material = Enum.Material.Grass })
-				deco({ Name = "Bush", Size = Vector3.new(2, 1.6, 2), Position = Vector3.new(backX + inward * 1.2, 2.6, bz + 0.8), Color = Color3.fromRGB(110, 190, 85), Material = Enum.Material.Grass })
-			end
-		end
-		local sign = newPart({ Name = "Sign", Size = Vector3.new(1, 5, 14), Position = Vector3.new(backX, 7.5, cz), Color = color })
-		newPart({ Name = "Post", Size = Vector3.new(1, 5, 1), Position = Vector3.new(backX, 2.5, cz - 6), Color = WOOD })
-		newPart({ Name = "Post", Size = Vector3.new(1, 5, 1), Position = Vector3.new(backX, 2.5, cz + 6), Color = WOOD })
+		-- вход на базу: светящаяся полоса со стороны площади
+		deco({ Name = "PlotEntrance", Size = Vector3.new(0.8, 0.5, PLOT_D), Position = Vector3.new(cx + inward * PLOT_W / 2, 0.5, cz), Color = color, Material = Enum.Material.Neon })
+		-- вывеска у задней стены
+		local backX = cx - inward * (PLOT_W / 2 - 1.2)
+		local sign = newPart({ Name = "Sign", Size = Vector3.new(1, 5, 14), Position = Vector3.new(backX, 9, cz), Color = color })
+		newPart({ Name = "Post", Size = Vector3.new(1, 6.5, 1), Position = Vector3.new(backX, 3.25, cz - 6), Color = WOOD, Material = Enum.Material.Wood })
+		newPart({ Name = "Post", Size = Vector3.new(1, 6.5, 1), Position = Vector3.new(backX, 3.25, cz + 6), Color = WOOD, Material = Enum.Material.Wood })
 		plot.signLabel = billboard(sign, "Свободная база", Color3.new(1, 1, 1), UDim2.new(0, 300, 0, 60), Vector3.new(0, 4.5, 0))
-		-- 8 пьедесталов: 2 ряда по 4, питомцы смотрят на площадь
-		for col = 0, 1 do
-			for row = 0, 3 do
-				local px = cx - inward * (10 - col * 8)
-				local pz = cz - 10.5 + row * 7
-				local ped = newPart({ Name = "Pedestal", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 4.6, 4.6),
-					CFrame = CFrame.new(px, 1.1, pz) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(70, 70, 90), Material = Enum.Material.Slate })
-				deco({ Name = "PedestalRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 4.9, 4.9),
-					CFrame = CFrame.new(px, 1.75, pz) * CFrame.Angles(0, 0, math.rad(90)), Color = color, Material = Enum.Material.Neon })
-				local label = billboard(ped, "Пусто", Color3.fromRGB(170, 170, 170), UDim2.new(0, 150, 0, 40), Vector3.new(0, 6.5, 0), 60)
-				table.insert(plot.pedestals, { part = ped, top = Vector3.new(px, 1.8, pz), label = label, model = nil })
-			end
+		-- 4 места под личные беговые дорожки (вдоль задней стены, бежать к вывеске)
+		for k, oz in ipairs({ -13.5, -4.5, 4.5, 13.5 }) do
+			local center = Vector3.new(cx - inward * 9.5, 0.4, cz + oz)
+			local cf = CFrame.lookAt(center, center + Vector3.new(-inward, 0, 0))
+			local pad = deco({ Name = "MillPad", Size = Vector3.new(MILL_W, 0.12, MILL_LEN + 1), CFrame = cf * CFrame.new(0, 0.08, 0), Color = color, Material = Enum.Material.Neon, Transparency = 0.55 })
+			local padLabel = billboard(pad, "", Color3.new(1, 1, 1), UDim2.new(0, 200, 0, 50), Vector3.new(0, 3, 0), 70)
+			local att = Instance.new("Attachment")
+			att.Position = Vector3.new(0, 1.5, MILL_LEN / 2 + 1)   -- у входа на дорожку
+			att.Parent = pad
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
+			prompt.HoldDuration = 0.3
+			prompt.MaxActivationDistance = 9
+			prompt.RequiresLineOfSight = false
+			prompt.Parent = att
+			plot.mills[k] = { cf = cf, pad = pad, padLabel = padLabel, prompt = prompt, tier = 0, model = nil, belt = nil }
 		end
+		-- домик для питомцев: здесь покупаются места
+		do
+			local hx, hz = cx + inward * 16, cz - 13
+			local hc = CFrame.lookAt(Vector3.new(hx, 0.4, hz), Vector3.new(hx + inward, 0.4, hz))
+			local function hp(size, off, col, mat, rot)
+				return newPart({ Name = "PetHouse", Size = size, CFrame = hc * CFrame.new(off) * (rot or CFrame.new()), Color = col, Material = mat or Enum.Material.WoodPlanks })
+			end
+			hp(Vector3.new(5, 0.4, 5), Vector3.new(0, 0.2, 0), WOOD)
+			hp(Vector3.new(5, 3.6, 0.5), Vector3.new(0, 2.2, 2.25), color)
+			hp(Vector3.new(0.5, 3.6, 5), Vector3.new(-2.25, 2.2, 0), color)
+			hp(Vector3.new(0.5, 3.6, 5), Vector3.new(2.25, 2.2, 0), color)
+			hp(Vector3.new(1.5, 3.6, 0.5), Vector3.new(-1.75, 2.2, -2.25), color)
+			hp(Vector3.new(1.5, 3.6, 0.5), Vector3.new(1.75, 2.2, -2.25), color)
+			hp(Vector3.new(2, 1, 0.5), Vector3.new(0, 3.5, -2.25), color)
+			for _, sd in ipairs({ -1, 1 }) do
+				hp(Vector3.new(3.6, 0.4, 6), Vector3.new(sd * 1.45, 4.9, 0), Color3.fromRGB(200, 60, 50), Enum.Material.Slate, CFrame.Angles(0, 0, math.rad(-sd * 38)))
+			end
+			local bone = deco({ Name = "PetHouseBone", Size = Vector3.new(2, 0.5, 0.5), CFrame = hc * CFrame.new(0, 5.9, -2.6), Color = Color3.new(1, 1, 1) })
+			plot.houseLabel = billboard(bone, "", Color3.fromRGB(255, 240, 160), UDim2.new(0, 240, 0, 56), Vector3.new(0, 2.6, 0), 80)
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.ActionText = "Купить место питомцу"
+			prompt.ObjectText = "Домик питомцев"
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
+			prompt.HoldDuration = 0.3
+			prompt.MaxActivationDistance = 10
+			prompt.RequiresLineOfSight = false
+			prompt.Parent = bone
+			plot.housePrompt = prompt
+		end
+		-- зона, где бегают питомцы (между дорожками и площадью)
+		plot.roamCenter = Vector3.new(cx + inward * 9, 0.4, cz)
+		plot.roamHalfX, plot.roamHalfZ = 8.5, 14
 		plots[plotIndex] = plot
 	end
 end
@@ -680,7 +810,7 @@ for i = 0, (FOREST_HALF * 2) / FTILE - 1 do
 	for j = 0, fRows - 1 do
 		local z = GATE_Z + FTILE * (j + 0.5)
 		local a, b = GRASS_A, GRASS_B
-		if z > CLEARING_Z then a, b = Color3.fromRGB(255, 185, 220), Color3.fromRGB(250, 165, 205) end
+		if z > CLEARING_Z then a, b = Color3.fromRGB(255, 150, 215), Color3.fromRGB(245, 130, 200) end
 		studs({ Name = "ForestTile", Size = Vector3.new(FTILE, 0.4, FTILE), Position = Vector3.new(-FOREST_HALF + FTILE * (i + 0.5), 0.2, z),
 			Color = ((i + j) % 2 == 0) and a or b })
 	end
@@ -846,10 +976,13 @@ local function buildPet(def, scale)
 	piece(Vector3.new(1.3, 0.9, 0.06), CFrame.new(0, -0.35, -1.32), def.body:Lerp(Color3.new(1, 1, 1), 0.55))
 	for _, lx in ipairs({ -0.65, 0.65 }) do
 		for _, lz in ipairs({ -0.85, 0.85 }) do
-			piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
+			local leg = piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
+			leg.Name = "Leg"
+			leg:SetAttribute("Swing", ((lx < 0) == (lz < 0)) and 1 or -1)
 		end
 	end
-	piece(Vector3.new(0.5, 0.5, 0.9), CFrame.new(0, 0.4, 1.6), def.accent, accentMat)
+	local tail = piece(Vector3.new(0.5, 0.5, 0.9), CFrame.new(0, 0.4, 1.6), def.accent, accentMat)
+	tail.Name = "Tail"
 	local s = def.style
 	if s == "long" then
 		piece(Vector3.new(0.35, 1.5, 0.3), CFrame.new(-0.45, 2.7, -1.1), def.body)
@@ -1146,30 +1279,144 @@ local function plotSpawnCFrame(plot)
 	return CFrame.lookAt(pos, pos + Vector3.new(plot.inward, 0, 0))
 end
 
+local function fmtCost(n) return "$" .. fmt(n) end
+
+local function refreshMills(plot, st)
+	for _, m in ipairs(plot.mills) do
+		local tier = m.tier
+		local nextT = MILL_TIERS[tier + 1]
+		m.pad.Transparency = (tier > 0) and 1 or 0.55
+		if not plot.owner then
+			m.prompt.Enabled = false
+			m.padLabel.Text = ""
+		elseif nextT then
+			m.prompt.Enabled = true
+			m.prompt.ActionText = tier == 0 and "Купить дорожку" or "Улучшить дорожку"
+			m.prompt.ObjectText = nextT.name .. " • " .. fmtCost(nextT.cost)
+			m.padLabel.Text = tier == 0 and ("+ Дорожка  " .. fmtCost(nextT.cost)) or ""
+		else
+			m.prompt.Enabled = false
+			m.padLabel.Text = ""
+		end
+	end
+	if st then
+		local list = {}
+		for k, m in ipairs(plot.mills) do list[k] = m.tier end
+		st.mills = list
+	end
+end
+
+local function setMill(plot, k, tier)
+	local m = plot.mills[k]
+	if m.model then
+		if m.belt then belts[m.belt] = nil end
+		m.model:Destroy()
+		m.model, m.belt = nil, nil
+	end
+	m.tier = tier
+	if tier > 0 then
+		m.model, m.belt = buildMill(m.cf, tier, plot.owner and plot.owner.UserId or 0)
+	end
+end
+
+local function refreshHouse(plot, st)
+	if not plot.owner or not st then
+		plot.houseLabel.Text = ""
+		plot.housePrompt.Enabled = false
+		return
+	end
+	local text = "Питомцы " .. #st.pets .. " / " .. st.slots
+	if st.slots < MAX_SLOTS then
+		plot.housePrompt.Enabled = true
+		plot.housePrompt.ObjectText = "Место №" .. (st.slots + 1) .. " • " .. fmtCost(slotCost(st.slots))
+		text = text .. "\n+1 место: " .. fmtCost(slotCost(st.slots))
+	else
+		plot.housePrompt.Enabled = false
+	end
+	plot.houseLabel.Text = text
+	plot.owner:SetAttribute("PetCount", #st.pets)
+	plot.owner:SetAttribute("Slots", st.slots)
+end
+
+-- питомцы на базе: сервер ставит модели в случайные точки зоны, клиенты водят их по базе
 local function refreshPlot(player)
 	local st = state[player]
 	if not st or not st.plot then return end
-	for i, ped in ipairs(st.plot.pedestals) do
-		if ped.model then ped.model:Destroy() ped.model = nil end
-		local entry = st.pets[i]
-		local def = entry and petDef(entry)
+	local plot = st.plot
+	for _, model in ipairs(plot.petModels) do model:Destroy() end
+	plot.petModels = {}
+	for i, entry in ipairs(st.pets) do
+		local def = petDef(entry)
 		if def then
-			local model = buildPet(def, 1.1)
-			local pos = ped.top + Vector3.new(0, 1.5 * 1.1, 0)
-			model:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(st.plot.inward, 0, 0)))
+			local scale = 1.5
+			local model = buildPet(def, scale)
+			local pos = plot.roamCenter + Vector3.new(rng:NextNumber(-plot.roamHalfX, plot.roamHalfX), 1.5 * scale, rng:NextNumber(-plot.roamHalfZ, plot.roamHalfZ))
+			model:PivotTo(CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 			model:SetAttribute("Owner", player.UserId)
 			model:SetAttribute("Income", def.income)
 			model:SetAttribute("Seed", i)
+			model:SetAttribute("Scale", scale)
+			model:SetAttribute("Home", plot.roamCenter)
+			model:SetAttribute("HalfX", plot.roamHalfX)
+			model:SetAttribute("HalfZ", plot.roamHalfZ)
+			local tag, gui = billboard(model.PrimaryPart, def.name .. "\n$" .. fmt(def.income) .. "/с", RARITIES[def.rarity].color, UDim2.new(0, 150, 0, 44), Vector3.new(0, 3.6 * scale, 0), 70)
+			gui.Name = "PetTag"
 			model.Parent = DISPLAYS
-			ped.model = model
-			ped.label.Text = def.name .. "\n$" .. fmt(def.income) .. "/с"
-			ped.label.TextColor3 = RARITIES[def.rarity].color
-		else
-			ped.label.Text = "Пусто"
-			ped.label.TextColor3 = Color3.fromRGB(170, 170, 170)
+			table.insert(plot.petModels, model)
 		end
 	end
 	player:SetAttribute("Income", totalIncome(st))
+	refreshHouse(plot, st)
+end
+
+local function buyMill(player, plot, k)
+	local st = state[player]
+	local stats = player:FindFirstChild("leaderstats")
+	if not st or st.plot ~= plot or not stats then
+		notify(player, "Это чужая база!", Color3.fromRGB(255, 90, 90))
+		return
+	end
+	local m = plot.mills[k]
+	local nextT = MILL_TIERS[m.tier + 1]
+	if not nextT then return end
+	if stats["Деньги"].Value < nextT.cost then
+		notify(player, "Не хватает денег: нужно " .. fmtCost(nextT.cost), Color3.fromRGB(255, 90, 90))
+		return
+	end
+	stats["Деньги"].Value = stats["Деньги"].Value - nextT.cost
+	setMill(plot, k, m.tier + 1)
+	refreshMills(plot, st)
+	notify(player, nextT.name .. "! Теперь +" .. nextT.rate .. " скорости в секунду", Color3.fromRGB(120, 255, 140))
+	remotes.Built:FireClient(player, m.cf.Position)
+end
+
+local function buySlot(player, plot)
+	local st = state[player]
+	local stats = player:FindFirstChild("leaderstats")
+	if not st or st.plot ~= plot or not stats then
+		notify(player, "Это чужая база!", Color3.fromRGB(255, 90, 90))
+		return
+	end
+	if st.slots >= MAX_SLOTS then return end
+	local cost = slotCost(st.slots)
+	if stats["Деньги"].Value < cost then
+		notify(player, "Не хватает денег: нужно " .. fmtCost(cost), Color3.fromRGB(255, 90, 90))
+		return
+	end
+	stats["Деньги"].Value = stats["Деньги"].Value - cost
+	st.slots = st.slots + 1
+	refreshHouse(plot, st)
+	notify(player, "Новое место для питомца! Теперь мест: " .. st.slots, Color3.fromRGB(120, 255, 140))
+	remotes.Built:FireClient(player, plot.housePrompt.Parent.Position)
+end
+
+for _, plot in ipairs(plots) do
+	for k, m in ipairs(plot.mills) do
+		m.prompt.Triggered:Connect(function(player) buyMill(player, plot, k) end)
+	end
+	plot.housePrompt.Triggered:Connect(function(player) buySlot(player, plot) end)
+	refreshMills(plot, nil)
+	refreshHouse(plot, nil)
 end
 
 local function inPlot(plot, pos)
@@ -1196,7 +1443,7 @@ local function deliver(player)
 	local def = st.carrying.def
 	local stats = player.leaderstats
 	local entry = { e = def.eggIndex, p = def.petIndex }
-	if #st.pets < #st.plot.pedestals then
+	if #st.pets < st.slots then
 		table.insert(st.pets, entry)
 		notify(player, def.name .. " теперь на базе! +$" .. fmt(def.income) .. "/с", Color3.fromRGB(120, 255, 140))
 	else
@@ -1363,7 +1610,7 @@ local function saveData(player)
 	local st = state[player]
 	local stats = player:FindFirstChild("leaderstats")
 	if not store or not st or not stats then return end
-	local data = { money = stats["Деньги"].Value, power = stats["Сила"].Value, speed = stats["Скорость"].Value, pets = st.pets, best = st.best }
+	local data = { money = stats["Деньги"].Value, power = stats["Сила"].Value, speed = stats["Скорость"].Value, pets = st.pets, best = st.best, slots = st.slots, mills = st.mills }
 	local ok, err = pcall(function() store:SetAsync("Player_" .. player.UserId, data) end)
 	if not ok then warn("Сохранение не удалось:", err) end
 end
@@ -1421,17 +1668,21 @@ local function onPlayerAdded(player)
 	speed.Name = "Скорость"
 	speed.Parent = stats
 
-	local st = { pets = {}, best = 0, lastHit = 0, carrying = nil, plot = nil }
+	local st = { pets = {}, best = 0, lastHit = 0, carrying = nil, plot = nil, slots = FREE_SLOTS, mills = { 0, 0, 0, 0 } }
 	local data = loadData(player)
 	if type(data) == "table" then
 		money.Value = data.money or 0
 		power.Value = data.power or 1
 		speed.Value = data.speed or 0
 		st.best = data.best or 0
+		st.slots = math.clamp(tonumber(data.slots) or FREE_SLOTS, FREE_SLOTS, MAX_SLOTS)
 		if type(data.pets) == "table" then
 			for _, entry in ipairs(data.pets) do
-				if petDef(entry) and #st.pets < 8 then table.insert(st.pets, { e = entry.e, p = entry.p }) end
+				if petDef(entry) and #st.pets < st.slots then table.insert(st.pets, { e = entry.e, p = entry.p }) end
 			end
+		end
+		if type(data.mills) == "table" then
+			for k = 1, 4 do st.mills[k] = math.clamp(tonumber(data.mills[k]) or 0, 0, #MILL_TIERS) end
 		end
 	end
 	for _, plot in ipairs(plots) do
@@ -1440,6 +1691,8 @@ local function onPlayerAdded(player)
 			st.plot = plot
 			plot.signLabel.Text = "База: " .. player.DisplayName
 			player:SetAttribute("Plot", plot.index)
+			for k = 1, 4 do setMill(plot, k, st.mills[k] or 0) end
+			refreshMills(plot, st)
 			break
 		end
 	end
@@ -1469,13 +1722,13 @@ Players.PlayerRemoving:Connect(function(player)
 	if st then
 		if st.carrying and st.carrying.model then st.carrying.model:Destroy() end
 		if st.plot then
-			for _, ped in ipairs(st.plot.pedestals) do
-				if ped.model then ped.model:Destroy() ped.model = nil end
-				ped.label.Text = "Пусто"
-				ped.label.TextColor3 = Color3.fromRGB(170, 170, 170)
-			end
+			for _, model in ipairs(st.plot.petModels) do model:Destroy() end
+			st.plot.petModels = {}
+			for k = 1, 4 do setMill(st.plot, k, 0) end
 			st.plot.owner = nil
 			st.plot.signLabel.Text = "Свободная база"
+			refreshMills(st.plot, nil)
+			refreshHouse(st.plot, nil)
 		end
 	end
 	state[player] = nil
@@ -1507,11 +1760,14 @@ task.spawn(function()
 				stats["Деньги"].Value = stats["Деньги"].Value + totalIncome(st)
 				local hum = getHumanoid(player)
 				if root and hum and hum.MoveDirection.Magnitude > 0.1 then
-					for _, belt in ipairs(treadmills) do
+					for belt, info in pairs(belts) do
 						local rel = belt.CFrame:PointToObjectSpace(root.Position)
 						if math.abs(rel.X) < belt.Size.X / 2 + 0.6 and math.abs(rel.Z) < belt.Size.Z / 2 + 0.5 and rel.Y > 0 and rel.Y < 6 then
-							stats["Скорость"].Value = stats["Скорость"].Value + 1
-							remotes.Gain:FireClient(player, 1)
+							-- своя дорожка даёт полный бонус, общая или чужая — +1
+							local gain = (info.owner == player.UserId) and info.rate or 1
+							stats["Скорость"].Value = stats["Скорость"].Value + gain
+							remotes.Gain:FireClient(player, gain)
+							break
 						end
 					end
 				end
@@ -1582,11 +1838,11 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
-print("Яйцелом v2 запущен: яиц " .. #eggs .. ", баз " .. #plots)
+print("Яйцелом v5 запущен: яиц " .. #eggs .. ", баз " .. #plots)
 ]]></ProtectedString></Properties></Item>
 </Item>
 <Item class="StarterPlayer" referent="RBX0004"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX0005"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX0006"><Properties><string name="Name">EggGameUI</string><ProtectedString name="Source"><![CDATA[--[[
-	«ЯЙЦЕЛОМ» — версия 4 (клиент: интерфейс и все анимации)
+	«ЯЙЦЕЛОМ» — версия 5 (клиент: интерфейс и все анимации)
 	Куда положить: StarterPlayer → StarterPlayerScripts → LocalScript.
 
 	Анимации:
@@ -1610,7 +1866,7 @@ local FONT = Enum.Font.GothamBlack   -- жирный шрифт с кирилл�
 local camera = workspace.CurrentCamera
 local remotes = ReplicatedStorage:WaitForChild("EggRemotes")
 local R = {}
-for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded" }) do
+for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded", "Built" }) do
 	R[name] = remotes:WaitForChild(name)
 end
 local world = workspace:WaitForChild("EggWorld")
@@ -1889,6 +2145,7 @@ local moneyLabel, moneyScale = statPill(0.3, "$", Color3.fromRGB(255, 196, 40), 
 local incomeLabel = label(gui, { Position = UDim2.new(0.05, 0, 0.368, 0), Size = UDim2.new(0.14, 0, 0.034, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(190, 255, 170) })
 local powerLabel, powerScale = statPill(0.42, "⛏", Color3.fromRGB(80, 160, 255), Color3.fromRGB(170, 220, 255))
 local speedLabel, speedScale = statPill(0.51, "⚡", Color3.fromRGB(255, 150, 30), Color3.fromRGB(255, 225, 110))
+local petsLabel, petsScale = statPill(0.6, "🐾", Color3.fromRGB(255, 120, 190), Color3.fromRGB(255, 200, 235))
 
 -- большие «объёмные» кнопки: тень снизу, блик сверху, значок, две строки текста
 local function bigButton(parent, pos, size, color, icon, title)
@@ -2112,6 +2369,13 @@ end)
 power.Changed:Connect(function() bounce(powerScale, 1.25) refreshStats() end)
 speed.Changed:Connect(function() bounce(speedScale, 1.2) refreshStats() end)
 player:GetAttributeChangedSignal("Income"):Connect(refreshStats)
+local function refreshPets()
+	petsLabel.Text = "Питомцы " .. (player:GetAttribute("PetCount") or 0) .. "/" .. (player:GetAttribute("Slots") or 8)
+	bounce(petsScale, 1.15)
+end
+player:GetAttributeChangedSignal("PetCount"):Connect(refreshPets)
+player:GetAttributeChangedSignal("Slots"):Connect(refreshPets)
+refreshPets()
 refreshStats()
 moneyLabel.Text = "$" .. fmt(money.Value)
 
@@ -2387,15 +2651,78 @@ end
 local displays = workspace:WaitForChild("PetDisplays")
 local carried = workspace:WaitForChild("CarriedPets")
 local displayAnim = {}
+-- питомцы на базе сами гуляют: идут к случайной точке, останавливаются, оглядываются, подпрыгивают
 local function trackDisplay(model)
-	if model:IsA("Model") then
-		task.wait()
-		displayAnim[model] = { base = model:GetPivot(), seed = (model:GetAttribute("Seed") or 1) * 0.9 }
+	if not model:IsA("Model") then return end
+	task.wait()
+	local pivot = model:GetPivot()
+	local parts = {}
+	for _, part in ipairs(model:GetDescendants()) do
+		if part:IsA("BasePart") then
+			table.insert(parts, { p = part, off = pivot:ToObjectSpace(part.CFrame), kind = part.Name, swing = part:GetAttribute("Swing") or 0, h = part.Size.Y })
+		end
 	end
+	local seed = model:GetAttribute("Seed") or 1
+	local _, yaw = pivot:ToOrientation()
+	displayAnim[model] = {
+		pos = Vector3.new(pivot.X, 0, pivot.Z), y = pivot.Y, yaw = yaw, parts = parts,
+		home = model:GetAttribute("Home") or pivot.Position, hx = model:GetAttribute("HalfX") or 6, hz = model:GetAttribute("HalfZ") or 6,
+		scale = model:GetAttribute("Scale") or 1, seed = seed, phase = seed, wait = math.random() * 2, target = nil,
+		jump = 0, look = 0,
+	}
 end
 for _, m in ipairs(displays:GetChildren()) do task.spawn(trackDisplay, m) end
 displays.ChildAdded:Connect(trackDisplay)
 displays.ChildRemoved:Connect(function(m) displayAnim[m] = nil end)
+
+local function updateRoamer(model, a, dt, t)
+	local moving = false
+	if a.wait > 0 then
+		a.wait = a.wait - dt
+		if a.wait <= 0 then
+			a.target = Vector3.new(a.home.X + (math.random() * 2 - 1) * a.hx, 0, a.home.Z + (math.random() * 2 - 1) * a.hz)
+		end
+		if math.random() < dt * 0.4 and a.jump <= 0 then a.jump = 1 end   -- иногда радостно подпрыгивает
+	elseif a.target then
+		local delta = a.target - a.pos
+		local dist = delta.Magnitude
+		if dist < 0.5 then
+			a.target = nil
+			a.wait = 1 + math.random() * 3
+		else
+			local dir = delta.Unit
+			local speed = 5 * a.scale
+			a.pos = a.pos + dir * math.min(dist, speed * dt)
+			local want = math.atan2(-dir.X, -dir.Z)
+			local diff = (want - a.yaw + math.pi) % (math.pi * 2) - math.pi
+			a.yaw = a.yaw + diff * math.min(1, dt * 8)
+			a.phase = a.phase + dt * 12
+			moving = true
+		end
+	else
+		a.wait = 0.5
+	end
+	a.jump = math.max(0, a.jump - dt * 1.8)
+	local hop = moving and math.abs(math.sin(a.phase)) * 0.35 * a.scale or 0
+	local jumpY = math.sin(a.jump * math.pi) * 2.2 * a.scale
+	local squash = (a.jump > 0.85) and 0.12 or 0
+	local tilt = moving and math.sin(a.phase) * 0.06 or 0
+	local headTurn = moving and 0 or math.sin(t * 0.8 + a.seed) * 0.35
+	local pivot = CFrame.new(a.pos.X, a.y + hop + jumpY - squash, a.pos.Z) * CFrame.Angles(0, a.yaw + headTurn * 0.3, tilt)
+	local legSwing = moving and math.sin(a.phase) * 0.7 or 0
+	local wag = math.sin(t * (moving and 14 or 6) + a.seed) * 0.5
+	for _, info in ipairs(a.parts) do
+		if info.kind == "Leg" then
+			local half = info.h / 2
+			info.p.CFrame = pivot * info.off * CFrame.new(0, half, 0) * CFrame.Angles(legSwing * info.swing, 0, 0) * CFrame.new(0, -half, 0)
+		elseif info.kind == "Tail" then
+			info.p.CFrame = pivot * info.off * CFrame.Angles(0, wag, 0)
+		else
+			info.p.CFrame = pivot * info.off
+		end
+	end
+	a.worldPos = pivot.Position
+end
 
 -- «+$» над своими питомцами каждую секунду
 task.spawn(function()
@@ -2403,31 +2730,43 @@ task.spawn(function()
 		task.wait(1)
 		for model, a in pairs(displayAnim) do
 			if model.Parent and model:GetAttribute("Owner") == player.UserId then
-				popup3D(a.base.Position + Vector3.new(0, 3, 0), "+$" .. fmt(model:GetAttribute("Income") or 0), Color3.fromRGB(120, 255, 120), 90, 3, 0.9)
+				local p = a.worldPos or (a.pos + Vector3.new(0, a.y, 0))
+				popup3D(p + Vector3.new(0, 3 * a.scale, 0), "+$" .. fmt(model:GetAttribute("Income") or 0), Color3.fromRGB(120, 255, 120), 100, 3.5, 1)
 			end
 		end
 	end
 end)
 
 ---------------------------------------------------------------------
--- БЕГОВЫЕ ДОРОЖКИ: движущиеся полосы и «+1 Скорость»
+-- БЕГОВЫЕ ДОРОЖКИ: движущиеся полосы и «+N Скорость»
 ---------------------------------------------------------------------
+local CollectionService = game:GetService("CollectionService")
 local stripes = {}
-task.spawn(function()
-	local folder = world:WaitForChild("TreadStripes", 30)
-	if not folder then return end
-	task.wait(1)
-	for _, s in ipairs(folder:GetChildren()) do
-		local bz = s:GetAttribute("BeltZ") or s.Position.Z
-		table.insert(stripes, { p = s, x = s:GetAttribute("BeltX") or s.Position.X, bz = bz, off = s.Position.Z - bz, y = s.Position.Y, len = s:GetAttribute("BeltLen") or 24 })
-	end
-end)
+local function addStripe(s)
+	stripes[s] = { cf = s:GetAttribute("BeltCF") or s.CFrame, len = s:GetAttribute("BeltLen") or 20, off = s:GetAttribute("Off") or 0, speed = s:GetAttribute("Speed") or 10 }
+end
+for _, s in ipairs(CollectionService:GetTagged("TreadStripe")) do addStripe(s) end
+CollectionService:GetInstanceAddedSignal("TreadStripe"):Connect(addStripe)
+CollectionService:GetInstanceRemovedSignal("TreadStripe"):Connect(function(s) stripes[s] = nil end)
 
 R.Gain.OnClientEvent:Connect(function(amount)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if root then
-		popup3D(root.Position + Vector3.new((math.random() - 0.5) * 2, 3, 0), "+" .. amount .. " Скорость", Color3.fromRGB(255, 225, 80), 120, 4, 1)
+		local big = amount >= 10
+		popup3D(root.Position + Vector3.new((math.random() - 0.5) * 2, 3, 0), "+" .. amount .. " Скорость",
+			big and Color3.fromRGB(120, 230, 255) or Color3.fromRGB(255, 225, 80), big and 150 or 120, 4, 1)
 	end
+end)
+
+-- покупка дорожки или места: салют из искр
+R.Built.OnClientEvent:Connect(function(pos)
+	for k = 1, 3 do
+		task.delay(k * 0.12, function()
+			debrisBurst(pos + Vector3.new(0, 3, 0), ({ Color3.fromRGB(255, 220, 60), Color3.fromRGB(120, 255, 140), Color3.fromRGB(120, 200, 255) })[k], 12, 30, 0.6)
+		end)
+	end
+	popup3D(pos + Vector3.new(0, 6, 0), "КУПЛЕНО!", Color3.fromRGB(120, 255, 140), 200, 5, 1.3)
+	playSound(SND_PING, 0.6, 1.1)
 end)
 
 ---------------------------------------------------------------------
@@ -2506,10 +2845,13 @@ local function buildPet(def, scale)
 	piece(Vector3.new(1.3, 0.9, 0.06), CFrame.new(0, -0.35, -1.32), def.body:Lerp(Color3.new(1, 1, 1), 0.55))
 	for _, lx in ipairs({ -0.65, 0.65 }) do
 		for _, lz in ipairs({ -0.85, 0.85 }) do
-			piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
+			local leg = piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
+			leg.Name = "Leg"
+			leg:SetAttribute("Swing", ((lx < 0) == (lz < 0)) and 1 or -1)
 		end
 	end
-	piece(Vector3.new(0.5, 0.5, 0.9), CFrame.new(0, 0.4, 1.6), def.accent, accentMat)
+	local tail = piece(Vector3.new(0.5, 0.5, 0.9), CFrame.new(0, 0.4, 1.6), def.accent, accentMat)
+	tail.Name = "Tail"
 	local s = def.style
 	if s == "long" then
 		piece(Vector3.new(0.35, 1.5, 0.3), CFrame.new(-0.45, 2.7, -1.1), def.body)
@@ -2846,10 +3188,8 @@ RunService.RenderStepped:Connect(function(dt)
 
 	-- питомцы на базах: прыжки и покачивание (только рядом с камерой)
 	for model, a in pairs(displayAnim) do
-		if model.Parent and (a.base.Position - camPos).Magnitude < 140 then
-			local hop = math.abs(math.sin(t * 3 + a.seed)) * 0.6
-			local sway = math.sin(t * 1.5 + a.seed) * 0.25
-			model:PivotTo(a.base * CFrame.new(0, hop, 0) * CFrame.Angles(0, sway, 0))
+		if model.Parent and (Vector3.new(a.pos.X, a.y, a.pos.Z) - camPos).Magnitude < 160 then
+			updateRoamer(model, a, dt, t)
 		end
 	end
 
@@ -2867,9 +3207,9 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	-- полосы беговых дорожек
-	for _, s in ipairs(stripes) do
-		local off = ((s.off + s.len / 2 - t * 14) % s.len) - s.len / 2
-		s.p.CFrame = CFrame.new(s.x, s.y, s.bz + off)
+	for part, s in pairs(stripes) do
+		local off = ((s.off + s.len / 2 + t * s.speed) % s.len) - s.len / 2
+		part.CFrame = s.cf * CFrame.new(0, 0.01, off)
 	end
 
 	-- «БЕГИ!!»

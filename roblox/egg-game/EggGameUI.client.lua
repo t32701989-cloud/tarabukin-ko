@@ -1,5 +1,5 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 4 (клиент: интерфейс и все анимации)
+	«ЯЙЦЕЛОМ» — версия 5 (клиент: интерфейс и все анимации)
 	Куда положить: StarterPlayer → StarterPlayerScripts → LocalScript.
 
 	Анимации:
@@ -23,7 +23,7 @@ local FONT = Enum.Font.GothamBlack   -- жирный шрифт с кирилл�
 local camera = workspace.CurrentCamera
 local remotes = ReplicatedStorage:WaitForChild("EggRemotes")
 local R = {}
-for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded" }) do
+for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded", "Built" }) do
 	R[name] = remotes:WaitForChild(name)
 end
 local world = workspace:WaitForChild("EggWorld")
@@ -302,6 +302,7 @@ local moneyLabel, moneyScale = statPill(0.3, "$", Color3.fromRGB(255, 196, 40), 
 local incomeLabel = label(gui, { Position = UDim2.new(0.05, 0, 0.368, 0), Size = UDim2.new(0.14, 0, 0.034, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(190, 255, 170) })
 local powerLabel, powerScale = statPill(0.42, "⛏", Color3.fromRGB(80, 160, 255), Color3.fromRGB(170, 220, 255))
 local speedLabel, speedScale = statPill(0.51, "⚡", Color3.fromRGB(255, 150, 30), Color3.fromRGB(255, 225, 110))
+local petsLabel, petsScale = statPill(0.6, "🐾", Color3.fromRGB(255, 120, 190), Color3.fromRGB(255, 200, 235))
 
 -- большие «объёмные» кнопки: тень снизу, блик сверху, значок, две строки текста
 local function bigButton(parent, pos, size, color, icon, title)
@@ -525,6 +526,13 @@ end)
 power.Changed:Connect(function() bounce(powerScale, 1.25) refreshStats() end)
 speed.Changed:Connect(function() bounce(speedScale, 1.2) refreshStats() end)
 player:GetAttributeChangedSignal("Income"):Connect(refreshStats)
+local function refreshPets()
+	petsLabel.Text = "Питомцы " .. (player:GetAttribute("PetCount") or 0) .. "/" .. (player:GetAttribute("Slots") or 8)
+	bounce(petsScale, 1.15)
+end
+player:GetAttributeChangedSignal("PetCount"):Connect(refreshPets)
+player:GetAttributeChangedSignal("Slots"):Connect(refreshPets)
+refreshPets()
 refreshStats()
 moneyLabel.Text = "$" .. fmt(money.Value)
 
@@ -800,15 +808,78 @@ end
 local displays = workspace:WaitForChild("PetDisplays")
 local carried = workspace:WaitForChild("CarriedPets")
 local displayAnim = {}
+-- питомцы на базе сами гуляют: идут к случайной точке, останавливаются, оглядываются, подпрыгивают
 local function trackDisplay(model)
-	if model:IsA("Model") then
-		task.wait()
-		displayAnim[model] = { base = model:GetPivot(), seed = (model:GetAttribute("Seed") or 1) * 0.9 }
+	if not model:IsA("Model") then return end
+	task.wait()
+	local pivot = model:GetPivot()
+	local parts = {}
+	for _, part in ipairs(model:GetDescendants()) do
+		if part:IsA("BasePart") then
+			table.insert(parts, { p = part, off = pivot:ToObjectSpace(part.CFrame), kind = part.Name, swing = part:GetAttribute("Swing") or 0, h = part.Size.Y })
+		end
 	end
+	local seed = model:GetAttribute("Seed") or 1
+	local _, yaw = pivot:ToOrientation()
+	displayAnim[model] = {
+		pos = Vector3.new(pivot.X, 0, pivot.Z), y = pivot.Y, yaw = yaw, parts = parts,
+		home = model:GetAttribute("Home") or pivot.Position, hx = model:GetAttribute("HalfX") or 6, hz = model:GetAttribute("HalfZ") or 6,
+		scale = model:GetAttribute("Scale") or 1, seed = seed, phase = seed, wait = math.random() * 2, target = nil,
+		jump = 0, look = 0,
+	}
 end
 for _, m in ipairs(displays:GetChildren()) do task.spawn(trackDisplay, m) end
 displays.ChildAdded:Connect(trackDisplay)
 displays.ChildRemoved:Connect(function(m) displayAnim[m] = nil end)
+
+local function updateRoamer(model, a, dt, t)
+	local moving = false
+	if a.wait > 0 then
+		a.wait = a.wait - dt
+		if a.wait <= 0 then
+			a.target = Vector3.new(a.home.X + (math.random() * 2 - 1) * a.hx, 0, a.home.Z + (math.random() * 2 - 1) * a.hz)
+		end
+		if math.random() < dt * 0.4 and a.jump <= 0 then a.jump = 1 end   -- иногда радостно подпрыгивает
+	elseif a.target then
+		local delta = a.target - a.pos
+		local dist = delta.Magnitude
+		if dist < 0.5 then
+			a.target = nil
+			a.wait = 1 + math.random() * 3
+		else
+			local dir = delta.Unit
+			local speed = 5 * a.scale
+			a.pos = a.pos + dir * math.min(dist, speed * dt)
+			local want = math.atan2(-dir.X, -dir.Z)
+			local diff = (want - a.yaw + math.pi) % (math.pi * 2) - math.pi
+			a.yaw = a.yaw + diff * math.min(1, dt * 8)
+			a.phase = a.phase + dt * 12
+			moving = true
+		end
+	else
+		a.wait = 0.5
+	end
+	a.jump = math.max(0, a.jump - dt * 1.8)
+	local hop = moving and math.abs(math.sin(a.phase)) * 0.35 * a.scale or 0
+	local jumpY = math.sin(a.jump * math.pi) * 2.2 * a.scale
+	local squash = (a.jump > 0.85) and 0.12 or 0
+	local tilt = moving and math.sin(a.phase) * 0.06 or 0
+	local headTurn = moving and 0 or math.sin(t * 0.8 + a.seed) * 0.35
+	local pivot = CFrame.new(a.pos.X, a.y + hop + jumpY - squash, a.pos.Z) * CFrame.Angles(0, a.yaw + headTurn * 0.3, tilt)
+	local legSwing = moving and math.sin(a.phase) * 0.7 or 0
+	local wag = math.sin(t * (moving and 14 or 6) + a.seed) * 0.5
+	for _, info in ipairs(a.parts) do
+		if info.kind == "Leg" then
+			local half = info.h / 2
+			info.p.CFrame = pivot * info.off * CFrame.new(0, half, 0) * CFrame.Angles(legSwing * info.swing, 0, 0) * CFrame.new(0, -half, 0)
+		elseif info.kind == "Tail" then
+			info.p.CFrame = pivot * info.off * CFrame.Angles(0, wag, 0)
+		else
+			info.p.CFrame = pivot * info.off
+		end
+	end
+	a.worldPos = pivot.Position
+end
 
 -- «+$» над своими питомцами каждую секунду
 task.spawn(function()
@@ -816,31 +887,43 @@ task.spawn(function()
 		task.wait(1)
 		for model, a in pairs(displayAnim) do
 			if model.Parent and model:GetAttribute("Owner") == player.UserId then
-				popup3D(a.base.Position + Vector3.new(0, 3, 0), "+$" .. fmt(model:GetAttribute("Income") or 0), Color3.fromRGB(120, 255, 120), 90, 3, 0.9)
+				local p = a.worldPos or (a.pos + Vector3.new(0, a.y, 0))
+				popup3D(p + Vector3.new(0, 3 * a.scale, 0), "+$" .. fmt(model:GetAttribute("Income") or 0), Color3.fromRGB(120, 255, 120), 100, 3.5, 1)
 			end
 		end
 	end
 end)
 
 ---------------------------------------------------------------------
--- БЕГОВЫЕ ДОРОЖКИ: движущиеся полосы и «+1 Скорость»
+-- БЕГОВЫЕ ДОРОЖКИ: движущиеся полосы и «+N Скорость»
 ---------------------------------------------------------------------
+local CollectionService = game:GetService("CollectionService")
 local stripes = {}
-task.spawn(function()
-	local folder = world:WaitForChild("TreadStripes", 30)
-	if not folder then return end
-	task.wait(1)
-	for _, s in ipairs(folder:GetChildren()) do
-		local bz = s:GetAttribute("BeltZ") or s.Position.Z
-		table.insert(stripes, { p = s, x = s:GetAttribute("BeltX") or s.Position.X, bz = bz, off = s.Position.Z - bz, y = s.Position.Y, len = s:GetAttribute("BeltLen") or 24 })
-	end
-end)
+local function addStripe(s)
+	stripes[s] = { cf = s:GetAttribute("BeltCF") or s.CFrame, len = s:GetAttribute("BeltLen") or 20, off = s:GetAttribute("Off") or 0, speed = s:GetAttribute("Speed") or 10 }
+end
+for _, s in ipairs(CollectionService:GetTagged("TreadStripe")) do addStripe(s) end
+CollectionService:GetInstanceAddedSignal("TreadStripe"):Connect(addStripe)
+CollectionService:GetInstanceRemovedSignal("TreadStripe"):Connect(function(s) stripes[s] = nil end)
 
 R.Gain.OnClientEvent:Connect(function(amount)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if root then
-		popup3D(root.Position + Vector3.new((math.random() - 0.5) * 2, 3, 0), "+" .. amount .. " Скорость", Color3.fromRGB(255, 225, 80), 120, 4, 1)
+		local big = amount >= 10
+		popup3D(root.Position + Vector3.new((math.random() - 0.5) * 2, 3, 0), "+" .. amount .. " Скорость",
+			big and Color3.fromRGB(120, 230, 255) or Color3.fromRGB(255, 225, 80), big and 150 or 120, 4, 1)
 	end
+end)
+
+-- покупка дорожки или места: салют из искр
+R.Built.OnClientEvent:Connect(function(pos)
+	for k = 1, 3 do
+		task.delay(k * 0.12, function()
+			debrisBurst(pos + Vector3.new(0, 3, 0), ({ Color3.fromRGB(255, 220, 60), Color3.fromRGB(120, 255, 140), Color3.fromRGB(120, 200, 255) })[k], 12, 30, 0.6)
+		end)
+	end
+	popup3D(pos + Vector3.new(0, 6, 0), "КУПЛЕНО!", Color3.fromRGB(120, 255, 140), 200, 5, 1.3)
+	playSound(SND_PING, 0.6, 1.1)
 end)
 
 ---------------------------------------------------------------------
@@ -919,10 +1002,13 @@ local function buildPet(def, scale)
 	piece(Vector3.new(1.3, 0.9, 0.06), CFrame.new(0, -0.35, -1.32), def.body:Lerp(Color3.new(1, 1, 1), 0.55))
 	for _, lx in ipairs({ -0.65, 0.65 }) do
 		for _, lz in ipairs({ -0.85, 0.85 }) do
-			piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
+			local leg = piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
+			leg.Name = "Leg"
+			leg:SetAttribute("Swing", ((lx < 0) == (lz < 0)) and 1 or -1)
 		end
 	end
-	piece(Vector3.new(0.5, 0.5, 0.9), CFrame.new(0, 0.4, 1.6), def.accent, accentMat)
+	local tail = piece(Vector3.new(0.5, 0.5, 0.9), CFrame.new(0, 0.4, 1.6), def.accent, accentMat)
+	tail.Name = "Tail"
 	local s = def.style
 	if s == "long" then
 		piece(Vector3.new(0.35, 1.5, 0.3), CFrame.new(-0.45, 2.7, -1.1), def.body)
@@ -1259,10 +1345,8 @@ RunService.RenderStepped:Connect(function(dt)
 
 	-- питомцы на базах: прыжки и покачивание (только рядом с камерой)
 	for model, a in pairs(displayAnim) do
-		if model.Parent and (a.base.Position - camPos).Magnitude < 140 then
-			local hop = math.abs(math.sin(t * 3 + a.seed)) * 0.6
-			local sway = math.sin(t * 1.5 + a.seed) * 0.25
-			model:PivotTo(a.base * CFrame.new(0, hop, 0) * CFrame.Angles(0, sway, 0))
+		if model.Parent and (Vector3.new(a.pos.X, a.y, a.pos.Z) - camPos).Magnitude < 160 then
+			updateRoamer(model, a, dt, t)
 		end
 	end
 
@@ -1280,9 +1364,9 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	-- полосы беговых дорожек
-	for _, s in ipairs(stripes) do
-		local off = ((s.off + s.len / 2 - t * 14) % s.len) - s.len / 2
-		s.p.CFrame = CFrame.new(s.x, s.y, s.bz + off)
+	for part, s in pairs(stripes) do
+		local off = ((s.off + s.len / 2 + t * s.speed) % s.len) - s.len / 2
+		part.CFrame = s.cf * CFrame.new(0, 0.01, off)
 	end
 
 	-- «БЕГИ!!»
