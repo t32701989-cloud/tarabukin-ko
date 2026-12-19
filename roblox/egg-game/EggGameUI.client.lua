@@ -2279,6 +2279,23 @@ task.spawn(function()
 	keeperArm, keeperArmBase, keeperWave = arm, arm.CFrame, list
 end)
 
+-- гирлянды на обрывах спавна мигают «бегущим огоньком»
+task.spawn(function()
+	task.wait(3)
+	local bulbs = {}
+	for _, p in ipairs(world:GetDescendants()) do
+		if p.Name == "GarlandBulb" and p:IsA("BasePart") then table.insert(bulbs, p) end
+	end
+	local step = 0
+	while true do
+		step = step + 1
+		for i, p in ipairs(bulbs) do
+			p.Transparency = ((i + step) % 3 == 0) and 0.65 or 0
+		end
+		task.wait(0.35)
+	end
+end)
+
 -- вокруг каждого яйца кружатся светящиеся кристаллики
 local halos = {}
 task.spawn(function()
