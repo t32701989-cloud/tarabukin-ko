@@ -19,6 +19,7 @@ local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 
 local player = Players.LocalPlayer
+local FONT = Enum.Font.GothamBlack   -- жирный шрифт с кириллицей
 local camera = workspace.CurrentCamera
 local remotes = ReplicatedStorage:WaitForChild("EggRemotes")
 local R = {}
@@ -101,9 +102,10 @@ local function popup3D(pos, text, color, size, rise, duration)
 	l.Text = text
 	l.TextColor3 = color
 	l.TextScaled = true
-	l.Font = Enum.Font.FredokaOne
+	l.Font = FONT
 	local st = Instance.new("UIStroke")
-	st.Thickness = 2.5
+	st.Thickness = 3
+	st.LineJoinMode = Enum.LineJoinMode.Round
 	st.Parent = l
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.2
@@ -144,14 +146,19 @@ gui.Parent = player:WaitForChild("PlayerGui")
 local function label(parent, props)
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
-	l.Font = Enum.Font.FredokaOne
+	l.Font = FONT
 	l.TextColor3 = Color3.new(1, 1, 1)
 	l.TextScaled = true
 	for k, v in pairs(props) do l[k] = v end
 	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2.5
-	stroke.Color = Color3.fromRGB(20, 20, 30)
+	stroke.Thickness = 3
+	stroke.Color = Color3.fromRGB(20, 18, 30)
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
 	stroke.Parent = l
+	local grad = Instance.new("UIGradient")     -- лёгкий объём: сверху светлее, снизу темнее
+	grad.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 212))
+	grad.Rotation = 90
+	grad.Parent = l
 	l.Parent = parent
 	return l
 end
@@ -168,9 +175,11 @@ end
 local function button(parent, text, color, pos, size)
 	local b = Instance.new("TextButton")
 	b.Text = text
-	b.Font = Enum.Font.FredokaOne
+	b.Font = FONT
 	b.TextScaled = true
 	b.TextColor3 = Color3.new(1, 1, 1)
+	b.TextStrokeTransparency = 0
+	b.TextStrokeColor3 = Color3.fromRGB(20, 18, 30)
 	b.BackgroundColor3 = color
 	b.Position = pos
 	b.Size = size
