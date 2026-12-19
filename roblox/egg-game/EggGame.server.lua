@@ -1,5 +1,5 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 2 (сервер)
+	«ЯЙЦЕЛОМ» — версия 6 (сервер)
 	Куда положить: ServerScriptService → Script.
 	Вторая часть: EggGameUI.client.lua → StarterPlayer → StarterPlayerScripts → LocalScript.
 
@@ -13,6 +13,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
 local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
 
 ---------------------------------------------------------------------
 -- НАСТРОЙКИ
@@ -45,33 +46,128 @@ local RARITIES = {
 	{ name = "БЕСКОНЕЧНЫЙ", color = Color3.fromRGB(80, 255, 230) },
 }
 
+local function C(r, g, b) return Color3.fromRGB(r, g, b) end
+-- Каталог яиц. 1–5 — яйца локаций (меняются вместе с локацией), 6 — Золотое яйцо (есть всегда).
 local EGGS = {
 	{
-		name = "Лесное яйцо", hp = 25, respawn = 6, guardianSpeed = 20,
-		color = Color3.fromRGB(130, 210, 100), spot = Color3.fromRGB(255, 255, 255),
-		position = Vector3.new(-9, 5, 262),
+		name = "Летнее яйцо", hp = 25, respawn = 6, guardianSpeed = 20, color = C(130, 210, 100), spot = C(255, 255, 255),
 		pets = {
-			{ name = "Зайчик", chance = 2, rarity = 1, income = 1, body = Color3.fromRGB(245, 245, 245), accent = Color3.fromRGB(255, 170, 195), style = "long" },
-			{ name = "Лисёнок", chance = 4, rarity = 2, income = 3, body = Color3.fromRGB(255, 140, 50), accent = Color3.fromRGB(255, 255, 255), style = "pointy" },
-			{ name = "Ёжик", chance = 10, rarity = 3, income = 8, body = Color3.fromRGB(125, 90, 65), accent = Color3.fromRGB(235, 205, 170), style = "spikes" },
-			{ name = "Олень", chance = 40, rarity = 4, income = 25, body = Color3.fromRGB(175, 115, 65), accent = Color3.fromRGB(245, 230, 200), style = "antlers" },
-			{ name = "Единорог", chance = 250, rarity = 5, income = 150, body = Color3.fromRGB(255, 255, 255), accent = Color3.fromRGB(255, 120, 220), style = "horn" },
-			{ name = "Лесной дух", chance = 2000, rarity = 6, income = 1500, body = Color3.fromRGB(120, 255, 170), accent = Color3.fromRGB(255, 255, 255), style = "wings", glow = true },
+			{ name = "Зайчик", chance = 2, rarity = 1, income = 1, body = C(245, 245, 245), accent = C(255, 170, 195), style = "long" },
+			{ name = "Лисёнок", chance = 4, rarity = 2, income = 3, body = C(255, 140, 50), accent = C(255, 255, 255), style = "pointy" },
+			{ name = "Ёжик", chance = 10, rarity = 3, income = 8, body = C(125, 90, 65), accent = C(235, 205, 170), style = "spikes" },
+			{ name = "Олень", chance = 40, rarity = 4, income = 25, body = C(175, 115, 65), accent = C(245, 230, 200), style = "antlers" },
+			{ name = "Единорог", chance = 250, rarity = 5, income = 150, body = C(255, 255, 255), accent = C(255, 120, 220), style = "horn" },
+			{ name = "Лесной дух", chance = 2000, rarity = 6, income = 1500, body = C(120, 255, 170), accent = C(255, 255, 255), style = "wings", glow = true },
 		},
 	},
 	{
-		name = "Золотое яйцо", hp = 1500, respawn = 25, guardianSpeed = 28,
-		color = Color3.fromRGB(255, 200, 40), spot = Color3.fromRGB(255, 250, 200),
-		position = Vector3.new(9, 5, 276),
+		name = "Снежное яйцо", hp = 200, respawn = 8, guardianSpeed = 22, color = C(200, 235, 255), spot = C(120, 190, 255),
 		pets = {
-			{ name = "Золотой котик", chance = 3, rarity = 3, income = 40, body = Color3.fromRGB(255, 210, 70), accent = Color3.fromRGB(255, 255, 255), style = "pointy" },
-			{ name = "Солнечный лев", chance = 8, rarity = 4, income = 120, body = Color3.fromRGB(255, 190, 90), accent = Color3.fromRGB(230, 110, 30), style = "mane" },
-			{ name = "Медовый мишка", chance = 25, rarity = 5, income = 400, body = Color3.fromRGB(200, 130, 50), accent = Color3.fromRGB(255, 220, 90), style = "round" },
-			{ name = "Феникс", chance = 150, rarity = 6, income = 2500, body = Color3.fromRGB(255, 90, 40), accent = Color3.fromRGB(255, 220, 60), style = "wings", glow = true },
-			{ name = "Звёздный дракон", chance = 2000, rarity = 6, income = 30000, body = Color3.fromRGB(40, 40, 110), accent = Color3.fromRGB(120, 200, 255), style = "dragon", glow = true },
-			{ name = "Бесконечный дракон", chance = 50000, rarity = 7, income = 1000000, body = Color3.fromRGB(20, 20, 30), accent = Color3.fromRGB(80, 255, 230), style = "dragon", glow = true },
+			{ name = "Пингвин", chance = 2, rarity = 1, income = 5, body = C(40, 42, 55), accent = C(255, 255, 255), style = "wings" },
+			{ name = "Снежный лис", chance = 4, rarity = 2, income = 15, body = C(245, 248, 255), accent = C(170, 215, 255), style = "pointy" },
+			{ name = "Белый мишка", chance = 10, rarity = 3, income = 40, body = C(250, 250, 250), accent = C(200, 220, 240), style = "round" },
+			{ name = "Ледяной олень", chance = 40, rarity = 4, income = 120, body = C(200, 230, 255), accent = C(120, 200, 255), style = "antlers" },
+			{ name = "Снежный барс", chance = 250, rarity = 5, income = 700, body = C(235, 235, 242), accent = C(70, 70, 85), style = "pointy" },
+			{ name = "Ледяной дракон", chance = 2000, rarity = 6, income = 7000, body = C(150, 220, 255), accent = C(255, 255, 255), style = "dragon", glow = true },
 		},
 	},
+	{
+		name = "Яйцо джунглей", hp = 1500, respawn = 10, guardianSpeed = 24, color = C(60, 170, 70), spot = C(255, 210, 50),
+		pets = {
+			{ name = "Обезьянка", chance = 2, rarity = 1, income = 30, body = C(140, 90, 50), accent = C(235, 195, 150), style = "round" },
+			{ name = "Попугай", chance = 4, rarity = 2, income = 90, body = C(255, 60, 60), accent = C(60, 140, 255), style = "wings" },
+			{ name = "Хамелеон", chance = 10, rarity = 3, income = 250, body = C(90, 200, 60), accent = C(255, 220, 60), style = "spikes" },
+			{ name = "Тигр", chance = 40, rarity = 4, income = 800, body = C(255, 140, 30), accent = C(35, 35, 35), style = "pointy" },
+			{ name = "Ягуар-дух", chance = 250, rarity = 5, income = 5000, body = C(40, 40, 45), accent = C(255, 220, 60), style = "pointy", glow = true },
+			{ name = "Змей Кетцаль", chance = 2000, rarity = 6, income = 50000, body = C(40, 200, 120), accent = C(255, 80, 200), style = "dragon", glow = true },
+		},
+	},
+	{
+		name = "Лавовое яйцо", hp = 12000, respawn = 14, guardianSpeed = 27, color = C(255, 100, 30), spot = C(60, 30, 30),
+		pets = {
+			{ name = "Лавовый слайм", chance = 2, rarity = 1, income = 200, body = C(255, 110, 30), accent = C(255, 220, 60), style = "round" },
+			{ name = "Магма-черепаха", chance = 4, rarity = 2, income = 600, body = C(80, 60, 60), accent = C(255, 120, 30), style = "spikes" },
+			{ name = "Огненный лис", chance = 10, rarity = 3, income = 2000, body = C(255, 90, 30), accent = C(255, 220, 80), style = "pointy" },
+			{ name = "Адская гончая", chance = 40, rarity = 4, income = 7000, body = C(40, 30, 30), accent = C(255, 60, 20), style = "spikes", glow = true },
+			{ name = "Лавовый голем", chance = 250, rarity = 5, income = 40000, body = C(70, 50, 50), accent = C(255, 120, 20), style = "round", glow = true },
+			{ name = "Феникс", chance = 2000, rarity = 6, income = 400000, body = C(255, 90, 40), accent = C(255, 220, 60), style = "wings", glow = true },
+		},
+	},
+	{
+		name = "Космическое яйцо", hp = 90000, respawn = 18, guardianSpeed = 30, color = C(120, 80, 255), spot = C(150, 240, 255),
+		pets = {
+			{ name = "Инопланетянин", chance = 2, rarity = 1, income = 1500, body = C(120, 230, 120), accent = C(40, 40, 60), style = "antlers" },
+			{ name = "Лунный кролик", chance = 4, rarity = 2, income = 5000, body = C(230, 230, 255), accent = C(180, 180, 255), style = "long" },
+			{ name = "Астро-кот", chance = 10, rarity = 3, income = 18000, body = C(80, 80, 140), accent = C(120, 240, 255), style = "pointy" },
+			{ name = "Метеор-ёж", chance = 40, rarity = 4, income = 60000, body = C(90, 70, 140), accent = C(255, 140, 60), style = "spikes", glow = true },
+			{ name = "Звёздный кит", chance = 250, rarity = 5, income = 250000, body = C(60, 80, 200), accent = C(200, 240, 255), style = "round", glow = true },
+			{ name = "Галактический дракон", chance = 5000, rarity = 7, income = 5000000, body = C(30, 20, 60), accent = C(255, 120, 255), style = "dragon", glow = true },
+		},
+	},
+	{
+		name = "Золотое яйцо", hp = 3000, respawn = 25, guardianSpeed = 28, color = C(255, 200, 40), spot = C(255, 250, 200),
+		pets = {
+			{ name = "Золотой котик", chance = 3, rarity = 3, income = 40, body = C(255, 210, 70), accent = C(255, 255, 255), style = "pointy" },
+			{ name = "Солнечный лев", chance = 8, rarity = 4, income = 120, body = C(255, 190, 90), accent = C(230, 110, 30), style = "mane" },
+			{ name = "Медовый мишка", chance = 25, rarity = 5, income = 400, body = C(200, 130, 50), accent = C(255, 220, 90), style = "round" },
+			{ name = "Золотой феникс", chance = 150, rarity = 6, income = 2500, body = C(255, 200, 60), accent = C(255, 120, 40), style = "wings", glow = true },
+			{ name = "Звёздный дракон", chance = 2000, rarity = 6, income = 30000, body = C(40, 40, 110), accent = C(120, 200, 255), style = "dragon", glow = true },
+			{ name = "Бесконечный дракон", chance = 50000, rarity = 7, income = 1000000, body = C(20, 20, 30), accent = C(80, 255, 230), style = "dragon", glow = true },
+		},
+	},
+}
+local GOLDEN_EGG = 6
+
+-- Локации меняются по кругу каждые BIOME_TIME секунд: вид коридора, частицы, яйцо и его питомцы
+local BIOME_TIME = 300
+local BIOMES = {
+	{ name = "Лето", egg = 1, icon = "☀️",
+		floor = { C(110, 220, 70), C(95, 205, 58) }, clear = { C(255, 150, 215), C(245, 130, 200) }, dirt = { C(150, 100, 60), C(125, 82, 50) },
+		top = { C(110, 220, 70), C(95, 205, 58) }, topMat = Enum.Material.Grass, path = { C(235, 205, 150), C(225, 195, 140) },
+		leaves = { C(255, 150, 200), C(110, 200, 90), C(255, 200, 230), C(90, 180, 80) }, leafMat = Enum.Material.Grass, trunk = C(110, 75, 45),
+		water = C(120, 200, 255), waterMat = Enum.Material.Neon, crystals = { C(120, 230, 255), C(255, 130, 220), C(180, 140, 255) },
+		flowers = { C(255, 90, 120), C(255, 220, 60), C(160, 120, 255), C(255, 255, 255) }, tuft = C(80, 170, 60), bloom = C(255, 170, 210),
+		particle = "leaves" },
+	{ name = "Зима", egg = 2, icon = "❄️",
+		floor = { C(242, 247, 255), C(226, 236, 250) }, clear = { C(205, 232, 255), C(188, 220, 250) }, dirt = { C(130, 100, 80), C(110, 85, 70) },
+		top = { C(250, 252, 255), C(235, 242, 252) }, topMat = Enum.Material.Snow, path = { C(205, 220, 238), C(195, 210, 230) },
+		leaves = { C(40, 115, 75), C(55, 135, 88), C(245, 250, 255), C(35, 100, 65) }, leafMat = Enum.Material.Grass, trunk = C(90, 65, 50),
+		water = C(175, 228, 255), waterMat = Enum.Material.Ice, crystals = { C(210, 245, 255), C(150, 210, 255) },
+		flowers = { C(255, 255, 255), C(185, 225, 255) }, tuft = C(235, 242, 252), bloom = C(235, 245, 255),
+		particle = "snow" },
+	{ name = "Джунгли", egg = 3, icon = "🌴",
+		floor = { C(70, 190, 60), C(58, 168, 50) }, clear = { C(150, 220, 95), C(132, 205, 82) }, dirt = { C(115, 80, 45), C(95, 65, 38) },
+		top = { C(55, 175, 45), C(45, 155, 40) }, topMat = Enum.Material.Grass, path = { C(155, 118, 72), C(140, 105, 65) },
+		leaves = { C(30, 140, 50), C(70, 190, 45), C(20, 115, 40), C(120, 210, 60) }, leafMat = Enum.Material.Grass, trunk = C(90, 60, 35),
+		water = C(40, 205, 175), waterMat = Enum.Material.Neon, crystals = { C(255, 200, 40), C(255, 120, 40) },
+		flowers = { C(255, 60, 90), C(255, 160, 0), C(200, 60, 255) }, tuft = C(40, 150, 40), bloom = C(255, 120, 60),
+		particle = "leaves" },
+	{ name = "Лава", egg = 4, icon = "🌋",
+		floor = { C(72, 58, 58), C(58, 46, 46) }, clear = { C(115, 45, 32), C(95, 35, 26) }, dirt = { C(48, 38, 38), C(38, 30, 30) },
+		top = { C(255, 95, 20), C(255, 130, 30) }, topMat = Enum.Material.Neon, path = { C(105, 85, 75), C(95, 75, 68) },
+		leaves = { C(60, 45, 45), C(255, 120, 30), C(40, 30, 30), C(255, 70, 20) }, leafMat = Enum.Material.Slate, trunk = C(30, 25, 25),
+		water = C(255, 110, 20), waterMat = Enum.Material.Neon, crystals = { C(255, 60, 30), C(255, 160, 40) },
+		flowers = { C(255, 80, 20), C(255, 200, 40) }, tuft = C(85, 62, 55), bloom = C(255, 100, 30),
+		particle = "embers" },
+	{ name = "Космос", egg = 5, icon = "🌌",
+		floor = { C(48, 38, 92), C(36, 29, 74) }, clear = { C(95, 55, 168), C(78, 44, 145) }, dirt = { C(62, 52, 115), C(50, 42, 98) },
+		top = { C(150, 100, 255), C(110, 200, 255) }, topMat = Enum.Material.Neon, path = { C(85, 85, 138), C(75, 75, 125) },
+		leaves = { C(120, 230, 255), C(255, 120, 230), C(180, 140, 255), C(255, 255, 255) }, leafMat = Enum.Material.Neon, trunk = C(70, 70, 110),
+		water = C(200, 230, 255), waterMat = Enum.Material.Neon, crystals = { C(120, 240, 255), C(255, 140, 240) },
+		flowers = { C(255, 255, 255), C(150, 230, 255) }, tuft = C(120, 100, 200), bloom = C(150, 120, 255),
+		particle = "stars" },
+}
+
+-- Кирки продаются в магазине. Сила удара = сила надетой кирки (больше нигде не растёт).
+local PICKAXES = {
+	{ name = "Деревянная кирка", power = 1, price = 0, color = C(160, 110, 70), mat = Enum.Material.Wood },
+	{ name = "Каменная кирка", power = 5, price = 150, color = C(150, 150, 160), mat = Enum.Material.Slate },
+	{ name = "Железная кирка", power = 15, price = 1500, color = C(215, 220, 230), mat = Enum.Material.Metal },
+	{ name = "Золотая кирка", power = 50, price = 15000, color = C(255, 200, 40), mat = Enum.Material.Foil },
+	{ name = "Алмазная кирка", power = 150, price = 150000, color = C(110, 230, 255), mat = Enum.Material.Neon },
+	{ name = "Рубиновая кирка", power = 500, price = 1500000, color = C(255, 60, 110), mat = Enum.Material.Neon },
+	{ name = "Лавовая кирка", power = 1500, price = 15000000, color = C(255, 110, 20), mat = Enum.Material.Neon },
+	{ name = "Космическая кирка", power = 5000, price = 150000000, color = C(150, 110, 255), mat = Enum.Material.Neon },
 }
 
 for eggIndex, egg in ipairs(EGGS) do
@@ -86,8 +182,6 @@ for eggIndex, egg in ipairs(EGGS) do
 	end
 end
 
-local function upgradeCost(power) return math.floor(10 * power ^ 1.45) end
-local function nextPower(power) return power + math.max(1, math.floor(power * 0.25)) end
 
 local FONT = Enum.Font.GothamBlack   -- жирный шрифт с кириллицей (у FredokaOne её нет)
 
@@ -113,11 +207,35 @@ if oldRemotes then oldRemotes:Destroy() end
 local remoteFolder = Instance.new("Folder")
 remoteFolder.Name = "EggRemotes"
 local remotes = {}
-for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded", "Built" }) do
+for _, name in ipairs({ "Hit", "BuyPick", "EquipPick", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded", "Built" }) do
 	local r = Instance.new("RemoteEvent")
 	r.Name = name
 	r.Parent = remoteFolder
 	remotes[name] = r
+end
+-- каталог (яйца, питомцы, кирки, локации) для меню клиента: JSON в StringValue
+do
+	local function col(c) return { math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5) } end
+	local cat = { eggs = {}, picks = {}, biomes = {}, rarities = {}, biomeTime = BIOME_TIME }
+	for _, egg in ipairs(EGGS) do
+		local pets = {}
+		for _, pet in ipairs(egg.pets) do
+			table.insert(pets, { name = pet.name, rarity = pet.rarity, income = pet.income, chance = pet.displayChance,
+				body = col(pet.body), accent = col(pet.accent), style = pet.style, glow = pet.glow == true })
+		end
+		table.insert(cat.eggs, { name = egg.name, hp = egg.hp, guardianSpeed = egg.guardianSpeed, color = col(egg.color), pets = pets })
+	end
+	for _, pick in ipairs(PICKAXES) do
+		table.insert(cat.picks, { name = pick.name, power = pick.power, price = pick.price, color = col(pick.color), neon = pick.mat == Enum.Material.Neon })
+	end
+	for _, b in ipairs(BIOMES) do
+		table.insert(cat.biomes, { name = b.name, icon = b.icon, egg = b.egg, color = col(b.floor[1]), top = col(b.top[1]) })
+	end
+	for _, r in ipairs(RARITIES) do table.insert(cat.rarities, { name = r.name, color = col(r.color) }) end
+	local value = Instance.new("StringValue")
+	value.Name = "Catalog"
+	value.Value = HttpService:JSONEncode(cat)
+	value.Parent = remoteFolder
 end
 remoteFolder.Parent = ReplicatedStorage
 
@@ -176,6 +294,7 @@ local CARRIED = Instance.new("Folder")
 CARRIED.Name = "CarriedPets"
 CARRIED.Parent = workspace
 
+local BUILD_PARENT = nil     -- если задан, новые детали кладутся в эту модель (нужно, чтобы двигать постройку целиком)
 local function newPart(props)
 	local p = Instance.new("Part")
 	p.Anchored = true
@@ -186,7 +305,7 @@ local function newPart(props)
 	for key, value in pairs(props) do
 		if key ~= "Parent" and key ~= "Shape" then p[key] = value end
 	end
-	p.Parent = props.Parent or MAP
+	p.Parent = props.Parent or BUILD_PARENT or MAP
 	return p
 end
 
@@ -263,79 +382,136 @@ local function checker(x0, z0, nx, nz, tile, c1, c2, name)
 	end
 end
 
--- центральная площадь базы
-local laneRows = math.floor((GATE_Z - BASE_BACK_Z) / 8)
-local laneEnd = BASE_BACK_Z + laneRows * 8
-checker(-LANE_HALF, BASE_BACK_Z, LANE_HALF * 2 / 8, laneRows, 8, Color3.fromRGB(110, 225, 70), Color3.fromRGB(98, 210, 60), "LaneTile")
--- тёмная дорога от магазина к воротам (как в видео)
-for z = -34, GATE_Z - 4, 4 do
-	studs({ Name = "Road", Size = Vector3.new(12, 0.45, 4), Position = Vector3.new(0, 0.23, z + 2), Color = (math.floor(z / 4) % 2 == 0) and Color3.fromRGB(75, 78, 90) or Color3.fromRGB(68, 70, 82) })
-end
-for _, sx in ipairs({ -6.5, 6.5 }) do
-	deco({ Name = "RoadEdge", Size = Vector3.new(1, 0.5, GATE_Z + 34), Position = Vector3.new(sx, 0.25, (GATE_Z - 34) / 2), Color = Color3.fromRGB(255, 255, 255) })
-end
-if GATE_Z - laneEnd > 0.1 then
-	studs({ Name = "GateApron", Size = Vector3.new(LANE_HALF * 2, 0.4, GATE_Z - laneEnd), Position = Vector3.new(0, 0.2, (GATE_Z + laneEnd) / 2), Color = Color3.fromRGB(98, 210, 60) })
+-- СПАВН: светлый клетчатый пол со студами по всей базе (как на скриншоте)
+local PLAZA_A = Color3.fromRGB(246, 248, 252)
+local PLAZA_B = Color3.fromRGB(222, 227, 236)
+local plazaRows = math.floor((GATE_Z - BASE_BACK_Z) / 8)
+checker(-BASE_HALF_X - 2, BASE_BACK_Z, (BASE_HALF_X * 2 + 4) / 8, plazaRows, 8, PLAZA_A, PLAZA_B, "PlazaTile")
+local plazaEnd = BASE_BACK_Z + plazaRows * 8
+if GATE_Z - plazaEnd > 0.1 then
+	studs({ Name = "PlazaApron", Size = Vector3.new(BASE_HALF_X * 2 + 4, 0.4, GATE_Z - plazaEnd), Position = Vector3.new(0, 0.2, (GATE_Z + plazaEnd) / 2), Color = PLAZA_B })
 end
 
--- Стены базы (кирпич + трава сверху + невидимый барьер)
-local function wallBlock(size, pos)
-	newPart({ Name = "Wall", Size = size, Position = pos, Color = BRICK, Material = Enum.Material.Brick })
-	newPart({ Name = "WallTrim", Size = Vector3.new(size.X + 0.6, 1.2, size.Z + 0.6), Position = pos - Vector3.new(0, size.Y / 2 - 0.6, 0),
-		Color = Color3.fromRGB(120, 110, 105), Material = Enum.Material.Cobblestone })
-	deco({ Name = "WallGrass", Size = Vector3.new(size.X + 0.4, 1, size.Z + 0.4), Position = pos + Vector3.new(0, size.Y / 2 + 0.5, 0),
-		Color = GRASS_A, Material = Enum.Material.Grass })
-	barrier(Vector3.new(size.X, 200, size.Z), pos + Vector3.new(0, size.Y / 2 + 100, 0))
-	-- колонны каждые 12 стадов
-	local alongX = size.X > size.Z
-	local len = alongX and size.X or size.Z
-	for d = -len / 2 + 2, len / 2 - 2, 12 do
-		local off = alongX and Vector3.new(d, 0, 0) or Vector3.new(0, 0, d)
-		newPart({ Name = "WallPillar", Size = alongX and Vector3.new(2.4, size.Y + 1, size.Z + 1.2) or Vector3.new(size.X + 1.2, size.Y + 1, 2.4),
-			Position = pos + off + Vector3.new(0, 0.5, 0), Color = Color3.fromRGB(145, 80, 60), Material = Enum.Material.Brick })
-		deco({ Name = "PillarCap", Size = alongX and Vector3.new(3, 0.8, size.Z + 1.8) or Vector3.new(size.X + 1.8, 0.8, 3),
-			Position = pos + off + Vector3.new(0, size.Y / 2 + 1.4, 0), Color = Color3.fromRGB(200, 195, 185), Material = Enum.Material.Concrete })
+-- Стены базы: ступенчатые земляные обрывы с травой, которая свисает с краёв (как на скриншоте)
+local CLIFF_DIRT = { Color3.fromRGB(176, 108, 58), Color3.fromRGB(160, 96, 50), Color3.fromRGB(145, 86, 45) }
+local CLIFF_GRASS = Color3.fromRGB(80, 210, 40)
+local CLIFF_GRASS_D = Color3.fromRGB(60, 185, 30)
+-- facePos: середина нижнего края внутренней стороны стены; n — направление внутрь базы; len — длина
+local function cliffWall(facePos, n, len)
+	local u = Vector3.new(-n.Z, 0, n.X)          -- вдоль стены
+	local function sz(along, h, depth)
+		if math.abs(u.X) > 0.5 then return Vector3.new(along, h, depth) end
+		return Vector3.new(depth, h, along)
 	end
-end
-local WALL_H = 16
-wallBlock(Vector3.new(BASE_HALF_X * 2 + 8, WALL_H, 4), Vector3.new(0, WALL_H / 2, BASE_BACK_Z - 2))
-wallBlock(Vector3.new(4, WALL_H, GATE_Z - BASE_BACK_Z + 4), Vector3.new(-BASE_HALF_X - 2, WALL_H / 2, (GATE_Z + BASE_BACK_Z) / 2))
-wallBlock(Vector3.new(4, WALL_H, GATE_Z - BASE_BACK_Z + 4), Vector3.new(BASE_HALF_X + 2, WALL_H / 2, (GATE_Z + BASE_BACK_Z) / 2))
-local frontLen = BASE_HALF_X - FOREST_HALF + 4
-wallBlock(Vector3.new(frontLen, WALL_H, 4), Vector3.new(-(FOREST_HALF + frontLen / 2), WALL_H / 2, GATE_Z + 2))
-wallBlock(Vector3.new(frontLen, WALL_H, 4), Vector3.new(FOREST_HALF + frontLen / 2, WALL_H / 2, GATE_Z + 2))
-
--- Деревья за стенами (видны изнутри, создают «лес вокруг»)
-local CROWNS = { Color3.fromRGB(255, 150, 200), Color3.fromRGB(110, 200, 90), Color3.fromRGB(255, 200, 230), Color3.fromRGB(90, 180, 80), Color3.fromRGB(255, 180, 90) }
-local function tree(pos, scale)
-	scale = scale or 1
-	deco({ Name = "Trunk", Size = Vector3.new(1.6, 6, 1.6) * scale, Position = pos + Vector3.new(0, 3 * scale, 0), Color = Color3.fromRGB(110, 75, 45), Material = Enum.Material.Wood })
-	local c = CROWNS[rng:NextInteger(1, #CROWNS)]
-	local dark = c:Lerp(Color3.new(0, 0, 0), 0.12)
-	deco({ Name = "Leaves", Size = Vector3.new(6, 4, 6) * scale, Position = pos + Vector3.new(0, 7.5 * scale, 0), Color = c, Material = Enum.Material.Grass })
-	deco({ Name = "Leaves", Size = Vector3.new(4, 2.5, 4) * scale, Position = pos + Vector3.new(0, 10.5 * scale, 0), Color = c, Material = Enum.Material.Grass })
-	for _, o in ipairs({ Vector3.new(3, 6.6, 1), Vector3.new(-3, 7.6, -1), Vector3.new(1, 8.4, 3), Vector3.new(-1, 6.4, -3) }) do
-		if rng:NextNumber() < 0.75 then
-			deco({ Name = "Leaves", Size = Vector3.new(2, 2, 2) * scale, Position = pos + o * scale, Color = dark, Material = Enum.Material.Grass })
+	for tier = 1, 3 do
+		local h = 9 + (tier - 1) * 6
+		local back = (tier - 1) * 4
+		local center = facePos - n * (back + 2) + Vector3.new(0, h / 2, 0)
+		newPart({ Name = "Cliff", Size = sz(len, h, 4), Position = center, Color = CLIFF_DIRT[tier], Material = Enum.Material.Sand })
+		deco({ Name = "CliffTop", Size = sz(len + 0.2, 1.2, 4.3), Position = facePos - n * (back + 2) + Vector3.new(0, h + 0.6, 0), Color = CLIFF_GRASS, Material = Enum.Material.Grass })
+		-- свисающая трава «зубчиками»
+		local d = -len / 2 + 1
+		while d < len / 2 - 1 do
+			local w = rng:NextNumber(1.2, 2.6)
+			local hang = rng:NextNumber(0.8, 3.2)
+			deco({ Name = "CliffDrip", Size = sz(w, hang, 0.5), Position = facePos - n * (back - 0.2) + u * (d + w / 2) + Vector3.new(0, h - hang / 2 + 0.1, 0),
+				Color = (rng:NextNumber() < 0.5) and CLIFF_GRASS or CLIFF_GRASS_D, Material = Enum.Material.Grass })
+			d = d + w + rng:NextNumber(0.2, 1.2)
 		end
 	end
+	barrier(sz(len, 200, 1), facePos + Vector3.new(0, 100, 0) - n * 0.5)
 end
-for x = -BASE_HALF_X - 10, BASE_HALF_X + 10, 14 do
-	tree(Vector3.new(x + rng:NextNumber(-2, 2), 0, BASE_BACK_Z - 12), rng:NextNumber(1.2, 1.6))
+cliffWall(Vector3.new(0, 0.4, BASE_BACK_Z), Vector3.new(0, 0, 1), BASE_HALF_X * 2 + 24)
+cliffWall(Vector3.new(-BASE_HALF_X, 0.4, (GATE_Z + BASE_BACK_Z) / 2), Vector3.new(1, 0, 0), GATE_Z - BASE_BACK_Z + 24)
+cliffWall(Vector3.new(BASE_HALF_X, 0.4, (GATE_Z + BASE_BACK_Z) / 2), Vector3.new(-1, 0, 0), GATE_Z - BASE_BACK_Z + 24)
+local frontLen = BASE_HALF_X - FOREST_HALF + 12
+cliffWall(Vector3.new(-(FOREST_HALF + frontLen / 2), 0.4, GATE_Z), Vector3.new(0, 0, -1), frontLen)
+cliffWall(Vector3.new(FOREST_HALF + frontLen / 2, 0.4, GATE_Z), Vector3.new(0, 0, -1), frontLen)
+
+-- Деревья на верхних уступах (создают «лес вокруг»)
+local CROWNS = { Color3.fromRGB(255, 150, 200), Color3.fromRGB(110, 200, 90), Color3.fromRGB(255, 200, 230), Color3.fromRGB(90, 180, 80), Color3.fromRGB(255, 180, 90) }
+local biomeParts = {}
+local function reg(role, part, k)
+	table.insert(biomeParts, { role = role, part = part, k = k or rng:NextInteger(1, 12) })
+	return part
 end
-for z = BASE_BACK_Z, GATE_Z, 14 do
-	tree(Vector3.new(-BASE_HALF_X - 12, 0, z), rng:NextNumber(1.2, 1.6))
-	tree(Vector3.new(BASE_HALF_X + 12, 0, z), rng:NextNumber(1.2, 1.6))
+local function tree(pos, scale, themed)
+	scale = scale or 1
+	local trunk = deco({ Name = "Trunk", Size = Vector3.new(1.6, 6, 1.6) * scale, Position = pos + Vector3.new(0, 3 * scale, 0), Color = Color3.fromRGB(110, 75, 45), Material = Enum.Material.Wood })
+	if themed then reg("trunk", trunk) end
+	local c = CROWNS[rng:NextInteger(1, #CROWNS)]
+	local dark = c:Lerp(Color3.new(0, 0, 0), 0.12)
+	local parts = {
+		deco({ Name = "Leaves", Size = Vector3.new(6, 4, 6) * scale, Position = pos + Vector3.new(0, 7.5 * scale, 0), Color = c, Material = Enum.Material.Grass }),
+		deco({ Name = "Leaves", Size = Vector3.new(4, 2.5, 4) * scale, Position = pos + Vector3.new(0, 10.5 * scale, 0), Color = c, Material = Enum.Material.Grass }),
+	}
+	for _, o in ipairs({ Vector3.new(3, 6.6, 1), Vector3.new(-3, 7.6, -1), Vector3.new(1, 8.4, 3), Vector3.new(-1, 6.4, -3) }) do
+		if rng:NextNumber() < 0.75 then
+			table.insert(parts, deco({ Name = "Leaves", Size = Vector3.new(2, 2, 2) * scale, Position = pos + o * scale, Color = dark, Material = Enum.Material.Grass }))
+		end
+	end
+	if themed then
+		local k = rng:NextInteger(1, 12)
+		for _, p in ipairs(parts) do table.insert(biomeParts, { role = "leaf", part = p, k = k }) end
+	end
+end
+for x = -BASE_HALF_X - 10, BASE_HALF_X + 10, 13 do
+	tree(Vector3.new(x + rng:NextNumber(-2, 2), 21.4, BASE_BACK_Z - 10), rng:NextNumber(1.1, 1.5))
+end
+for z = BASE_BACK_Z, GATE_Z, 13 do
+	tree(Vector3.new(-BASE_HALF_X - 10, 21.4, z), rng:NextNumber(1.1, 1.5))
+	tree(Vector3.new(BASE_HALF_X + 10, 21.4, z), rng:NextNumber(1.1, 1.5))
 end
 
--- Точка появления
+-- Таблицы лидеров на задней стене
+local boards = {}
+for i, title in ipairs({ "Самые богатые", "Самые редкие питомцы" }) do
+	local bx = (i == 1) and -16 or 16
+	local board = newPart({ Name = "Leaderboard", Size = Vector3.new(20, 10, 0.6), Position = Vector3.new(bx, 6.4, BASE_BACK_Z + 0.4), Color = Color3.fromRGB(150, 100, 55), Material = Enum.Material.WoodPlanks })
+	deco({ Name = "LeaderboardFrame", Size = Vector3.new(21, 11, 0.4), Position = board.Position - Vector3.new(0, 0, 0.2), Color = Color3.fromRGB(90, 60, 35), Material = Enum.Material.Wood })
+	local g = Instance.new("SurfaceGui")
+	g.Face = Enum.NormalId.Back
+	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	g.PixelsPerStud = 30
+	g.LightInfluence = 0
+	g.Parent = board
+	local head = Instance.new("TextLabel")
+	head.BackgroundTransparency = 1
+	head.Size = UDim2.new(1, 0, 0.17, 0)
+	head.Text = title
+	head.TextColor3 = Color3.fromRGB(255, 230, 120)
+	head.Font = FONT
+	head.TextScaled = true
+	local hs = Instance.new("UIStroke")
+	hs.Thickness = 3
+	hs.Parent = head
+	head.Parent = g
+	local rows = {}
+	for r = 1, 8 do
+		local row = Instance.new("TextLabel")
+		row.BackgroundTransparency = 1
+		row.Position = UDim2.new(0.05, 0, 0.18 + (r - 1) * 0.1, 0)
+		row.Size = UDim2.new(0.9, 0, 0.09, 0)
+		row.TextXAlignment = Enum.TextXAlignment.Left
+		row.Text = r .. ". —"
+		row.TextColor3 = Color3.new(1, 1, 1)
+		row.Font = FONT
+		row.TextScaled = true
+		local rs = Instance.new("UIStroke")
+		rs.Thickness = 2
+		rs.Parent = row
+		row.Parent = g
+		rows[r] = row
+	end
+	boards[i] = rows
+end
+
+-- Точка появления (невидимая, игрока сразу переносит на его базу)
 local spawn = Instance.new("SpawnLocation")
 spawn.Anchored = true
 spawn.Size = Vector3.new(10, 0.5, 10)
 spawn.Position = Vector3.new(0, 0.45, -22)
-spawn.Color = Color3.fromRGB(255, 255, 255)
-spawn.Material = Enum.Material.Neon
-spawn.Transparency = 0.3
+spawn.Transparency = 1
 spawn.Neutral = true
 spawn.Duration = 0
 spawn.CanCollide = false
@@ -356,107 +532,14 @@ local function addStripes(belt, count, color, speed, neon, parent)
 	end
 end
 
-local TREAD_BODY = Color3.fromRGB(235, 237, 242)
-local TREAD_DARK = Color3.fromRGB(45, 47, 55)
-local TREAD_ACCENT = { Color3.fromRGB(255, 90, 70), Color3.fromRGB(60, 160, 255), Color3.fromRGB(60, 160, 255), Color3.fromRGB(255, 90, 70) }
-local BELT_LEN = 18
-for ti, x in ipairs({ -28, -16, 16, 28 }) do
-	local cz = -36
-	local accent = TREAD_ACCENT[ti]
-	-- резиновый коврик под тренажёром
-	deco({ Name = "TreadMat", Size = Vector3.new(9, 0.2, 25), Position = Vector3.new(x, 0.5, cz + 1), Color = Color3.fromRGB(35, 35, 40), Material = Enum.Material.Fabric })
-	-- корпус (дека) и боковые накладки
-	newPart({ Name = "TreadDeck", Size = Vector3.new(7, 0.9, BELT_LEN + 1), Position = Vector3.new(x, 1.05, cz), Color = TREAD_BODY, Material = Enum.Material.SmoothPlastic })
-	for _, side in ipairs({ -1, 1 }) do
-		newPart({ Name = "TreadSide", Size = Vector3.new(0.9, 0.5, BELT_LEN + 1), Position = Vector3.new(x + side * 3.05, 1.7, cz), Color = accent, Material = Enum.Material.SmoothPlastic })
-		deco({ Name = "TreadSideTrim", Size = Vector3.new(0.92, 0.12, BELT_LEN + 1.02), Position = Vector3.new(x + side * 3.05, 1.5, cz), Color = TREAD_DARK })
-	end
-	-- лента и валики
-	local belt = newPart({ Name = "TreadmillBelt", Size = Vector3.new(5.2, 0.3, BELT_LEN), Position = Vector3.new(x, 1.55, cz), Color = Color3.fromRGB(38, 38, 44), Material = Enum.Material.Fabric })
-	belt.AssemblyLinearVelocity = Vector3.new(0, 0, -14)
-	belt:SetAttribute("Treadmill", true)
-	for _, ez in ipairs({ -1, 1 }) do
-		deco({ Name = "TreadRoller", Shape = Enum.PartType.Cylinder, Size = Vector3.new(5.4, 0.9, 0.9),
-			Position = Vector3.new(x, 1.3, cz + ez * BELT_LEN / 2), Color = Color3.fromRGB(150, 155, 165), Material = Enum.Material.Metal })
-	end
-	-- рифлёные полосы ленты (клиент двигает их назад)
-	addStripes(belt, 12, Color3.fromRGB(70, 72, 82), -14, false, MAP)
-	-- кожух мотора спереди
-	local front = cz + BELT_LEN / 2 + 1.4
-	newPart({ Name = "TreadMotor", Size = Vector3.new(7, 1.8, 2.8), Position = Vector3.new(x, 1.5, front), Color = TREAD_BODY, Material = Enum.Material.SmoothPlastic })
-	deco({ Name = "TreadMotorStripe", Size = Vector3.new(7.05, 0.35, 2.85), Position = Vector3.new(x, 1.9, front), Color = accent })
-	-- стойки, поручни, пульт с экраном
-	for _, side in ipairs({ -1, 1 }) do
-		newPart({ Name = "TreadUpright", Size = Vector3.new(0.6, 6.4, 0.8), CFrame = CFrame.new(x + side * 3.1, 4.9, front - 0.3) * CFrame.Angles(math.rad(-12), 0, 0), Color = TREAD_DARK, Material = Enum.Material.Metal })
-		newPart({ Name = "TreadHandle", Size = Vector3.new(0.45, 0.45, 5), Position = Vector3.new(x + side * 3.1, 5.6, front - 3.2), Color = Color3.fromRGB(190, 195, 205), Material = Enum.Material.Metal })
-		deco({ Name = "TreadGrip", Size = Vector3.new(0.6, 0.6, 2.4), Position = Vector3.new(x + side * 3.1, 5.6, front - 4.2), Color = Color3.fromRGB(25, 25, 30), Material = Enum.Material.Fabric })
-	end
-	local console = newPart({ Name = "TreadConsole", Size = Vector3.new(7.6, 2.6, 1), CFrame = CFrame.new(x, 8.3, front - 0.9) * CFrame.Angles(math.rad(25), 0, 0), Color = TREAD_BODY, Material = Enum.Material.SmoothPlastic })
-	local screenPart = deco({ Name = "TreadScreen", Size = Vector3.new(5.4, 1.8, 0.1), CFrame = console.CFrame * CFrame.new(0, 0, -0.52), Color = Color3.fromRGB(15, 20, 35), Material = Enum.Material.Glass })
-	local sg = Instance.new("SurfaceGui")
-	sg.Face = Enum.NormalId.Front
-	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	sg.PixelsPerStud = 60
-	sg.LightInfluence = 0
-	sg.Parent = screenPart
-	local top = Instance.new("TextLabel")
-	top.BackgroundTransparency = 1
-	top.Size = UDim2.new(1, 0, 0.5, 0)
-	top.Text = "+1 СКОРОСТЬ"
-	top.TextColor3 = Color3.fromRGB(90, 255, 140)
-	top.Font = FONT
-	top.TextScaled = true
-	top.Parent = sg
-	local bottom = top:Clone()
-	bottom.Position = UDim2.new(0, 0, 0.5, 0)
-	bottom.Text = "БЕГИ ВПЕРЁД!"
-	bottom.TextColor3 = Color3.fromRGB(255, 220, 80)
-	bottom.Parent = sg
-	-- кнопки на пульте
-	for k = -1, 1 do
-		deco({ Name = "TreadButton", Shape = Enum.PartType.Ball, Size = Vector3.new(0.45, 0.45, 0.45), CFrame = console.CFrame * CFrame.new(k * 0.9 + (k == 0 and 0 or k * 1.6), -0.95, -0.5),
-			Color = ({ Color3.fromRGB(255, 70, 70), Color3.fromRGB(80, 220, 120), Color3.fromRGB(255, 200, 50) })[k + 2], Material = Enum.Material.Neon })
-	end
-	belts[belt] = { rate = 1, owner = 0 }
-end
--- общая табличка над дорожками
-for _, side in ipairs({ -1, 1 }) do
-	local sx = side * 22
-	for _, px in ipairs({ sx - 9, sx + 9 }) do
-		newPart({ Name = "GymSignPost", Size = Vector3.new(0.8, 14, 0.8), Position = Vector3.new(px, 7.4, -36 + BELT_LEN / 2 + 4.5), Color = Color3.fromRGB(60, 62, 72), Material = Enum.Material.Metal })
-	end
-	local board = newPart({ Name = "GymSign", Size = Vector3.new(20, 3.4, 0.6), Position = Vector3.new(sx, 13.2, -36 + BELT_LEN / 2 + 4.5), Color = Color3.fromRGB(255, 200, 40), Material = Enum.Material.SmoothPlastic })
-	deco({ Name = "GymSignFrame", Size = Vector3.new(20.6, 4, 0.4), Position = board.Position + Vector3.new(0, 0, 0.2), Color = Color3.fromRGB(40, 40, 50) })
-	for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
-		local g = Instance.new("SurfaceGui")
-		g.Face = face
-		g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		g.PixelsPerStud = 40
-		g.LightInfluence = 0
-		g.Parent = board
-		local t = Instance.new("TextLabel")
-		t.BackgroundTransparency = 1
-		t.Size = UDim2.new(1, 0, 1, 0)
-		t.Text = "СПОРТЗАЛ: +СКОРОСТЬ"
-		t.TextColor3 = Color3.new(1, 1, 1)
-		t.Font = FONT
-		t.TextScaled = true
-		local st = Instance.new("UIStroke")
-		st.Thickness = 5
-		st.Color = Color3.fromRGB(40, 30, 20)
-		st.LineJoinMode = Enum.LineJoinMode.Round
-		st.Parent = t
-		local pad = Instance.new("UIPadding")
-		pad.PaddingTop = UDim.new(0.12, 0)
-		pad.PaddingBottom = UDim.new(0.12, 0)
-		pad.Parent = t
-		t.Parent = g
-	end
-end
-
--- МАГАЗИН КИРОК: домик с прилавком, продавцом и витриной кирок. Подойди и нажми E.
+-- МАГАЗИН КИРОК (слева от входа в локацию): домик с прилавком и продавцом. E — открыть меню покупки.
+-- Строится в «родной» точке (x=0, z=-44, лицом к +Z), а потом целиком переносится
+-- налево от входа в локацию и разворачивается лицом к площади.
 local shopPrompt
 do
+	local shopModel = Instance.new("Model")
+	shopModel.Name = "PickaxeShop"
+	BUILD_PARENT = shopModel
 	local cz = -44          -- центр домика, фасад смотрит на площадь (+Z)
 	local PLANK = Color3.fromRGB(175, 118, 72)
 	local PLANK_D = Color3.fromRGB(130, 85, 50)
@@ -566,7 +649,7 @@ do
 	keeper.PrimaryPart = head
 	-- модель построена лицом к -Z; разворачиваем к площади (+Z)
 	keeper:PivotTo(head.CFrame * CFrame.Angles(0, math.pi, 0))
-	keeper.Parent = MAP
+	keeper.Parent = shopModel
 	billboard(head, "Продавец Бо", Color3.fromRGB(255, 235, 140), UDim2.new(0, 170, 0, 34), Vector3.new(0, 2.6, 0), 60)
 	-- бочки и ящики у входа
 	for _, side in ipairs({ -1, 1 }) do
@@ -586,25 +669,86 @@ do
 	end
 	-- подсказка «Купить» у прилавка
 	shopPrompt = Instance.new("ProximityPrompt")
-	shopPrompt.ActionText = "Улучшить кирку"
+	shopPrompt.Name = "ShopPrompt"
+	shopPrompt.ActionText = "Открыть магазин"
 	shopPrompt.ObjectText = "Магазин кирок"
 	shopPrompt.KeyboardKeyCode = Enum.KeyCode.E
 	shopPrompt.HoldDuration = 0
 	shopPrompt.MaxActivationDistance = 12
 	shopPrompt.RequiresLineOfSight = false
 	shopPrompt.Parent = counter
+	BUILD_PARENT = nil
+	shopModel.WorldPivot = CFrame.new(0, 0, cz)
+	shopModel.Parent = MAP
+	shopModel:PivotTo(CFrame.new(-28, 0, 30) * CFrame.Angles(0, math.pi / 2, 0))
 end
 
--- Фонари на площади
-for _, z in ipairs({ -56, -26, 4, 32 }) do
-	for _, x in ipairs({ -37, 37 }) do
-		newPart({ Name = "LampPost", Size = Vector3.new(0.8, 9, 0.8), Position = Vector3.new(x, 4.9, z), Color = Color3.fromRGB(60, 60, 70), Material = Enum.Material.Metal })
-		local bulb = deco({ Name = "Lamp", Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2), Position = Vector3.new(x, 10, z), Color = Color3.fromRGB(255, 230, 150), Material = Enum.Material.Neon })
-		local light = Instance.new("PointLight")
-		light.Range = 16
-		light.Brightness = 1.2
-		light.Color = Color3.fromRGB(255, 220, 150)
-		light.Parent = bulb
+-- Шатёр гадалки справа у входа: открывает «Индекс питомцев»
+do
+	local tc = CFrame.new(31, 0.4, 34) * CFrame.Angles(0, -math.pi / 2, 0)   -- вход смотрит на площадь
+	local PURPLE, YELLOW = Color3.fromRGB(140, 55, 210), Color3.fromRGB(255, 205, 50)
+	local function tp(props, cf)
+		props.CFrame = tc * cf
+		return newPart(props)
+	end
+	local function td(props, cf)
+		props.CFrame = tc * cf
+		return deco(props)
+	end
+	local function disc(d, h, y, color, material)
+		return td({ Name = "TentDisc", Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, d, d), Color = color, Material = material or Enum.Material.Fabric },
+			CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(90)))
+	end
+	disc(14, 0.6, 0.3, Color3.fromRGB(150, 100, 55), Enum.Material.WoodPlanks)
+	for k = 0, 11 do
+		local a = k * math.pi / 6
+		if k ~= 0 and k ~= 1 and k ~= 11 then          -- спереди вход
+			tp({ Name = "TentWall", Size = Vector3.new(3.3, 6.4, 0.4), Color = (k % 2 == 0) and PURPLE or YELLOW, Material = Enum.Material.Fabric },
+				CFrame.new(math.sin(a) * 6, 3.8, math.cos(a) * 6) * CFrame.Angles(0, a, 0))
+		end
+		td({ Name = "TentTrim", Shape = Enum.PartType.Ball, Size = Vector3.new(1.4, 1.4, 1.4), Color = (k % 2 == 0) and YELLOW or PURPLE },
+			CFrame.new(math.sin(a + 0.26) * 7.4, 6.9, math.cos(a + 0.26) * 7.4))
+	end
+	for i, d in ipairs({ 15.5, 12.8, 10.1, 7.4, 4.7, 2.2 }) do
+		disc(d, 1.25, 6.9 + i * 1.2, (i % 2 == 1) and PURPLE or YELLOW)
+	end
+	td({ Name = "TentPole", Size = Vector3.new(0.3, 4, 0.3), Color = Color3.fromRGB(90, 60, 40), Material = Enum.Material.Wood }, CFrame.new(0, 16.2, 0))
+	td({ Name = "TentFlag", Size = Vector3.new(0.15, 1.4, 2.2), Color = Color3.fromRGB(255, 70, 90) }, CFrame.new(0, 17.4, 1.1))
+	-- столик с хрустальным шаром и книгой
+	tp({ Name = "TentTable", Size = Vector3.new(3, 2.4, 3), Color = Color3.fromRGB(110, 40, 140), Material = Enum.Material.Fabric }, CFrame.new(0, 1.6, -1))
+	local ball = td({ Name = "CrystalBall", Shape = Enum.PartType.Ball, Size = Vector3.new(1.8, 1.8, 1.8), Color = Color3.fromRGB(230, 150, 255), Material = Enum.Material.Neon, Transparency = 0.15 }, CFrame.new(0, 3.7, -1))
+	local pl = Instance.new("PointLight")
+	pl.Color = Color3.fromRGB(230, 150, 255)
+	pl.Range = 14
+	pl.Brightness = 2
+	pl.Parent = ball
+	td({ Name = "IndexBook", Size = Vector3.new(1.6, 0.4, 1.2), Color = Color3.fromRGB(60, 120, 255) }, CFrame.new(1, 3, 0.2) * CFrame.Angles(0, 0.4, 0))
+	billboard(ball, "ИНДЕКС ПИТОМЦЕВ", Color3.fromRGB(240, 200, 255), UDim2.new(0, 260, 0, 44), Vector3.new(0, 11.5, 0), 120)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "IndexPrompt"
+	prompt.ActionText = "Открыть индекс"
+	prompt.ObjectText = "Шатёр гадалки"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = ball
+end
+
+-- деревянный забор от точки a до точки b (столбики + две перекладины)
+local function fenceLine(a, b)
+	local dir = b - a
+	local len = dir.Magnitude
+	if len < 1 then return end
+	local n = math.max(1, math.floor(len / 3.4 + 0.5))
+	for k = 0, n do
+		local p = a + dir * (k / n)
+		newPart({ Name = "FencePost", Size = Vector3.new(0.8, 3.4, 0.8), Position = p + Vector3.new(0, 2.1, 0), Color = WOOD, Material = Enum.Material.Wood })
+		deco({ Name = "PostCap", Size = Vector3.new(1, 0.4, 1), Position = p + Vector3.new(0, 4, 0), Color = Color3.fromRGB(120, 80, 50), Material = Enum.Material.Wood })
+	end
+	local mid = (a + b) / 2
+	for _, y in ipairs({ 1.6, 3 }) do
+		newPart({ Name = "FenceRail", Size = Vector3.new(0.4, 0.5, len), CFrame = CFrame.lookAt(mid + Vector3.new(0, y, 0), b + Vector3.new(0, y, 0)), Color = WOOD, Material = Enum.Material.Wood })
 	end
 end
 
@@ -711,24 +855,20 @@ for _, side in ipairs({ -1, 1 }) do
 		local cx = side * (LANE_HALF + PLOT_W / 2)
 		local inward = -side                      -- направление к центру площади
 		local plot = { index = plotIndex, center = Vector3.new(cx, 0, cz), inward = inward, color = color, owner = nil, mills = {}, petModels = {} }
-		checker(cx - PLOT_W / 2, cz - PLOT_D / 2, PLOT_W / 6, PLOT_D / 6, 6, PLOT_GRASS_A, PLOT_GRASS_B, "PlotTile")
-		-- цветная кайма по краю базы
-		for _, edgeZ in ipairs({ cz - PLOT_D / 2 + 0.5, cz + PLOT_D / 2 - 0.5 }) do
-			deco({ Name = "PlotBorder", Size = Vector3.new(PLOT_W, 0.45, 1), Position = Vector3.new(cx, 0.25, edgeZ), Color = color })
+		-- база — это просто участок светлого пола, обнесённый деревянным забором (вход со стороны площади)
+		local x0, x1 = cx - PLOT_W / 2, cx + PLOT_W / 2
+		local z0, z1 = cz - PLOT_D / 2, cz + PLOT_D / 2
+		if z0 > BASE_BACK_Z + 1 then fenceLine(Vector3.new(x0, 0, z0), Vector3.new(x1, 0, z0)) end
+		if cz == plotZs[#plotZs] then fenceLine(Vector3.new(x0, 0, z1), Vector3.new(x1, 0, z1)) end
+		local ix = cx + inward * PLOT_W / 2
+		fenceLine(Vector3.new(ix, 0, z0), Vector3.new(ix, 0, cz - 7))
+		fenceLine(Vector3.new(ix, 0, cz + 7), Vector3.new(ix, 0, z1))
+		-- цветные столбики у входа
+		for _, gz in ipairs({ cz - 7, cz + 7 }) do
+			newPart({ Name = "GatePost", Size = Vector3.new(1.4, 5, 1.4), Position = Vector3.new(ix, 2.9, gz), Color = color, Material = Enum.Material.SmoothPlastic })
+			deco({ Name = "GatePostCap", Shape = Enum.PartType.Ball, Size = Vector3.new(1.8, 1.8, 1.8), Position = Vector3.new(ix, 5.8, gz), Color = lighten(color, 0.3) })
 		end
-		-- забор между базами
-		for _, edgeZ in ipairs({ cz - PLOT_D / 2, cz + PLOT_D / 2 }) do
-			if edgeZ > BASE_BACK_Z + 1 and edgeZ < GATE_Z - 1 then
-				for k = 0, math.floor((PLOT_W - 4) / 3.4) do
-					local post = newPart({ Name = "FencePost", Size = Vector3.new(0.8, 3.4, 0.8), Position = Vector3.new(cx - PLOT_W / 2 + 2 + k * 3.4, 2.1, edgeZ), Color = WOOD, Material = Enum.Material.Wood })
-					deco({ Name = "PostCap", Size = Vector3.new(1, 0.4, 1), Position = post.Position + Vector3.new(0, 1.9, 0), Color = Color3.fromRGB(120, 80, 50), Material = Enum.Material.Wood })
-				end
-				newPart({ Name = "FenceRail", Size = Vector3.new(PLOT_W - 2, 0.5, 0.4), Position = Vector3.new(cx, 3, edgeZ), Color = WOOD, Material = Enum.Material.Wood })
-				newPart({ Name = "FenceRail", Size = Vector3.new(PLOT_W - 2, 0.5, 0.4), Position = Vector3.new(cx, 1.6, edgeZ), Color = WOOD, Material = Enum.Material.Wood })
-			end
-		end
-		-- вход на базу: светящаяся полоса со стороны площади
-		deco({ Name = "PlotEntrance", Size = Vector3.new(0.8, 0.5, PLOT_D), Position = Vector3.new(cx + inward * PLOT_W / 2, 0.5, cz), Color = color, Material = Enum.Material.Neon })
+		deco({ Name = "PlotEntrance", Size = Vector3.new(1.2, 0.45, 14), Position = Vector3.new(ix, 0.42, cz), Color = color, Material = Enum.Material.Neon, Transparency = 0.3 })
 		-- вывеска у задней стены
 		local backX = cx - inward * (PLOT_W / 2 - 1.2)
 		local sign = newPart({ Name = "Sign", Size = Vector3.new(1, 5, 14), Position = Vector3.new(backX, 9, cz), Color = color })
@@ -788,17 +928,26 @@ for _, side in ipairs({ -1, 1 }) do
 	end
 end
 
--- Ворота-тории в лес
-local TORII = Color3.fromRGB(220, 50, 50)
-for _, sx in ipairs({ -20, 20 }) do
-	newPart({ Name = "ToriiPillar", Size = Vector3.new(2.6, 22, 2.6), Position = Vector3.new(sx, 11, GATE_Z + 4), Color = TORII })
-	newPart({ Name = "ToriiBase", Size = Vector3.new(3.6, 1.5, 3.6), Position = Vector3.new(sx, 0.75, GATE_Z + 4), Color = Color3.fromRGB(40, 30, 30) })
+-- Вход в локацию: жёлтая клетчатая полоса, большая стрелка и табличка с названием локации и таймером
+for i = 0, 15 do
+	for j = 0, 1 do
+		studs({ Name = "GateStripe", Size = Vector3.new(3, 0.45, 2), Position = Vector3.new(-FOREST_HALF + 1.5 + i * 3, 0.23, GATE_Z - 3 + j * 2),
+			Color = ((i + j) % 2 == 0) and Color3.fromRGB(255, 210, 40) or Color3.fromRGB(245, 175, 20) })
+	end
 end
-newPart({ Name = "ToriiTop", Size = Vector3.new(52, 2.2, 3.4), Position = Vector3.new(0, 23, GATE_Z + 4), Color = Color3.fromRGB(40, 30, 30) })
-local toriiBeam = newPart({ Name = "ToriiBeam", Size = Vector3.new(44, 1.6, 2.6), Position = Vector3.new(0, 18.5, GATE_Z + 4), Color = TORII })
-billboard(toriiBeam, "ЦВЕТОЧНЫЙ ЛЕС", Color3.fromRGB(255, 210, 235), UDim2.new(0, 360, 0, 60), Vector3.new(0, 6.5, 0), 250)
-local safe = deco({ Name = "SafeLine", Size = Vector3.new(FOREST_HALF * 2, 0.5, 1.2), Position = Vector3.new(0, 0.45, GATE_Z), Color = Color3.fromRGB(255, 255, 255), Material = Enum.Material.Neon })
-billboard(safe, "▼ БЕЗОПАСНАЯ ЗОНА ▼", Color3.fromRGB(150, 255, 160), UDim2.new(0, 280, 0, 36), Vector3.new(0, 3, -3), 80)
+local arrow = Instance.new("Model")
+arrow.Name = "EntranceArrow"
+for r, w in ipairs({ 8, 6.6, 5.2, 3.8, 2.4, 1 }) do
+	local y = 16 - r
+	local part = deco({ Name = "ArrowPart", Size = Vector3.new(w, 1.02, 1), Position = Vector3.new(0, y, GATE_Z + 2), Color = Color3.new(1, 1, 1), Material = Enum.Material.SmoothPlastic, Parent = arrow })
+	deco({ Name = "ArrowEdge", Size = Vector3.new(w + 0.6, 1.02, 0.8), Position = Vector3.new(0, y, GATE_Z + 2), Color = Color3.fromRGB(20, 18, 30), Parent = arrow })
+	if r == 1 then arrow.PrimaryPart = part end
+end
+deco({ Name = "ArrowEdge", Size = Vector3.new(8.6, 0.6, 0.8), Position = Vector3.new(0, 15.3, GATE_Z + 2), Color = Color3.fromRGB(20, 18, 30), Parent = arrow })
+arrow.Parent = MAP
+local zoneLabel = billboard(arrow.PrimaryPart, "", Color3.new(1, 1, 1), UDim2.new(0, 420, 0, 90), Vector3.new(0, 5, 0), 300)
+local safe = deco({ Name = "SafeLine", Size = Vector3.new(FOREST_HALF * 2, 0.5, 0.6), Position = Vector3.new(0, 0.48, GATE_Z), Color = Color3.fromRGB(255, 255, 255), Material = Enum.Material.Neon })
+billboard(safe, "БЕЗОПАСНАЯ ЗОНА", Color3.fromRGB(150, 255, 160), UDim2.new(0, 260, 0, 30), Vector3.new(0, 2.5, -4), 70)
 
 -- Лесной коридор: клетчатая трава, в конце — розовая поляна
 local FTILE = 6
@@ -808,8 +957,9 @@ for i = 0, (FOREST_HALF * 2) / FTILE - 1 do
 		local z = GATE_Z + FTILE * (j + 0.5)
 		local a, b = GRASS_A, GRASS_B
 		if z > CLEARING_Z then a, b = Color3.fromRGB(255, 150, 215), Color3.fromRGB(245, 130, 200) end
-		studs({ Name = "ForestTile", Size = Vector3.new(FTILE, 0.4, FTILE), Position = Vector3.new(-FOREST_HALF + FTILE * (i + 0.5), 0.2, z),
+		local tile = studs({ Name = "ForestTile", Size = Vector3.new(FTILE, 0.4, FTILE), Position = Vector3.new(-FOREST_HALF + FTILE * (i + 0.5), 0.2, z),
 			Color = ((i + j) % 2 == 0) and a or b })
+		reg((z > CLEARING_Z) and "clear" or "floor", tile, ((i + j) % 2 == 0) and 1 or 2)
 	end
 end
 -- дорожка и отметки расстояния
@@ -817,11 +967,12 @@ for j = 0, fRows - 1 do
 	local z = GATE_Z + FTILE * (j + 0.5)
 	if z < CLEARING_Z - 2 then
 		for _, ex in ipairs({ -3, 3 }) do
-			deco({ Name = "PathEdge", Size = Vector3.new(1, 0.6, FTILE), Position = Vector3.new(ex, 0.3, z), Color = Color3.fromRGB(150, 145, 140), Material = Enum.Material.Cobblestone })
+			reg("edge", deco({ Name = "PathEdge", Size = Vector3.new(1, 0.6, FTILE), Position = Vector3.new(ex, 0.3, z), Color = Color3.fromRGB(150, 145, 140), Material = Enum.Material.Cobblestone }))
 		end
 		local path = studs({ Name = "PathTile", Size = Vector3.new(5, 0.42, FTILE), Position = Vector3.new(0, 0.21, z),
 			Color = (j % 2 == 0) and Color3.fromRGB(235, 205, 150) or Color3.fromRGB(225, 195, 140) })
 		path.CanCollide = false
+		reg("path", path, (j % 2 == 0) and 1 or 2)
 	end
 end
 for z = GATE_Z + 32, CLEARING_Z - 12, 32 do
@@ -838,13 +989,14 @@ for _, side in ipairs({ -1, 1 }) do
 		while z < FOREST_END do
 			local h = step * 5.5 + rng:NextInteger(-1, 1)
 			local cz = z + 3
-			newPart({ Name = "Cliff", Size = Vector3.new(6, h, 6), Position = Vector3.new(x, h / 2, cz),
-				Color = ((k + step) % 2 == 0) and DIRT or DIRT_DARK, Material = Enum.Material.Ground })
-			deco({ Name = "CliffGrass", Size = Vector3.new(6.4, 1.2, 6.2), Position = Vector3.new(x, h + 0.6, cz),
-				Color = ((k + step) % 2 == 0) and GRASS_A or GRASS_B, Material = Enum.Material.Grass })
+			local par = ((k + step) % 2 == 0) and 1 or 2
+			reg("dirt", newPart({ Name = "Cliff", Size = Vector3.new(6, h, 6), Position = Vector3.new(x, h / 2, cz),
+				Color = ((k + step) % 2 == 0) and DIRT or DIRT_DARK, Material = Enum.Material.Ground }), par)
+			reg("top", deco({ Name = "CliffGrass", Size = Vector3.new(6.4, 1.2, 6.2), Position = Vector3.new(x, h + 0.6, cz),
+				Color = ((k + step) % 2 == 0) and GRASS_A or GRASS_B, Material = Enum.Material.Grass }), par)
 			if rng:NextNumber() < 0.6 then          -- трава свисает с края, как на блочных склонах
-				deco({ Name = "GrassDrip", Size = Vector3.new(0.6, rng:NextNumber(1, 2.4), rng:NextNumber(1.5, 3.5)),
-					Position = Vector3.new(x - side * 3.1, h - 0.7, cz + rng:NextNumber(-1.5, 1.5)), Color = GRASS_B, Material = Enum.Material.Grass })
+				reg("top", deco({ Name = "GrassDrip", Size = Vector3.new(0.6, rng:NextNumber(1, 2.4), rng:NextNumber(1.5, 3.5)),
+					Position = Vector3.new(x - side * 3.1, h - 0.7, cz + rng:NextNumber(-1.5, 1.5)), Color = GRASS_B, Material = Enum.Material.Grass }), 2)
 			end
 			z = z + 6
 			k = k + 1
@@ -852,15 +1004,15 @@ for _, side in ipairs({ -1, 1 }) do
 	end
 	barrier(Vector3.new(1, 220, corridorLen), Vector3.new(side * (FOREST_HALF + 0.5), 110, corridorMid))
 	for z = GATE_Z + 10, FOREST_END - 6, 13 do
-		tree(Vector3.new(side * (FOREST_HALF + 15 + rng:NextNumber(-1.5, 1.5)), 16.4, z + rng:NextNumber(-3, 3)), rng:NextNumber(0.9, 1.3))
+		tree(Vector3.new(side * (FOREST_HALF + 15 + rng:NextNumber(-1.5, 1.5)), 16.4, z + rng:NextNumber(-3, 3)), rng:NextNumber(0.9, 1.3), true)
 		if rng:NextNumber() < 0.5 then
-			tree(Vector3.new(side * (FOREST_HALF + 9), 10.9, z + 6), rng:NextNumber(0.6, 0.85))
+			tree(Vector3.new(side * (FOREST_HALF + 9), 10.9, z + 6), rng:NextNumber(0.6, 0.85), true)
 		end
 	end
 	-- водопады
 	for _, wz in ipairs({ GATE_Z + 70, GATE_Z + 140 }) do
-		local fall = deco({ Name = "Waterfall", Size = Vector3.new(0.6, 16.5, 7), Position = Vector3.new(side * (FOREST_HALF + 0.4), 8.4, wz),
-			Color = Color3.fromRGB(120, 200, 255), Material = Enum.Material.Neon, Transparency = 0.25 })
+		local fall = reg("water", deco({ Name = "Waterfall", Size = Vector3.new(0.6, 16.5, 7), Position = Vector3.new(side * (FOREST_HALF + 0.4), 8.4, wz),
+			Color = Color3.fromRGB(120, 200, 255), Material = Enum.Material.Neon, Transparency = 0.25 }))
 		local mist = Instance.new("ParticleEmitter")
 		mist.Color = ColorSequence.new(Color3.fromRGB(220, 240, 255))
 		mist.Size = NumberSequence.new(1.2, 3)
@@ -870,24 +1022,25 @@ for _, side in ipairs({ -1, 1 }) do
 		mist.Speed = NumberRange.new(2, 5)
 		mist.EmissionDirection = Enum.NormalId.Bottom
 		mist.Parent = fall
-		deco({ Name = "Pool", Size = Vector3.new(4, 0.5, 9), Position = Vector3.new(side * (FOREST_HALF - 2), 0.45, wz),
-			Color = Color3.fromRGB(90, 180, 255), Material = Enum.Material.Glass, Transparency = 0.2 })
+		reg("water", deco({ Name = "Pool", Size = Vector3.new(4, 0.5, 9), Position = Vector3.new(side * (FOREST_HALF - 2), 0.45, wz),
+			Color = Color3.fromRGB(90, 180, 255), Material = Enum.Material.Glass, Transparency = 0.2 }))
 	end
 end
 barrier(Vector3.new(FOREST_HALF * 2 + 2, 220, 1), Vector3.new(0, 110, FOREST_END + 0.5))
-newPart({ Name = "EndCliff", Size = Vector3.new(FOREST_HALF * 2 + 40, 22, 8), Position = Vector3.new(0, 11, FOREST_END + 4), Color = DIRT_DARK, Material = Enum.Material.Ground })
-deco({ Name = "EndGrass", Size = Vector3.new(FOREST_HALF * 2 + 40, 1.2, 8.4), Position = Vector3.new(0, 22.2, FOREST_END + 4), Color = GRASS_A, Material = Enum.Material.Grass })
+reg("dirt", newPart({ Name = "EndCliff", Size = Vector3.new(FOREST_HALF * 2 + 40, 22, 8), Position = Vector3.new(0, 11, FOREST_END + 4), Color = DIRT_DARK, Material = Enum.Material.Ground }), 2)
+reg("top", deco({ Name = "EndGrass", Size = Vector3.new(FOREST_HALF * 2 + 40, 1.2, 8.4), Position = Vector3.new(0, 22.2, FOREST_END + 4), Color = GRASS_A, Material = Enum.Material.Grass }), 1)
 
 -- кристаллы и цветы вдоль коридора
 local CRYSTALS = { Color3.fromRGB(120, 230, 255), Color3.fromRGB(255, 130, 220), Color3.fromRGB(180, 140, 255) }
 for z = GATE_Z + 18, CLEARING_Z - 8, 18 do
 	for _, side in ipairs({ -1, 1 }) do
 		local base = Vector3.new(side * (FOREST_HALF - 1.8), 0.4, z + rng:NextNumber(-3, 3))
-		local c = CRYSTALS[rng:NextInteger(1, #CRYSTALS)]
+		local ck = rng:NextInteger(1, 12)
+		local c = CRYSTALS[(ck - 1) % #CRYSTALS + 1]
 		for k = 1, 3 do
 			local h = rng:NextNumber(2.5, 5)
-			deco({ Name = "Crystal", Size = Vector3.new(1, h, 1), CFrame = CFrame.new(base + Vector3.new(rng:NextNumber(-0.8, 0.8), h / 2 - 0.3, rng:NextNumber(-1, 1)))
-				* CFrame.Angles(rng:NextNumber(-0.4, 0.4), rng:NextNumber(0, 3), rng:NextNumber(-0.4, 0.4)), Color = c, Material = Enum.Material.Neon, Transparency = 0.1 })
+			reg("crystal", deco({ Name = "Crystal", Size = Vector3.new(1, h, 1), CFrame = CFrame.new(base + Vector3.new(rng:NextNumber(-0.8, 0.8), h / 2 - 0.3, rng:NextNumber(-1, 1)))
+				* CFrame.Angles(rng:NextNumber(-0.4, 0.4), rng:NextNumber(0, 3), rng:NextNumber(-0.4, 0.4)), Color = c, Material = Enum.Material.Neon, Transparency = 0.1 }), ck)
 		end
 	end
 end
@@ -899,18 +1052,19 @@ for _ = 1, 150 do
 		if rng:NextNumber() < 0.55 then
 			-- цветок: стебель + 4 лепестка + серединка
 			local base = Vector3.new(x, 0.4, z)
-			local c = FLOWERS[rng:NextInteger(1, #FLOWERS)]
+			local fk = rng:NextInteger(1, 12)
+			local c = FLOWERS[(fk - 1) % #FLOWERS + 1]
 			deco({ Name = "Stem", Size = Vector3.new(0.2, 1.2, 0.2), Position = base + Vector3.new(0, 0.6, 0), Color = Color3.fromRGB(70, 150, 60) })
 			for _, o in ipairs({ Vector3.new(0.35, 0, 0), Vector3.new(-0.35, 0, 0), Vector3.new(0, 0, 0.35), Vector3.new(0, 0, -0.35) }) do
-				deco({ Name = "Petal", Size = Vector3.new(0.45, 0.2, 0.45), Position = base + Vector3.new(0, 1.25, 0) + o, Color = c })
+				reg("petal", deco({ Name = "Petal", Size = Vector3.new(0.45, 0.2, 0.45), Position = base + Vector3.new(0, 1.25, 0) + o, Color = c }), fk)
 			end
 			deco({ Name = "FlowerCenter", Size = Vector3.new(0.35, 0.3, 0.35), Position = base + Vector3.new(0, 1.3, 0), Color = Color3.fromRGB(255, 200, 40) })
 		else
 			-- пучок травы
 			for k = 1, 3 do
-				deco({ Name = "Tuft", Size = Vector3.new(0.25, rng:NextNumber(0.8, 1.5), 0.25),
+				reg("tuft", deco({ Name = "Tuft", Size = Vector3.new(0.25, rng:NextNumber(0.8, 1.5), 0.25),
 					CFrame = CFrame.new(x + rng:NextNumber(-0.4, 0.4), 0.9, z + rng:NextNumber(-0.4, 0.4)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), 0, rng:NextNumber(-0.3, 0.3)),
-					Color = Color3.fromRGB(80, 170, 60), Material = Enum.Material.Grass })
+					Color = Color3.fromRGB(80, 170, 60), Material = Enum.Material.Grass }))
 			end
 		end
 	end
@@ -919,8 +1073,8 @@ end
 -- поляна: розовые деревья-сакуры по краям, гнездо Стража
 for _, side in ipairs({ -1, 1 }) do
 	for _, z in ipairs({ CLEARING_Z + 6, CLEARING_Z + 24, CLEARING_Z + 42 }) do
-		deco({ Name = "Trunk", Size = Vector3.new(1.2, 5, 1.2), Position = Vector3.new(side * (FOREST_HALF - 2.5), 2.9, z), Color = Color3.fromRGB(90, 60, 50), Material = Enum.Material.Wood })
-		deco({ Name = "Sakura", Size = Vector3.new(6, 3, 6), Position = Vector3.new(side * (FOREST_HALF - 2.5), 6.5, z), Color = Color3.fromRGB(255, 170, 210), Material = Enum.Material.Grass })
+		reg("trunk", deco({ Name = "Trunk", Size = Vector3.new(1.2, 5, 1.2), Position = Vector3.new(side * (FOREST_HALF - 2.5), 2.9, z), Color = Color3.fromRGB(90, 60, 50), Material = Enum.Material.Wood }))
+		reg("bloom", deco({ Name = "Sakura", Size = Vector3.new(6, 3, 6), Position = Vector3.new(side * (FOREST_HALF - 2.5), 6.5, z), Color = Color3.fromRGB(255, 170, 210), Material = Enum.Material.Grass }))
 	end
 end
 for k = 1, 8 do
@@ -931,6 +1085,15 @@ for k = 1, 8 do
 end
 deco({ Name = "NestGlow", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 16, 16),
 	CFrame = CFrame.new(GUARD_HOME + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(120, 50, 180), Material = Enum.Material.Neon, Transparency = 0.4 })
+
+
+-- погода локации: невидимая плита над коридором, из неё сыплются листья / снег / искры / звёзды
+local weatherPart = deco({ Name = "Weather", Size = Vector3.new(FOREST_HALF * 2 + 20, 1, FOREST_END - GATE_Z), Position = Vector3.new(0, 40, (GATE_Z + FOREST_END) / 2), Transparency = 1 })
+local weather = Instance.new("ParticleEmitter")
+weather.EmissionDirection = Enum.NormalId.Bottom
+weather.Lifetime = NumberRange.new(6, 9)
+weather.Rate = 60
+weather.Parent = weatherPart
 
 ---------------------------------------------------------------------
 -- ПИТОМЦЫ (такой же конструктор есть в клиенте)
@@ -1041,11 +1204,14 @@ local function surfacePoint(a, y)            -- точка на поверхно
 	local n = Vector3.new(p.X / 9, p.Y / 16, p.Z / 9).Unit
 	return p, n
 end
-for index, def in ipairs(EGGS) do
+local EGG_SLOTS = { { pos = Vector3.new(-9, 5, 262), egg = 1 }, { pos = Vector3.new(9, 5, 276), egg = GOLDEN_EGG } }
+for index, slot in ipairs(EGG_SLOTS) do
+	local def = EGGS[slot.egg]
+	local refs = { spots = {}, zigs = {}, orbs = {}, lights = {} }
 	local model = Instance.new("Model")
 	model.Name = "Egg" .. index
-	local golden = index == 2
-	local shell = newPart({ Name = "Shell", Size = Vector3.new(6, 8, 6), Position = def.position, Color = def.color,
+	local golden = slot.egg == GOLDEN_EGG
+	local shell = newPart({ Name = "Shell", Size = Vector3.new(6, 8, 6), Position = slot.pos, Color = def.color,
 		Material = golden and Enum.Material.Foil or Enum.Material.SmoothPlastic, Reflectance = golden and 0.15 or 0.05, Parent = model })
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Sphere
@@ -1054,7 +1220,7 @@ for index, def in ipairs(EGGS) do
 	local parts = { shell }
 	local function onShell(name, size, a, y, color, material, roll)
 		local p, n = surfacePoint(a, y)
-		local part = deco({ Name = name, Size = size, CFrame = CFrame.lookAt(def.position + p, def.position + p + n) * CFrame.Angles(0, 0, roll or 0),
+		local part = deco({ Name = name, Size = size, CFrame = CFrame.lookAt(slot.pos + p, slot.pos + p + n) * CFrame.Angles(0, 0, roll or 0),
 			Color = color, Material = material or Enum.Material.SmoothPlastic, Parent = model })
 		table.insert(parts, part)
 		return part
@@ -1067,11 +1233,13 @@ for index, def in ipairs(EGGS) do
 		local sm = Instance.new("SpecialMesh")
 		sm.MeshType = Enum.MeshType.Sphere
 		sm.Parent = spot
+		table.insert(refs.spots, spot)
 	end
 	-- зигзаг-полоса по экватору
 	for k = 0, 15 do
 		local a = k * math.pi / 8
-		onShell("Zigzag", Vector3.new(1.35, 0.32, 0.18), a, 0.2, golden and Color3.fromRGB(255, 120, 40) or Color3.fromRGB(255, 240, 120), nil, (k % 2 == 0) and 0.6 or -0.6)
+		local zig = onShell("Zigzag", Vector3.new(1.35, 0.32, 0.18), a, 0.2, golden and Color3.fromRGB(255, 120, 40) or Color3.fromRGB(255, 240, 120), nil, (k % 2 == 0) and 0.6 or -0.6)
+		table.insert(refs.zigs, zig)
 	end
 	if golden then   -- камни-самоцветы на золотом яйце
 		for k = 1, 4 do
@@ -1087,7 +1255,7 @@ for index, def in ipairs(EGGS) do
 			local cy = rng:NextNumber(-1.5, 2)
 			local r = 3 * math.sqrt(1 - (cy / 4) ^ 2) + 0.03
 			local crack = deco({ Name = "Crack", Size = Vector3.new(0.25, 2.2 + stage * 0.6, 0.25),
-				CFrame = CFrame.new(def.position + Vector3.new(math.cos(a) * r, cy, math.sin(a) * r))
+				CFrame = CFrame.new(slot.pos + Vector3.new(math.cos(a) * r, cy, math.sin(a) * r))
 					* CFrame.Angles(0, -a, rng:NextNumber(-0.7, 0.7)),
 				Color = Color3.fromRGB(30, 20, 20), Transparency = 1, Parent = model })
 			table.insert(set, crack)
@@ -1098,13 +1266,13 @@ for index, def in ipairs(EGGS) do
 	model:SetAttribute("EggIndex", index)
 
 	-- пьедестал: каменная тумба, светящийся обод, бархатная подушка, четыре столбика с огоньками
-	local px, pz = def.position.X, def.position.Z
+	local px, pz = slot.pos.X, slot.pos.Z
 	local function disc(name, d, h, y, color, material)
 		return deco({ Name = name, Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, d, d),
 			CFrame = CFrame.new(px, y, pz) * CFrame.Angles(0, 0, math.rad(90)), Color = color, Material = material })
 	end
 	disc("EggPedestal", 10, 1.4, 1.0, Color3.fromRGB(120, 115, 135), Enum.Material.Slate)
-	disc("EggStand", 10.6, 0.35, 1.75, def.color, Enum.Material.Neon)
+	refs.stand = disc("EggStand", 10.6, 0.35, 1.75, def.color, Enum.Material.Neon)
 	disc("EggCushion", 6.8, 0.7, 2.1, golden and Color3.fromRGB(170, 30, 60) or Color3.fromRGB(120, 60, 170), Enum.Material.Fabric)
 	for k = 0, 3 do
 		local a = k * math.pi / 2 + math.pi / 4
@@ -1113,12 +1281,14 @@ for index, def in ipairs(EGGS) do
 		local orb = deco({ Name = "EggOrb", Shape = Enum.PartType.Ball, Size = Vector3.new(1.3, 1.3, 1.3), Position = Vector3.new(cx, 4.7, cz2), Color = def.color, Material = Enum.Material.Neon })
 		local pl = Instance.new("PointLight")
 		pl.Color = def.color
+		table.insert(refs.orbs, orb)
+		table.insert(refs.lights, pl)
 		pl.Range = 10
 		pl.Brightness = 1.5
 		pl.Parent = orb
 	end
 	local beam = deco({ Name = "LightBeam", Shape = Enum.PartType.Cylinder, Size = Vector3.new(70, 4, 4),
-		CFrame = CFrame.new(def.position.X, 35, def.position.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = def.color, Material = Enum.Material.Neon, Transparency = 0.82 })
+		CFrame = CFrame.new(slot.pos.X, 35, slot.pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = def.color, Material = Enum.Material.Neon, Transparency = 0.82 })
 	local sparkle = Instance.new("ParticleEmitter")
 	sparkle.Color = ColorSequence.new(def.color, Color3.new(1, 1, 1))
 	sparkle.LightEmission = 1
@@ -1128,6 +1298,8 @@ for index, def in ipairs(EGGS) do
 	sparkle.Speed = NumberRange.new(2, 5)
 	sparkle.SpreadAngle = Vector2.new(30, 30)
 	sparkle.Parent = beam
+	refs.beam = beam
+	refs.sparkle = sparkle
 
 	-- табличка над яйцом: название, полоса HP, скорость Стража
 	local gui = Instance.new("BillboardGui")
@@ -1152,6 +1324,7 @@ for index, def in ipairs(EGGS) do
 	tgr.Rotation = 90
 	tgr.Parent = title
 	title.Parent = gui
+	refs.title = title
 	local barBack = Instance.new("Frame")
 	barBack.Size = UDim2.new(1, 0, 0.3, 0)
 	barBack.Position = UDim2.new(0, 0, 0.45, 0)
@@ -1190,12 +1363,33 @@ for index, def in ipairs(EGGS) do
 	info.TextScaled = true
 	info.Font = FONT
 	info.Parent = gui
+	refs.info = info
 	gui.Parent = shell
 
 	eggs[index] = { def = def, index = index, model = model, shell = shell, parts = parts, cracks = cracks,
-		hp = def.hp, alive = true, gui = gui, bar = bar, hpText = hpText }
+		hp = def.hp, alive = true, gui = gui, bar = bar, hpText = hpText, refs = refs, golden = golden }
 end
 
+
+-- перекрасить яйцо под его текущее описание (яйцо локации меняется вместе с локацией)
+local function paintEgg(egg)
+	local def, r = egg.def, egg.refs
+	egg.shell.Color = def.color
+	for _, s in ipairs(r.spots) do s.Color = def.spot end
+	if not egg.golden then
+		for _, z in ipairs(r.zigs) do z.Color = def.spot:Lerp(Color3.new(1, 1, 1), 0.4) end
+	end
+	r.stand.Color = def.color
+	for _, o in ipairs(r.orbs) do o.Color = def.color end
+	for _, l in ipairs(r.lights) do l.Color = def.color end
+	r.beam.Color = def.color
+	r.sparkle.Color = ColorSequence.new(def.color, Color3.new(1, 1, 1))
+	r.title.Text = def.name
+	r.title.TextColor3 = def.color
+	r.info.Text = "Страж: скорость " .. def.guardianSpeed
+	egg.model:SetAttribute("EggName", def.name)
+end
+for _, egg in ipairs(eggs) do paintEgg(egg) end
 local function updateEgg(egg)
 	local ratio = math.clamp(egg.hp / egg.def.hp, 0, 1)
 	egg.bar.Size = UDim2.new(ratio, 0, 1, 0)
@@ -1215,6 +1409,68 @@ end
 for _, egg in ipairs(eggs) do updateEgg(egg) end
 
 ---------------------------------------------------------------------
+-- ЛОКАЦИИ: каждые BIOME_TIME секунд коридор перекрашивается, меняется погода и яйцо локации
+---------------------------------------------------------------------
+local WEATHER = {
+	leaves = { tex = "rbxasset://textures/particles/sparkles_main.dds", size = 0.7, speed = 5, rate = 35, light = 0.2 },
+	snow = { tex = "rbxasset://textures/particles/sparkles_main.dds", size = 0.5, speed = 6, rate = 120, light = 0.4 },
+	embers = { tex = "rbxasset://textures/particles/fire_main.dds", size = 0.6, speed = 4, rate = 70, light = 1 },
+	stars = { tex = "rbxasset://textures/particles/sparkles_main.dds", size = 0.4, speed = 2, rate = 90, light = 1 },
+}
+local currentBiome = 0
+local function pick(list, k) return list[(k - 1) % #list + 1] end
+local function applyBiome(i)
+	currentBiome = i
+	local b = BIOMES[i]
+	for _, e in ipairs(biomeParts) do
+		local p, k, role = e.part, e.k, e.role
+		if role == "floor" then p.Color = b.floor[k]
+		elseif role == "clear" then p.Color = b.clear[k]
+		elseif role == "dirt" then p.Color = b.dirt[k]
+		elseif role == "top" then
+			p.Color = b.top[k]
+			p.Material = b.topMat
+		elseif role == "path" then p.Color = b.path[k]
+		elseif role == "edge" then p.Color = b.dirt[1]:Lerp(Color3.new(1, 1, 1), 0.35)
+		elseif role == "leaf" then
+			p.Color = pick(b.leaves, k)
+			p.Material = b.leafMat
+		elseif role == "trunk" then p.Color = b.trunk
+		elseif role == "water" then
+			p.Color = b.water
+			p.Material = b.waterMat
+		elseif role == "crystal" then p.Color = pick(b.crystals, k)
+		elseif role == "petal" then p.Color = pick(b.flowers, k)
+		elseif role == "tuft" then p.Color = b.tuft
+		elseif role == "bloom" then
+			p.Color = b.bloom
+			p.Material = b.leafMat
+		end
+	end
+	local w = WEATHER[b.particle]
+	weather.Texture = w.tex
+	weather.Size = NumberSequence.new(w.size, w.size * 0.6)
+	weather.Speed = NumberRange.new(w.speed * 0.7, w.speed * 1.3)
+	weather.Rate = w.rate
+	weather.LightEmission = w.light
+	weather.Color = ColorSequence.new(pick(b.leaves, 1), pick(b.flowers, 1))
+	if b.particle == "snow" then weather.Color = ColorSequence.new(Color3.new(1, 1, 1)) end
+	if b.particle == "embers" then weather.Color = ColorSequence.new(Color3.fromRGB(255, 170, 40), Color3.fromRGB(255, 60, 20)) end
+	weather.SpreadAngle = Vector2.new(25, 25)
+	weather.RotSpeed = NumberRange.new(-90, 90)
+	-- яйцо локации (слот 1) меняется на яйцо этой локации
+	local egg = eggs[1]
+	egg.def = EGGS[b.egg]
+	egg.hp = egg.def.hp
+	egg.alive = true
+	paintEgg(egg)
+	setEggVisible(egg, true)
+	workspace:SetAttribute("Biome", i)
+	workspace:SetAttribute("BiomeEnds", workspace:GetServerTimeNow() + BIOME_TIME)
+end
+applyBiome(1)
+
+---------------------------------------------------------------------
 -- СТРАЖ: сервер двигает невидимый «корень», клиенты рисуют монстра
 ---------------------------------------------------------------------
 local guardRoot = newPart({ Name = "GuardianRoot", Size = Vector3.new(2, 2, 2), Transparency = 1, CanCollide = false })
@@ -1230,7 +1486,7 @@ guardRoot.CFrame = CFrame.lookAt(GUARD_HOME, GUARD_HOME + guardian.facing)
 local state = {}
 local store
 do
-	local ok, result = pcall(function() return DataStoreService:GetDataStore("EggGame_v1") end)
+	local ok, result = pcall(function() return DataStoreService:GetDataStore("EggGame_v6") end)
 	if ok then store = result end
 end
 
@@ -1363,6 +1619,9 @@ local function refreshPlot(player)
 		end
 	end
 	player:SetAttribute("Income", totalIncome(st))
+	local list = {}
+	for _, entry in ipairs(st.pets) do table.insert(list, entry.e .. ":" .. entry.p) end
+	player:SetAttribute("PetList", table.concat(list, ","))
 	refreshHouse(plot, st)
 end
 
@@ -1472,6 +1731,15 @@ local function rollPet(eggDef)
 	return eggDef.pets[1]
 end
 
+-- какие питомцы уже выпадали (для «Индекса»): ключи "яйцо:питомец"
+local function setFound(player)
+	local st = state[player]
+	if not st then return end
+	local list = {}
+	for key in pairs(st.found) do table.insert(list, key) end
+	player:SetAttribute("Found", table.concat(list, ","))
+end
+
 local function givePet(player, egg)
 	local st = state[player]
 	local char = player.Character
@@ -1490,10 +1758,14 @@ local function givePet(player, egg)
 	hum.WalkSpeed = 0
 	hum.JumpHeight = 0
 
+	local key = def.eggIndex .. ":" .. def.petIndex
+	local firstTime = not st.found[key]
+	st.found[key] = true
+	setFound(player)
 	local newBest = def.displayChance > st.best
 	if newBest then st.best = def.displayChance end
 	local rarity = RARITIES[def.rarity]
-	remotes.Reveal:FireClient(player, def, def.displayChance, rarity.name, rarity.color, newBest, fmt(def.income), egg.def.color)
+	remotes.Reveal:FireClient(player, def, def.displayChance, rarity.name, rarity.color, newBest, fmt(def.income), egg.def.color, firstTime)
 
 	local carry = st.carrying
 	task.delay(REVEAL_TIME, function()
@@ -1543,22 +1815,78 @@ remotes.Hit.OnServerEvent:Connect(function(player)
 	if best.hp <= 0 then breakEgg(best, player) end
 end)
 
-local function upgradePickaxe(player)
+-- КИРКИ: покупаются в магазине, сила удара = сила надетой кирки
+local function picksCSV(st)
+	local list = {}
+	for i = 1, #PICKAXES do
+		if st.picks[i] then table.insert(list, tostring(i)) end
+	end
+	return table.concat(list, ",")
+end
+
+local function styleTool(tool, pick)
+	local head = tool and tool:FindFirstChild("Head")
+	if not head then return end
+	head.Color = pick.color
+	head.Material = pick.mat
+	for _, tip in ipairs(head:GetChildren()) do
+		if tip:IsA("BasePart") then
+			tip.Color = pick.color
+			tip.Material = pick.mat
+		end
+	end
+	tool.ToolTip = pick.name .. " • сила " .. fmt(pick.power)
+end
+
+local function syncPick(player)
+	local st = state[player]
 	local stats = player:FindFirstChild("leaderstats")
-	if not stats then return end
-	local power = stats["Сила"].Value
-	local cost = upgradeCost(power)
-	if stats["Деньги"].Value < cost then
-		notify(player, "Не хватает денег: нужно $" .. fmt(cost), Color3.fromRGB(255, 90, 90))
+	if not st or not stats then return end
+	local pick = PICKAXES[st.equipped]
+	stats["Сила"].Value = pick.power
+	player:SetAttribute("PicksOwned", picksCSV(st))
+	player:SetAttribute("PickEquipped", st.equipped)
+	local char = player.Character
+	local backpack = player:FindFirstChild("Backpack")
+	styleTool(char and char:FindFirstChild("Кирка"), pick)
+	styleTool(backpack and backpack:FindFirstChild("Кирка"), pick)
+end
+
+remotes.BuyPick.OnServerEvent:Connect(function(player, index)
+	local st = state[player]
+	local stats = player:FindFirstChild("leaderstats")
+	index = tonumber(index)
+	if not st or not stats or not index or not PICKAXES[index] then return end
+	local pick = PICKAXES[index]
+	if st.picks[index] then
+		notify(player, "Эта кирка уже куплена", Color3.fromRGB(255, 220, 90))
 		return
 	end
-	stats["Деньги"].Value = stats["Деньги"].Value - cost
-	stats["Сила"].Value = nextPower(power)
-	notify(player, "Кирка улучшена! Сила " .. fmt(stats["Сила"].Value), Color3.fromRGB(120, 255, 140))
-	remotes.Upgraded:FireClient(player, stats["Сила"].Value)
-end
-remotes.Upgrade.OnServerEvent:Connect(upgradePickaxe)
-shopPrompt.Triggered:Connect(upgradePickaxe)
+	-- покупать можно только по порядку, чтобы баланс не «поплыл»
+	if index > 1 and not st.picks[index - 1] then
+		notify(player, "Сначала купи «" .. PICKAXES[index - 1].name .. "»", Color3.fromRGB(255, 90, 90))
+		return
+	end
+	if stats["Деньги"].Value < pick.price then
+		notify(player, "Не хватает денег: нужно $" .. fmt(pick.price), Color3.fromRGB(255, 90, 90))
+		return
+	end
+	stats["Деньги"].Value = stats["Деньги"].Value - pick.price
+	st.picks[index] = true
+	st.equipped = index
+	syncPick(player)
+	notify(player, pick.name .. " куплена! Сила удара " .. fmt(pick.power), Color3.fromRGB(120, 255, 140))
+	remotes.Upgraded:FireClient(player, pick.power, index)
+end)
+
+remotes.EquipPick.OnServerEvent:Connect(function(player, index)
+	local st = state[player]
+	index = tonumber(index)
+	if not st or not index or not st.picks[index] then return end
+	st.equipped = index
+	syncPick(player)
+	notify(player, "Надета: " .. PICKAXES[index].name, Color3.fromRGB(120, 220, 255))
+end)
 
 remotes.Drop.OnServerEvent:Connect(function(player)
 	local st = state[player]
@@ -1607,7 +1935,11 @@ local function saveData(player)
 	local st = state[player]
 	local stats = player:FindFirstChild("leaderstats")
 	if not store or not st or not stats then return end
-	local data = { money = stats["Деньги"].Value, power = stats["Сила"].Value, speed = stats["Скорость"].Value, pets = st.pets, best = st.best, slots = st.slots, mills = st.mills }
+	local picks, found = {}, {}
+	for i in pairs(st.picks) do table.insert(picks, i) end
+	for key in pairs(st.found) do table.insert(found, key) end
+	local data = { money = stats["Деньги"].Value, speed = stats["Скорость"].Value, pets = st.pets, best = st.best, slots = st.slots, mills = st.mills,
+		picks = picks, equipped = st.equipped, found = found }
 	local ok, err = pcall(function() store:SetAsync("Player_" .. player.UserId, data) end)
 	if not ok then warn("Сохранение не удалось:", err) end
 end
@@ -1647,7 +1979,9 @@ local function onCharacter(player, char)
 	end)
 	local backpack = player:FindFirstChild("Backpack")
 	if backpack and not backpack:FindFirstChild("Кирка") and not char:FindFirstChild("Кирка") then
-		makePickaxe().Parent = backpack
+		local tool = makePickaxe()
+		styleTool(tool, PICKAXES[st and st.equipped or 1])
+		tool.Parent = backpack
 	end
 end
 
@@ -1665,11 +1999,12 @@ local function onPlayerAdded(player)
 	speed.Name = "Скорость"
 	speed.Parent = stats
 
-	local st = { pets = {}, best = 0, lastHit = 0, carrying = nil, plot = nil, slots = FREE_SLOTS, mills = { 0, 0, 0, 0 } }
+	-- новичку сразу дают деревянную кирку и бесплатную деревянную беговую дорожку
+	local st = { pets = {}, best = 0, lastHit = 0, carrying = nil, plot = nil, slots = FREE_SLOTS, mills = { 1, 0, 0, 0 },
+		picks = { [1] = true }, equipped = 1, found = {} }
 	local data = loadData(player)
 	if type(data) == "table" then
 		money.Value = data.money or 0
-		power.Value = data.power or 1
 		speed.Value = data.speed or 0
 		st.best = data.best or 0
 		st.slots = math.clamp(tonumber(data.slots) or FREE_SLOTS, FREE_SLOTS, MAX_SLOTS)
@@ -1677,6 +2012,15 @@ local function onPlayerAdded(player)
 			for _, entry in ipairs(data.pets) do
 				if petDef(entry) and #st.pets < st.slots then table.insert(st.pets, { e = entry.e, p = entry.p }) end
 			end
+		end
+		if type(data.picks) == "table" then
+			for _, i in ipairs(data.picks) do
+				if PICKAXES[tonumber(i) or 0] then st.picks[tonumber(i)] = true end
+			end
+		end
+		if st.picks[tonumber(data.equipped) or 0] then st.equipped = tonumber(data.equipped) end
+		if type(data.found) == "table" then
+			for _, key in ipairs(data.found) do st.found[tostring(key)] = true end
 		end
 		if type(data.mills) == "table" then
 			for k = 1, 4 do st.mills[k] = math.clamp(tonumber(data.mills[k]) or 0, 0, #MILL_TIERS) end
@@ -1695,6 +2039,8 @@ local function onPlayerAdded(player)
 	end
 	state[player] = st
 	stats.Parent = player
+	syncPick(player)
+	setFound(player)
 	speed.Changed:Connect(function() applySpeed(player) end)
 	refreshPlot(player)
 
@@ -1703,7 +2049,7 @@ local function onPlayerAdded(player)
 
 	task.delay(3, function()
 		if st.plot then
-			notify(player, "Иди через красные ворота в лес, разбей яйцо и неси питомца на базу!", Color3.fromRGB(255, 230, 120))
+			notify(player, "Иди к большой стрелке ▼ в локацию, разбей яйцо и неси питомца на базу!", Color3.fromRGB(255, 230, 120))
 		else
 			notify(player, "Все базы заняты — питомцев некуда ставить :(", Color3.fromRGB(255, 90, 90))
 		end
@@ -1745,11 +2091,46 @@ local function outOfMap(pos)
 	return not (inBase or inForest)
 end
 
+local function updateBoards()
+	local rich, rare = {}, {}
+	for player, st in pairs(state) do
+		local stats = player:FindFirstChild("leaderstats")
+		if stats then
+			table.insert(rich, { player.DisplayName, stats["Деньги"].Value })
+			table.insert(rare, { player.DisplayName, st.best })
+		end
+	end
+	table.sort(rich, function(x, y) return x[2] > y[2] end)
+	table.sort(rare, function(x, y) return x[2] > y[2] end)
+	for r = 1, 8 do
+		boards[1][r].Text = rich[r] and (r .. ". " .. rich[r][1] .. " — $" .. fmt(rich[r][2])) or (r .. ". —")
+		boards[2][r].Text = rare[r] and (r .. ". " .. rare[r][1] .. " — 1 к " .. fmt(rare[r][2])) or (r .. ". —")
+	end
+end
+
 task.spawn(function()
 	local saveTimer = 0
+	local boardTimer = 0
 	while true do
 		task.wait(1)
 		saveTimer = saveTimer + 1
+		boardTimer = boardTimer + 1
+		-- смена локации
+		local left = (workspace:GetAttribute("BiomeEnds") or 0) - workspace:GetServerTimeNow()
+		if left <= 0 then
+			applyBiome(currentBiome % #BIOMES + 1)
+			left = BIOME_TIME
+			local b = BIOMES[currentBiome]
+			for _, p in ipairs(Players:GetPlayers()) do
+				notify(p, "Локация сменилась: " .. b.name .. "! Новое яйцо: " .. EGGS[b.egg].name, Color3.fromRGB(120, 220, 255))
+			end
+		end
+		local b = BIOMES[currentBiome]
+		zoneLabel.Text = "ЛОКАЦИЯ: " .. b.name .. string.format("  %d:%02d", math.floor(left / 60), math.floor(left % 60))
+		if boardTimer >= 10 then
+			boardTimer = 0
+			updateBoards()
+		end
 		for player, st in pairs(state) do
 			local stats = player:FindFirstChild("leaderstats")
 			local root = getRoot(player)
@@ -1835,4 +2216,4 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
-print("Яйцелом v5 запущен: яиц " .. #eggs .. ", баз " .. #plots)
+print("Яйцелом v6 запущен: яиц " .. #eggs .. ", баз " .. #plots)

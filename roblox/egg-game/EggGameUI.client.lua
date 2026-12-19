@@ -1,5 +1,5 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 5 (клиент: интерфейс и все анимации)
+	«ЯЙЦЕЛОМ» — версия 6 (клиент: интерфейс, меню и все анимации)
 	Куда положить: StarterPlayer → StarterPlayerScripts → LocalScript.
 
 	Анимации:
@@ -10,6 +10,8 @@
 	  • Страж ходит, машет крыльями, рычит при пробуждении, трясёт камеру
 	  • раскрытие: яйцо трясётся → вспышка → силуэт → растущий шанс → буквы → цвет + конфетти
 	  • «БЕГИ!!»: пульсирующий баннер, полоса времени, красная виньетка, расширение обзора
+	  • v6: кнопки Индекс / Магазин / Животные / Событие, меню покупки кирок, индекс питомцев,
+	    тренировка на беговой дорожке (авто-бег, панель, линии скорости, пот, пыль), оттенок локации
 ]]
 
 local Players = game:GetService("Players")
@@ -23,7 +25,7 @@ local FONT = Enum.Font.GothamBlack   -- жирный шрифт с кирилл�
 local camera = workspace.CurrentCamera
 local remotes = ReplicatedStorage:WaitForChild("EggRemotes")
 local R = {}
-for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded", "Built" }) do
+for _, name in ipairs({ "Hit", "BuyPick", "EquipPick", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded", "Built" }) do
 	R[name] = remotes:WaitForChild(name)
 end
 local world = workspace:WaitForChild("EggWorld")
@@ -54,7 +56,6 @@ local function spaced(n)
 	local out = tostring(n):reverse():gsub("(%d%d%d)", "%1 "):reverse()
 	return (out:gsub("^%s+", ""))
 end
-local function upgradeCost(power) return math.floor(10 * power ^ 1.45) end
 
 local function playSound(id, volume, speed)
 	local s = Instance.new("Sound")
@@ -281,10 +282,10 @@ local function iconBubble(parent, icon, color, size, pos)
 	c.Parent = parent
 	return c, t
 end
-local function statPill(y, icon, iconColor, textColor)
+local function statPill(y, icon, iconColor, textColor, width)
 	local pill = Instance.new("Frame")
-	pill.Position = UDim2.new(0.028, 0, y, 0)
-	pill.Size = UDim2.new(0.17, 0, 0.062, 0)
+	pill.Position = UDim2.new(0.03, 0, y, 0)
+	pill.Size = UDim2.new(width or 0.15, 0, 0.058, 0)
 	pill.BackgroundColor3 = Color3.fromRGB(38, 34, 62)
 	pill.BackgroundTransparency = 0.05
 	corner(pill)
@@ -298,11 +299,12 @@ local function statPill(y, icon, iconColor, textColor)
 	pill.Parent = gui
 	return l, withScale(pill), pill
 end
-local moneyLabel, moneyScale = statPill(0.3, "$", Color3.fromRGB(255, 196, 40), Color3.fromRGB(130, 255, 120))
-local incomeLabel = label(gui, { Position = UDim2.new(0.05, 0, 0.368, 0), Size = UDim2.new(0.14, 0, 0.034, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(190, 255, 170) })
-local powerLabel, powerScale = statPill(0.42, "⛏", Color3.fromRGB(80, 160, 255), Color3.fromRGB(170, 220, 255))
-local speedLabel, speedScale = statPill(0.51, "⚡", Color3.fromRGB(255, 150, 30), Color3.fromRGB(255, 225, 110))
+-- статистика внизу слева (как на скриншоте): питомцы, скорость, сила, деньги и доход
 local petsLabel, petsScale = statPill(0.6, "🐾", Color3.fromRGB(255, 120, 190), Color3.fromRGB(255, 200, 235))
+local speedLabel, speedScale = statPill(0.675, "⚡", Color3.fromRGB(255, 150, 30), Color3.fromRGB(255, 225, 110))
+local powerLabel, powerScale = statPill(0.75, "⛏", Color3.fromRGB(80, 160, 255), Color3.fromRGB(170, 220, 255))
+local moneyLabel, moneyScale, moneyPill = statPill(0.825, "$", Color3.fromRGB(90, 200, 70), Color3.fromRGB(130, 255, 120), 0.15)
+local incomeLabel = label(gui, { Position = UDim2.new(0.19, 0, 0.836, 0), Size = UDim2.new(0.11, 0, 0.036, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(120, 255, 110) })
 
 -- большие «объёмные» кнопки: тень снизу, блик сверху, значок, две строки текста
 local function bigButton(parent, pos, size, color, icon, title)
@@ -367,11 +369,10 @@ local function bigButton(parent, pos, size, color, icon, title)
 	return b
 end
 local GREEN, GRAY = Color3.fromRGB(70, 200, 80), Color3.fromRGB(120, 120, 135)
-local upgrade = bigButton(gui, UDim2.new(0.27, 0, 0.845, 0), UDim2.new(0.23, 0, 0.1, 0), GREEN, "⛏", "УЛУЧШИТЬ КИРКУ")
-local auto = bigButton(gui, UDim2.new(0.52, 0, 0.845, 0), UDim2.new(0.21, 0, 0.1, 0), GRAY, "⚔", "АВТО-УДАР")
+local auto = bigButton(gui, UDim2.new(0.4, 0, 0.86, 0), UDim2.new(0.2, 0, 0.095, 0), GRAY, "⚔", "АВТО-УДАР")
 local drop = bigButton(gui, UDim2.new(0.4, 0, 0.72, 0), UDim2.new(0.2, 0, 0.09, 0), Color3.fromRGB(225, 60, 60), "✋", "БРОСИТЬ")
 drop.sub.Text = "питомец убежит"
-local upgradeBtn, autoBtn, dropBtn = upgrade.root, auto.root, drop.root
+local autoBtn, dropBtn = auto.root, drop.root
 dropBtn.Visible = false
 -- переключатель на кнопке авто-удара
 local track = Instance.new("Frame")
@@ -506,17 +507,10 @@ local power = stats:WaitForChild("Сила")
 local speed = stats:WaitForChild("Скорость")
 local lastMoney = money.Value
 local shownMoney = money.Value
-local function nextPowerOf(p) return p + math.max(1, math.floor(p * 0.25)) end
 local function refreshStats()
-	incomeLabel.Text = "+$" .. fmt(player:GetAttribute("Income") or 0) .. " в секунду"
+	incomeLabel.Text = "+$" .. fmt(player:GetAttribute("Income") or 0) .. "/с"
 	powerLabel.Text = "Сила " .. fmt(power.Value)
 	speedLabel.Text = "Скорость " .. fmt(speed.Value)
-	local cost = upgradeCost(power.Value)
-	local can = money.Value >= cost
-	upgrade.sub.Text = "$" .. fmt(cost) .. "   Сила " .. fmt(power.Value) .. " → " .. fmt(nextPowerOf(power.Value))
-	upgrade.sub.TextColor3 = can and Color3.fromRGB(255, 240, 150) or Color3.fromRGB(255, 150, 150)
-	upgrade.setColor(can and GREEN or GRAY)
-	upgrade.canAfford = can
 end
 money.Changed:Connect(function()
 	if money.Value > lastMoney then bounce(moneyScale, 1.12) end
@@ -536,7 +530,6 @@ refreshPets()
 refreshStats()
 moneyLabel.Text = "$" .. fmt(money.Value)
 
-upgradeBtn.MouseButton1Click:Connect(function() R.Upgrade:FireServer() end)
 dropBtn.MouseButton1Click:Connect(function() R.Drop:FireServer() end)
 
 ---------------------------------------------------------------------
@@ -1118,7 +1111,7 @@ local revealing = false
 local revealModel, revealEgg = nil, nil
 local revealSpin, eggShake = 0, 0
 
-R.Reveal.OnClientEvent:Connect(function(def, chance, rarityName, rarityColor, newBest, incomeStr, eggColor)
+R.Reveal.OnClientEvent:Connect(function(def, chance, rarityName, rarityColor, newBest, incomeStr, eggColor, firstTime)
 	revealing = true
 	if revealModel then revealModel:Destroy() revealModel = nil end
 	vpCam.CFrame = CFrame.lookAt(Vector3.new(0, 2.2, -9.5), Vector3.new(0, 0.6, 0))
@@ -1231,8 +1224,9 @@ R.Reveal.OnClientEvent:Connect(function(def, chance, rarityName, rarityColor, ne
 	rarityText.TextColor3 = rarityColor
 	bounce(rarityScale, 2)
 	incomeText.Text = "+$" .. incomeStr .. " в секунду"
-	bestText.Visible = newBest
-	if newBest then bounce(bestScale, 2.5) end
+	bestText.Text = newBest and "НОВЫЙ РЕКОРД!" or "НОВЫЙ В ИНДЕКСЕ!"
+	bestText.Visible = newBest or firstTime == true
+	if bestText.Visible then bounce(bestScale, 2.5) end
 	confetti(60, 30)
 	playSound(SND_PING, 0.8, 1)
 
@@ -1243,11 +1237,717 @@ R.Reveal.OnClientEvent:Connect(function(def, chance, rarityName, rarityColor, ne
 end)
 
 ---------------------------------------------------------------------
--- ПРОДАВЕЦ, ОРЕОЛ ЯИЦ, УЛУЧШЕНИЕ КИРКИ
+-- НОВЫЙ ИНТЕРФЕЙС v6: боковые кнопки, подсказка, меню (магазин, индекс, животные, событие),
+-- анимация тренировки на беговой дорожке, оттенок локации, стрелка у входа
+---------------------------------------------------------------------
+local UI = {}
+do
+
+	-- каталог с сервера
+	local catalog = game:GetService("HttpService"):JSONDecode(remotes:WaitForChild("Catalog").Value)
+	local function c3(v) return Color3.fromRGB(v[1], v[2], v[3]) end
+	for _, egg in ipairs(catalog.eggs) do
+		egg.color = c3(egg.color)
+		for _, pet in ipairs(egg.pets) do
+			pet.body = c3(pet.body)
+			pet.accent = c3(pet.accent)
+		end
+	end
+	for _, pick in ipairs(catalog.picks) do pick.color = c3(pick.color) end
+	for _, b in ipairs(catalog.biomes) do
+		b.color = c3(b.color)
+		b.top = c3(b.top)
+	end
+	for _, r in ipairs(catalog.rarities) do r.color = c3(r.color) end
+	UI.catalog = catalog
+
+	local function biomeLeft()
+		return math.max(0, (workspace:GetAttribute("BiomeEnds") or 0) - workspace:GetServerTimeNow())
+	end
+	local function mmss(s)
+		s = math.floor(s)
+		return string.format("%d:%02d", math.floor(s / 60), s % 60)
+	end
+	local function csvSet(attr)
+		local set = {}
+		for item in string.gmatch(player:GetAttribute(attr) or "", "[^,]+") do set[item] = true end
+		return set
+	end
+
+	-------------------------------------------------------------------
+	-- квадратные кнопки слева и справа (как на скриншоте)
+	-------------------------------------------------------------------
+	local function sideButton(anchorX, pos, icon, title, color)
+		local b = Instance.new("TextButton")
+		b.Text = ""
+		b.AutoButtonColor = false
+		b.SizeConstraint = Enum.SizeConstraint.RelativeYY
+		b.Size = UDim2.new(0.105, 0, 0.105, 0)
+		b.AnchorPoint = Vector2.new(anchorX, 0)
+		b.Position = pos
+		b.BackgroundColor3 = color
+		corner(b, UDim.new(0.24, 0))
+		outline(b, 3)
+		vgrad(b, Color3.new(1, 1, 1), Color3.fromRGB(165, 165, 180))
+		local gloss = Instance.new("Frame")
+		gloss.Size = UDim2.new(0.86, 0, 0.3, 0)
+		gloss.Position = UDim2.new(0.07, 0, 0.06, 0)
+		gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+		gloss.BackgroundTransparency = 0.7
+		corner(gloss, UDim.new(0.5, 0))
+		gloss.Parent = b
+		local ic = Instance.new("TextLabel")
+		ic.BackgroundTransparency = 1
+		ic.Size = UDim2.new(0.76, 0, 0.6, 0)
+		ic.Position = UDim2.new(0.12, 0, 0.06, 0)
+		ic.Text = icon
+		ic.TextScaled = true
+		ic.Font = FONT
+		ic.ZIndex = 2
+		ic.Parent = b
+		label(b, { Text = title, Size = UDim2.new(1.3, 0, 0.3, 0), Position = UDim2.new(-0.15, 0, 0.7, 0), ZIndex = 3 })
+		local sc = withScale(b)
+		b.MouseEnter:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1.08 }):Play() end)
+		b.MouseLeave:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1 }):Play() end)
+		b.MouseButton1Down:Connect(function() sc.Scale = 0.9 end)
+		b.MouseButton1Up:Connect(function() bounce(sc, 0.9) end)
+		b.Parent = gui
+		return b, sc
+	end
+	local indexBtn = sideButton(0, UDim2.new(0.012, 0, 0.3, 0), "📖", "Индекс", Color3.fromRGB(70, 150, 255))
+	local shopBtn = sideButton(0, UDim2.new(0.012, 0, 0.44, 0), "🏪", "Магазин", Color3.fromRGB(255, 185, 40))
+	local petsBtn = sideButton(1, UDim2.new(0.988, 0, 0.3, 0), "🐾", "Животные", Color3.fromRGB(255, 110, 170))
+	local eventBtn = sideButton(1, UDim2.new(0.988, 0, 0.44, 0), "🎁", "Событие", Color3.fromRGB(150, 90, 255))
+	-- таймер смены локации на кнопке «Событие»
+	local badge = Instance.new("Frame")
+	badge.AnchorPoint = Vector2.new(0.5, 0.5)
+	badge.Position = UDim2.new(0.5, 0, 0, 0)
+	badge.Size = UDim2.new(0.9, 0, 0.26, 0)
+	badge.BackgroundColor3 = Color3.fromRGB(235, 50, 60)
+	badge.ZIndex = 4
+	corner(badge)
+	outline(badge, 2)
+	badge.Parent = eventBtn
+	local badgeText = label(badge, { Size = UDim2.new(0.9, 0, 0.86, 0), Position = UDim2.new(0.05, 0, 0.07, 0), Text = "5:00", ZIndex = 5 })
+	-- кружок «можно купить» на кнопке магазина
+	local shopDot = Instance.new("Frame")
+	shopDot.AnchorPoint = Vector2.new(0.5, 0.5)
+	shopDot.Position = UDim2.new(0.92, 0, 0.08, 0)
+	shopDot.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	shopDot.Size = UDim2.new(0.3, 0, 0.3, 0)
+	shopDot.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+	shopDot.ZIndex = 4
+	shopDot.Visible = false
+	corner(shopDot)
+	outline(shopDot, 2)
+	label(shopDot, { Text = "!", Size = UDim2.new(1, 0, 0.8, 0), Position = UDim2.new(0, 0, 0.1, 0), ZIndex = 5 })
+	shopDot.Parent = shopBtn
+
+	-------------------------------------------------------------------
+	-- подсказка сверху по центру («Ударьте по яйцу!»)
+	-------------------------------------------------------------------
+	local hint = Instance.new("Frame")
+	hint.AnchorPoint = Vector2.new(0.5, 0)
+	hint.Position = UDim2.new(0.5, 0, 0.025, 0)
+	hint.Size = UDim2.new(0.3, 0, 0.058, 0)
+	hint.BackgroundColor3 = Color3.fromRGB(25, 22, 40)
+	hint.BackgroundTransparency = 0.25
+	corner(hint, UDim.new(0.3, 0))
+	outline(hint, 2, Color3.fromRGB(255, 255, 255)).Transparency = 0.6
+	local hintText = label(hint, { Size = UDim2.new(0.92, 0, 0.7, 0), Position = UDim2.new(0.04, 0, 0.15, 0), Text = "" })
+	hint.Parent = gui
+	local hintScale = withScale(hint)
+
+	-------------------------------------------------------------------
+	-- окно меню: шапка с градиентом, красный крестик, содержимое
+	-------------------------------------------------------------------
+	local dim = Instance.new("Frame")
+	dim.Size = UDim2.new(1, 0, 1, 0)
+	dim.BackgroundColor3 = Color3.new(0, 0, 0)
+	dim.BackgroundTransparency = 0.55
+	dim.Visible = false
+	dim.ZIndex = 20
+	dim.Parent = gui
+	local win = Instance.new("Frame")
+	win.AnchorPoint = Vector2.new(0.5, 0.5)
+	win.Position = UDim2.new(0.5, 0, 0.52, 0)
+	win.Size = UDim2.new(0.62, 0, 0.7, 0)
+	win.BackgroundColor3 = Color3.fromRGB(40, 36, 66)
+	win.ZIndex = 21
+	corner(win, UDim.new(0.04, 0))
+	outline(win, 4)
+	vgrad(win, Color3.new(1, 1, 1), Color3.fromRGB(175, 175, 200))
+	win.Parent = dim
+	local winScale = withScale(win)
+	local head = Instance.new("Frame")
+	head.Size = UDim2.new(1, 0, 0.13, 0)
+	head.BackgroundColor3 = Color3.fromRGB(255, 185, 40)
+	head.ZIndex = 22
+	corner(head, UDim.new(0.3, 0))
+	outline(head, 4)
+	local headGrad = vgrad(head, Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 190))
+	head.Parent = win
+	local headTitle = label(head, { Size = UDim2.new(0.7, 0, 0.7, 0), Position = UDim2.new(0.15, 0, 0.15, 0), Text = "", ZIndex = 23 })
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+	closeBtn.Position = UDim2.new(1, -4, 0, 4)
+	closeBtn.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	closeBtn.Size = UDim2.new(0.12, 0, 0.12, 0)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(235, 55, 55)
+	closeBtn.Text = ""
+	closeBtn.ZIndex = 25
+	corner(closeBtn, UDim.new(0.3, 0))
+	outline(closeBtn, 3)
+	vgrad(closeBtn, Color3.new(1, 1, 1), Color3.fromRGB(180, 180, 180))
+	label(closeBtn, { Text = "X", Size = UDim2.new(0.7, 0, 0.7, 0), Position = UDim2.new(0.15, 0, 0.15, 0), ZIndex = 26 })
+	closeBtn.Parent = win
+	local sub = label(win, { Size = UDim2.new(0.9, 0, 0.05, 0), Position = UDim2.new(0.05, 0, 0.145, 0), Text = "", ZIndex = 22, TextColor3 = Color3.fromRGB(255, 240, 170) })
+	local body = Instance.new("Frame")
+	body.BackgroundTransparency = 1
+	body.Position = UDim2.new(0.03, 0, 0.21, 0)
+	body.Size = UDim2.new(0.94, 0, 0.76, 0)
+	body.ZIndex = 22
+	body.Parent = win
+
+	local current = nil
+	local refreshers = {}
+	local function clearBody()
+		for _, c in ipairs(body:GetChildren()) do c:Destroy() end
+	end
+	local function closeMenu()
+		current = nil
+		dim.Visible = false
+		clearBody()
+	end
+	closeBtn.MouseButton1Click:Connect(closeMenu)
+	local function openMenu(kind, title, color, subtitle)
+		clearBody()
+		current = kind
+		headTitle.Text = title
+		head.BackgroundColor3 = color
+		sub.Text = subtitle or ""
+		dim.Visible = true
+		bounce(winScale, 0.6)
+		playSound(SND_TICK, 0.6, 1.2)
+	end
+
+	local function panel(parent, props, color)
+		local f = Instance.new("Frame")
+		f.BackgroundColor3 = color or Color3.fromRGB(60, 54, 95)
+		f.ZIndex = 23
+		for k, v in pairs(props) do f[k] = v end
+		corner(f, UDim.new(0.08, 0))
+		outline(f, 3)
+		vgrad(f, Color3.new(1, 1, 1), Color3.fromRGB(180, 180, 200))
+		f.Parent = parent
+		return f
+	end
+	local function smallButton(parent, text, color, pos, size)
+		local b = button(parent, text, color, pos, size)
+		b.ZIndex = 25
+		return b
+	end
+	local function grid(parent, cell, pad, cols)
+		local g = Instance.new("UIGridLayout")
+		g.CellSize = cell
+		g.CellPadding = pad or UDim2.new(0.02, 0, 0.03, 0)
+		g.SortOrder = Enum.SortOrder.LayoutOrder
+		g.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		if cols then g.FillDirectionMaxCells = cols end
+		g.Parent = parent
+		return g
+	end
+
+	-- рисунок кирки из рамок (ручка + головка)
+	local function pickIcon(parent, color, neon)
+		local holder = Instance.new("Frame")
+		holder.BackgroundTransparency = 1
+		holder.AnchorPoint = Vector2.new(0.5, 0.5)
+		holder.SizeConstraint = Enum.SizeConstraint.RelativeYY
+		holder.ZIndex = 24
+		holder.Parent = parent
+		local handle = Instance.new("Frame")
+		handle.AnchorPoint = Vector2.new(0.5, 0.5)
+		handle.Position = UDim2.new(0.5, 0, 0.55, 0)
+		handle.Size = UDim2.new(0.12, 0, 0.85, 0)
+		handle.Rotation = 40
+		handle.BackgroundColor3 = Color3.fromRGB(140, 90, 50)
+		handle.ZIndex = 24
+		corner(handle, UDim.new(0.4, 0))
+		outline(handle, 2)
+		handle.Parent = holder
+		local headP = Instance.new("Frame")
+		headP.AnchorPoint = Vector2.new(0.5, 0.5)
+		headP.Position = UDim2.new(0.66, 0, 0.32, 0)
+		headP.Size = UDim2.new(0.95, 0, 0.2, 0)
+		headP.Rotation = -50
+		headP.BackgroundColor3 = color
+		headP.ZIndex = 25
+		corner(headP, UDim.new(0.5, 0))
+		outline(headP, 3)
+		vgrad(headP, Color3.new(1, 1, 1), Color3.fromRGB(170, 170, 170))
+		headP.Parent = holder
+		if neon then
+			local glow = Instance.new("UIStroke")
+			glow.Color = color
+			glow.Thickness = 2
+			glow.Transparency = 0.2
+			glow.Parent = handle
+		end
+		return holder
+	end
+
+	-- вьюпорт с моделью питомца (для индекса и списка животных)
+	local function petViewport(parent, def, hidden)
+		local vp = Instance.new("ViewportFrame")
+		vp.BackgroundTransparency = 1
+		vp.Size = UDim2.new(1, 0, 0.62, 0)
+		vp.ZIndex = 24
+		vp.Ambient = Color3.fromRGB(200, 200, 210)
+		vp.LightColor = Color3.new(1, 1, 1)
+		vp.LightDirection = Vector3.new(-0.4, -1, 0.6)
+		vp.Parent = parent
+		local model = buildPet(def, 1)
+		if hidden then
+			for _, p in ipairs(model:GetDescendants()) do
+				if p:IsA("BasePart") then
+					p.Color = Color3.fromRGB(15, 12, 25)
+					p.Material = Enum.Material.SmoothPlastic
+				end
+			end
+		end
+		model:PivotTo(CFrame.Angles(0, math.rad(200), 0))
+		model.Parent = vp
+		local cam = Instance.new("Camera")
+		cam.FieldOfView = 40
+		cam.CFrame = CFrame.lookAt(Vector3.new(0, 2.2, -8.5), Vector3.new(0, 0.7, 0))
+		cam.Parent = vp
+		vp.CurrentCamera = cam
+		return vp
+	end
+
+	-------------------------------------------------------------------
+	-- МАГАЗИН КИРОК
+	-------------------------------------------------------------------
+	local function renderShop()
+		clearBody()
+		local owned = csvSet("PicksOwned")
+		local equipped = player:GetAttribute("PickEquipped") or 1
+		grid(body, UDim2.new(0.235, 0, 0.47, 0), UDim2.new(0.015, 0, 0.04, 0), 4)
+		for i, pick in ipairs(catalog.picks) do
+			local has = owned[tostring(i)] == true
+			local unlocked = i == 1 or owned[tostring(i - 1)] == true
+			local card = panel(body, { LayoutOrder = i }, has and Color3.fromRGB(70, 110, 80) or Color3.fromRGB(60, 54, 95))
+			local ic = pickIcon(card, pick.color, pick.neon)
+			ic.Position = UDim2.new(0.5, 0, 0.27, 0)
+			ic.Size = UDim2.new(0.36, 0, 0.36, 0)
+			label(card, { Text = pick.name, Size = UDim2.new(0.92, 0, 0.12, 0), Position = UDim2.new(0.04, 0, 0.47, 0), ZIndex = 24, TextColor3 = pick.color:Lerp(Color3.new(1, 1, 1), 0.45) })
+			label(card, { Text = "⛏ Сила " .. fmt(pick.power), Size = UDim2.new(0.9, 0, 0.11, 0), Position = UDim2.new(0.05, 0, 0.6, 0), ZIndex = 24, TextColor3 = Color3.fromRGB(170, 220, 255) })
+			local btn
+			if has and equipped == i then
+				btn = smallButton(card, "НАДЕТО", Color3.fromRGB(120, 120, 135), UDim2.new(0.08, 0, 0.75, 0), UDim2.new(0.84, 0, 0.2, 0))
+			elseif has then
+				btn = smallButton(card, "НАДЕТЬ", Color3.fromRGB(60, 150, 255), UDim2.new(0.08, 0, 0.75, 0), UDim2.new(0.84, 0, 0.2, 0))
+				btn.MouseButton1Click:Connect(function() R.EquipPick:FireServer(i) end)
+			elseif unlocked then
+				local can = money.Value >= pick.price
+				btn = smallButton(card, "$" .. fmt(pick.price), can and Color3.fromRGB(70, 200, 80) or Color3.fromRGB(200, 70, 70), UDim2.new(0.08, 0, 0.75, 0), UDim2.new(0.84, 0, 0.2, 0))
+				btn.MouseButton1Click:Connect(function()
+					if money.Value >= pick.price then
+						R.BuyPick:FireServer(i)
+					else
+						showNote("Не хватает денег: нужно $" .. fmt(pick.price), Color3.fromRGB(255, 90, 90))
+					end
+				end)
+			else
+				btn = smallButton(card, "🔒 $" .. fmt(pick.price), Color3.fromRGB(90, 85, 110), UDim2.new(0.08, 0, 0.75, 0), UDim2.new(0.84, 0, 0.2, 0))
+				btn.MouseButton1Click:Connect(function()
+					showNote("Сначала купи «" .. catalog.picks[i - 1].name .. "»", Color3.fromRGB(255, 200, 90))
+				end)
+			end
+		end
+	end
+	local function openShop()
+		openMenu("shop", "МАГАЗИН КИРОК", Color3.fromRGB(255, 185, 40), "Сила удара = сила кирки. Кирки покупаются по порядку.")
+		renderShop()
+	end
+	refreshers.shop = renderShop
+
+	-------------------------------------------------------------------
+	-- ИНДЕКС ПИТОМЦЕВ: вкладки по яйцам, найденные — в цвете, остальные — силуэты
+	-------------------------------------------------------------------
+	local indexEgg = 1
+	local function renderIndex()
+		clearBody()
+		local found = csvSet("Found")
+		local total, have = 0, 0
+		for e, egg in ipairs(catalog.eggs) do
+			for p in ipairs(egg.pets) do
+				total = total + 1
+				if found[e .. ":" .. p] then have = have + 1 end
+			end
+		end
+		sub.Text = "Найдено " .. have .. " / " .. total
+		local tabs = Instance.new("Frame")
+		tabs.BackgroundTransparency = 1
+		tabs.Size = UDim2.new(1, 0, 0.13, 0)
+		tabs.ZIndex = 23
+		tabs.Parent = body
+		local tl = Instance.new("UIListLayout")
+		tl.FillDirection = Enum.FillDirection.Horizontal
+		tl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		tl.Padding = UDim.new(0.01, 0)
+		tl.Parent = tabs
+		for e, egg in ipairs(catalog.eggs) do
+			local tb = smallButton(tabs, egg.name, egg.color, UDim2.new(), UDim2.new(0.155, 0, 1, 0))
+			tb.LayoutOrder = e
+			if e ~= indexEgg then tb.BackgroundColor3 = egg.color:Lerp(Color3.fromRGB(40, 36, 60), 0.6) end
+			tb.MouseButton1Click:Connect(function()
+				indexEgg = e
+				renderIndex()
+			end)
+		end
+		local area = Instance.new("Frame")
+		area.BackgroundTransparency = 1
+		area.Position = UDim2.new(0, 0, 0.17, 0)
+		area.Size = UDim2.new(1, 0, 0.83, 0)
+		area.ZIndex = 23
+		area.Parent = body
+		grid(area, UDim2.new(0.31, 0, 0.47, 0), UDim2.new(0.02, 0, 0.05, 0), 3)
+		local egg = catalog.eggs[indexEgg]
+		for p, pet in ipairs(egg.pets) do
+			local seen = found[indexEgg .. ":" .. p] == true
+			local rar = catalog.rarities[pet.rarity]
+			local card = panel(area, { LayoutOrder = p }, seen and Color3.fromRGB(62, 58, 100) or Color3.fromRGB(38, 34, 58))
+			petViewport(card, pet, not seen)
+			label(card, { Text = seen and pet.name or "???", Size = UDim2.new(0.9, 0, 0.14, 0), Position = UDim2.new(0.05, 0, 0.6, 0), ZIndex = 24, TextColor3 = seen and rar.color or Color3.fromRGB(170, 170, 185) })
+			label(card, { Text = rar.name .. " • 1 к " .. fmt(pet.chance), Size = UDim2.new(0.9, 0, 0.1, 0), Position = UDim2.new(0.05, 0, 0.75, 0), ZIndex = 24, TextColor3 = rar.color })
+			label(card, { Text = "+$" .. fmt(pet.income) .. "/с", Size = UDim2.new(0.9, 0, 0.1, 0), Position = UDim2.new(0.05, 0, 0.87, 0), ZIndex = 24, TextColor3 = Color3.fromRGB(130, 255, 120) })
+		end
+	end
+	local function openIndex()
+		openMenu("index", "ИНДЕКС ПИТОМЦЕВ", Color3.fromRGB(70, 150, 255), "")
+		renderIndex()
+	end
+	refreshers.index = renderIndex
+
+	-------------------------------------------------------------------
+	-- ЖИВОТНЫЕ: мои питомцы на базе
+	-------------------------------------------------------------------
+	local function renderPets()
+		clearBody()
+		local counts, order = {}, {}
+		for item in string.gmatch(player:GetAttribute("PetList") or "", "[^,]+") do
+			if not counts[item] then
+				counts[item] = 0
+				table.insert(order, item)
+			end
+			counts[item] = counts[item] + 1
+		end
+		sub.Text = "Питомцы " .. (player:GetAttribute("PetCount") or 0) .. " / " .. (player:GetAttribute("Slots") or 8) .. "   •   доход +$" .. fmt(player:GetAttribute("Income") or 0) .. "/с"
+		if #order == 0 then
+			label(body, { Text = "Пока пусто. Разбей яйцо в локации и донеси питомца до базы!", Size = UDim2.new(0.9, 0, 0.1, 0), Position = UDim2.new(0.05, 0, 0.4, 0), ZIndex = 24 })
+			return
+		end
+		local scroll = Instance.new("ScrollingFrame")
+		scroll.BackgroundTransparency = 1
+		scroll.Size = UDim2.new(1, 0, 1, 0)
+		scroll.ZIndex = 23
+		scroll.ScrollBarThickness = 8
+		scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+		scroll.Parent = body
+		local g = grid(scroll, UDim2.new(0.18, 0, 0, 0), UDim2.new(0.02, 0, 0, 10), 5)
+		g.CellSize = UDim2.new(0.18, 0, 0, math.floor(body.AbsoluteSize.Y * 0.46))
+		table.sort(order, function(x, y)
+			local ex, px = string.match(x, "(%d+):(%d+)")
+			local ey, py = string.match(y, "(%d+):(%d+)")
+			local a = catalog.eggs[tonumber(ex)].pets[tonumber(px)]
+			local b = catalog.eggs[tonumber(ey)].pets[tonumber(py)]
+			return a.income > b.income
+		end)
+		for k, item in ipairs(order) do
+			local e, p = string.match(item, "(%d+):(%d+)")
+			local pet = catalog.eggs[tonumber(e)].pets[tonumber(p)]
+			local rar = catalog.rarities[pet.rarity]
+			local card = panel(scroll, { LayoutOrder = k }, Color3.fromRGB(62, 58, 100))
+			petViewport(card, pet, false)
+			label(card, { Text = pet.name, Size = UDim2.new(0.9, 0, 0.13, 0), Position = UDim2.new(0.05, 0, 0.62, 0), ZIndex = 24, TextColor3 = rar.color })
+			label(card, { Text = "+$" .. fmt(pet.income) .. "/с", Size = UDim2.new(0.9, 0, 0.11, 0), Position = UDim2.new(0.05, 0, 0.78, 0), ZIndex = 24, TextColor3 = Color3.fromRGB(130, 255, 120) })
+			if counts[item] > 1 then
+				label(card, { Text = "x" .. counts[item], Size = UDim2.new(0.3, 0, 0.14, 0), Position = UDim2.new(0.66, 0, 0.03, 0), ZIndex = 26, TextColor3 = Color3.fromRGB(255, 230, 100) })
+			end
+		end
+	end
+	local function openPets()
+		openMenu("pets", "МОИ ЖИВОТНЫЕ", Color3.fromRGB(255, 110, 170), "")
+		renderPets()
+	end
+	refreshers.pets = renderPets
+
+	-------------------------------------------------------------------
+	-- СОБЫТИЕ: текущая локация, таймер, порядок смены локаций
+	-------------------------------------------------------------------
+	local eventTimer
+	local function renderEvent()
+		clearBody()
+		local bi = workspace:GetAttribute("Biome") or 1
+		local b = catalog.biomes[bi]
+		local egg = catalog.eggs[b.egg]
+		local big = panel(body, { Size = UDim2.new(1, 0, 0.46, 0) }, b.color)
+		label(big, { Text = b.icon .. " " .. b.name, Size = UDim2.new(0.5, 0, 0.32, 0), Position = UDim2.new(0.04, 0, 0.08, 0), ZIndex = 24, TextXAlignment = Enum.TextXAlignment.Left })
+		eventTimer = label(big, { Text = "", Size = UDim2.new(0.4, 0, 0.3, 0), Position = UDim2.new(0.56, 0, 0.09, 0), ZIndex = 24, TextColor3 = Color3.fromRGB(255, 235, 120), TextXAlignment = Enum.TextXAlignment.Right })
+		label(big, { Text = "Яйцо локации: " .. egg.name .. "  •  прочность " .. fmt(egg.hp), Size = UDim2.new(0.92, 0, 0.2, 0), Position = UDim2.new(0.04, 0, 0.47, 0), ZIndex = 24, TextXAlignment = Enum.TextXAlignment.Left })
+		label(big, { Text = "Страж бегает со скоростью " .. egg.guardianSpeed .. " • Золотое яйцо есть всегда", Size = UDim2.new(0.92, 0, 0.17, 0), Position = UDim2.new(0.04, 0, 0.73, 0), ZIndex = 24, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(255, 225, 140) })
+		local row = Instance.new("Frame")
+		row.BackgroundTransparency = 1
+		row.Position = UDim2.new(0, 0, 0.53, 0)
+		row.Size = UDim2.new(1, 0, 0.45, 0)
+		row.ZIndex = 23
+		row.Parent = body
+		grid(row, UDim2.new(0.185, 0, 0.95, 0), UDim2.new(0.015, 0, 0, 0), 5)
+		for i, bb in ipairs(catalog.biomes) do
+			local nextIndex = bi % #catalog.biomes + 1
+			local card = panel(row, { LayoutOrder = i }, bb.color)
+			if i == bi then outline(card, 5, Color3.fromRGB(255, 235, 80)) end
+			label(card, { Text = bb.icon, Size = UDim2.new(0.6, 0, 0.36, 0), Position = UDim2.new(0.2, 0, 0.06, 0), ZIndex = 24 })
+			label(card, { Text = bb.name, Size = UDim2.new(0.9, 0, 0.18, 0), Position = UDim2.new(0.05, 0, 0.46, 0), ZIndex = 24 })
+			label(card, { Text = (i == bi) and "СЕЙЧАС" or ((i == nextIndex) and "ДАЛЕЕ" or ""), Size = UDim2.new(0.9, 0, 0.15, 0), Position = UDim2.new(0.05, 0, 0.7, 0), ZIndex = 24,
+				TextColor3 = (i == bi) and Color3.fromRGB(255, 235, 80) or Color3.fromRGB(150, 255, 160) })
+		end
+	end
+	local function openEvent()
+		openMenu("event", "СМЕНА ЛОКАЦИЙ", Color3.fromRGB(150, 90, 255), "Каждые " .. math.floor(catalog.biomeTime / 60) .. " минут локация и её яйцо меняются")
+		renderEvent()
+	end
+	refreshers.event = renderEvent
+
+	local function toggle(kind, opener)
+		if current == kind then closeMenu() else opener() end
+	end
+	indexBtn.MouseButton1Click:Connect(function() toggle("index", openIndex) end)
+	shopBtn.MouseButton1Click:Connect(function() toggle("shop", openShop) end)
+	petsBtn.MouseButton1Click:Connect(function() toggle("pets", openPets) end)
+	eventBtn.MouseButton1Click:Connect(function() toggle("event", openEvent) end)
+	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
+		if prompt.Name == "ShopPrompt" then openShop()
+		elseif prompt.Name == "IndexPrompt" then openIndex() end
+	end)
+	local function refreshIf(kind)
+		return function()
+			if current == kind then refreshers[kind]() end
+		end
+	end
+	player:GetAttributeChangedSignal("PicksOwned"):Connect(refreshIf("shop"))
+	player:GetAttributeChangedSignal("PickEquipped"):Connect(refreshIf("shop"))
+	player:GetAttributeChangedSignal("Found"):Connect(refreshIf("index"))
+	player:GetAttributeChangedSignal("PetList"):Connect(refreshIf("pets"))
+	workspace:GetAttributeChangedSignal("Biome"):Connect(refreshIf("event"))
+	-- кнопки цены в магазине перекрашиваются, когда хватает денег
+	local lastAffordable = -1
+	money.Changed:Connect(function()
+		local owned = csvSet("PicksOwned")
+		local n = 0
+		for i, pick in ipairs(catalog.picks) do
+			if not owned[tostring(i)] and money.Value >= pick.price then n = i end
+		end
+		if n ~= lastAffordable then
+			lastAffordable = n
+			if current == "shop" then renderShop() end
+		end
+	end)
+
+	-------------------------------------------------------------------
+	-- ТРЕНИРОВКА НА БЕГОВОЙ ДОРОЖКЕ: авто-бег, панель, линии скорости, пот, пыль
+	-------------------------------------------------------------------
+	do
+	local train = Instance.new("Frame")
+	train.AnchorPoint = Vector2.new(0.5, 0)
+	train.Position = UDim2.new(0.5, 0, 0.1, 0)
+	train.Size = UDim2.new(0.28, 0, 0.1, 0)
+	train.BackgroundColor3 = Color3.fromRGB(255, 140, 30)
+	train.Visible = false
+	corner(train, UDim.new(0.25, 0))
+	outline(train, 3)
+	vgrad(train, Color3.new(1, 1, 1), Color3.fromRGB(180, 180, 180))
+	train.Parent = gui
+	local trainScale = withScale(train)
+	label(train, { Text = "🏃 ТРЕНИРОВКА СКОРОСТИ", Size = UDim2.new(0.9, 0, 0.4, 0), Position = UDim2.new(0.05, 0, 0.06, 0) })
+	local trainSub = label(train, { Text = "", Size = UDim2.new(0.9, 0, 0.24, 0), Position = UDim2.new(0.05, 0, 0.46, 0), TextColor3 = Color3.fromRGB(255, 250, 200) })
+	local tBack = Instance.new("Frame")
+	tBack.Position = UDim2.new(0.06, 0, 0.75, 0)
+	tBack.Size = UDim2.new(0.88, 0, 0.14, 0)
+	tBack.BackgroundColor3 = Color3.fromRGB(40, 30, 20)
+	corner(tBack)
+	tBack.Parent = train
+	local tFill = Instance.new("Frame")
+	tFill.Size = UDim2.new(0, 0, 1, 0)
+	tFill.BackgroundColor3 = Color3.fromRGB(120, 255, 120)
+	corner(tFill)
+	tFill.Parent = tBack
+	-- линии скорости по краям экрана
+	local streaks = {}
+	for k = 1, 14 do
+		local s = Instance.new("Frame")
+		s.BackgroundColor3 = Color3.new(1, 1, 1)
+		s.BorderSizePixel = 0
+		s.AnchorPoint = Vector2.new(0.5, 0.5)
+		s.Visible = false
+		s.Parent = gui
+		streaks[k] = { f = s, side = (k % 2 == 0) and 1 or -1, y = math.random(), p = math.random(), sp = 1.5 + math.random() * 1.5 }
+	end
+	local training, trainStart, lastGain, lastSweat, lastDust = nil, 0, 0, 0, 0
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	RunService:BindToRenderStep("EggTreadmill", Enum.RenderPriority.Character.Value + 1, function()
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local belt = nil
+		if root and hum and hum.Health > 0 and not carryDeadline then
+			params.FilterDescendantsInstances = { char, FX }
+			local res = workspace:Raycast(root.Position, Vector3.new(0, -7, 0), params)
+			if res and res.Instance.Name == "MillBelt" then belt = res.Instance end
+		end
+		if belt and hum.MoveDirection.Magnitude < 0.1 then
+			-- стоишь на дорожке — персонаж сам бежит вперёд (лента тянет назад)
+			hum:Move(belt.CFrame.LookVector, false)
+		end
+		if belt and not training then
+			trainStart = os.clock()
+			train.Visible = true
+			bounce(trainScale, 1.5)
+			trainSub.Text = "Беги! Скорость растёт каждую секунду"
+			TweenService:Create(camera, TweenInfo.new(0.5), { FieldOfView = 80 }):Play()
+		elseif not belt and training then
+			train.Visible = false
+			for _, s in ipairs(streaks) do s.f.Visible = false end
+			if not carryDeadline then TweenService:Create(camera, TweenInfo.new(0.5), { FieldOfView = 70 }):Play() end
+		end
+		training = belt
+		UI.training = belt
+	end)
+	R.Gain.OnClientEvent:Connect(function(amount)
+		lastGain = amount
+		if training then
+			trainSub.Text = "+" .. amount .. " скорости в секунду  •  всего " .. fmt(speed.Value)
+			bounce(trainScale, 1.12)
+			tFill.Size = UDim2.new(0, 0, 1, 0)
+		end
+	end)
+	UI.updateTraining = function(dt, t)
+		if not training then return end
+		local char = player.Character
+		local headPart = char and char:FindFirstChild("Head")
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		-- полоска заполняется за секунду (каждую секунду сервер даёт скорость)
+		local phase = (t - trainStart) % 1
+		tFill.Size = UDim2.new(phase, 0, 1, 0)
+		train.Rotation = math.sin(t * 14) * 1.5
+		for _, s in ipairs(streaks) do
+			s.p = s.p + dt * s.sp
+			if s.p > 1 then
+				s.p = 0
+				s.y = math.random()
+			end
+			local x = 0.5 + s.side * (0.3 + s.p * 0.25)
+			s.f.Visible = true
+			s.f.Position = UDim2.new(x, 0, 0.15 + s.y * 0.7, 0)
+			s.f.Size = UDim2.new(0.06 + s.p * 0.08, 0, 0, 3)
+			s.f.BackgroundTransparency = 0.35 + s.p * 0.6
+		end
+		-- капельки пота
+		if headPart and t - lastSweat > 0.35 then
+			lastSweat = t
+			local drop = fxPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.35, 0.35, 0.35), Color = Color3.fromRGB(140, 210, 255), Material = Enum.Material.Glass, Transparency = 0.2,
+				CFrame = headPart.CFrame * CFrame.new((math.random() - 0.5) * 1.4, 0.6, 0) })
+			TweenService:Create(drop, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ CFrame = drop.CFrame * CFrame.new((math.random() - 0.5) * 2, 1.2, 1.5), Transparency = 1 }):Play()
+			Debris:AddItem(drop, 0.7)
+		end
+		-- пыль из-под ног
+		if root and t - lastDust > 0.12 then
+			lastDust = t
+			local puff = fxPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.8, 0.8, 0.8), Color = Color3.fromRGB(235, 230, 220), Transparency = 0.3,
+				CFrame = root.CFrame * CFrame.new((math.random() - 0.5) * 1.2, -2.6, 1.2) })
+			TweenService:Create(puff, TweenInfo.new(0.5), { Size = Vector3.new(2.2, 2.2, 2.2), Transparency = 1, CFrame = puff.CFrame * CFrame.new(0, 0.6, 2.5) }):Play()
+			Debris:AddItem(puff, 0.55)
+		end
+	end
+	end
+
+	-------------------------------------------------------------------
+	-- ОТТЕНОК ЛОКАЦИИ, СТРЕЛКА, ПОДСКАЗКИ, ТАЙМЕР
+	-------------------------------------------------------------------
+	do
+	local training = nil
+	local tint = Instance.new("ColorCorrectionEffect")
+	tint.Name = "BiomeTint"
+	tint.Parent = game:GetService("Lighting")
+	local TINTS = {
+		{ c = Color3.new(1, 1, 1), b = 0, s = 0.05 },
+		{ c = Color3.fromRGB(230, 242, 255), b = 0.05, s = -0.05 },
+		{ c = Color3.fromRGB(232, 255, 222), b = 0, s = 0.12 },
+		{ c = Color3.fromRGB(255, 212, 195), b = -0.02, s = 0.15 },
+		{ c = Color3.fromRGB(212, 200, 255), b = -0.06, s = 0.1 },
+	}
+	local arrow, arrowBase
+	task.spawn(function()
+		arrow = world:WaitForChild("EntranceArrow", 30)
+		if arrow then arrowBase = arrow:GetPivot() end
+	end)
+	local hintTimer, lastHint = 0, ""
+	UI.update = function(dt, t)
+		UI.updateTraining(dt, t)
+		training = UI.training
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local inZone = root and root.Position.Z > 46
+		local bi = workspace:GetAttribute("Biome") or 1
+		local tt = TINTS[bi] or TINTS[1]
+		local target = inZone and tt or TINTS[1]
+		tint.TintColor = tint.TintColor:Lerp(target.c, math.min(1, dt * 2))
+		tint.Brightness = tint.Brightness + (target.b - tint.Brightness) * math.min(1, dt * 2)
+		tint.Saturation = tint.Saturation + (target.s - tint.Saturation) * math.min(1, dt * 2)
+		if arrow and arrowBase then
+			arrow:PivotTo(arrowBase * CFrame.new(0, math.sin(t * 3) * 1.2, 0) * CFrame.Angles(0, t * 1.5, 0))
+		end
+		local left = biomeLeft()
+		badgeText.Text = mmss(left)
+		badge.BackgroundColor3 = (left < 30 and (t % 0.6) < 0.3) and Color3.fromRGB(255, 200, 40) or Color3.fromRGB(235, 50, 60)
+		if current == "event" and eventTimer then eventTimer.Text = "⏱ " .. mmss(left) end
+		-- можно купить кирку — на кнопке магазина мигает «!»
+		shopDot.Visible = lastAffordable > 0
+		if shopDot.Visible then shopDot.Rotation = math.sin(t * 6) * 12 end
+		-- подсказка
+		hintTimer = hintTimer - dt
+		if hintTimer <= 0 then
+			hintTimer = 0.4
+			local text
+			if carryDeadline then text = nil
+			elseif training then text = "Бегай на дорожке — качай скорость!"
+			elseif inZone then text = "Ударьте по яйцу!"
+			elseif lastAffordable > 0 then text = "Купи новую кирку в магазине!"
+			elseif (player:GetAttribute("PetCount") or 0) == 0 then text = "Иди по стрелке ▼ в локацию"
+			else text = "Локация: " .. (catalog.biomes[bi] and catalog.biomes[bi].name or "") .. " • новое яйцо!" end
+			hint.Visible = text ~= nil
+			if text and text ~= lastHint then
+				lastHint = text
+				hintText.Text = text
+				bounce(hintScale, 1.15)
+			end
+		end
+	end
+	end
+end
+
+---------------------------------------------------------------------
+-- ПРОДАВЕЦ, ОРЕОЛ ЯИЦ, НОВАЯ КИРКА
 ---------------------------------------------------------------------
 local keeperArm, keeperArmBase
 task.spawn(function()
-	local keeper = world:WaitForChild("Shopkeeper", 30)
+	local shop = world:WaitForChild("PickaxeShop", 30)
+	local keeper = shop and shop:WaitForChild("Shopkeeper", 30)
 	local arm = keeper and keeper:WaitForChild("RightArm", 10)
 	if arm then keeperArm, keeperArmBase = arm, arm.CFrame end
 end)
@@ -1270,7 +1970,7 @@ end)
 R.Upgraded.OnClientEvent:Connect(function(newPower)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if root then
-		popup3D(root.Position + Vector3.new(0, 4, 0), "КИРКА УЛУЧШЕНА!", Color3.fromRGB(120, 220, 255), 230, 5, 1.4)
+		popup3D(root.Position + Vector3.new(0, 4, 0), "НОВАЯ КИРКА! Сила " .. fmt(newPower), Color3.fromRGB(120, 220, 255), 230, 5, 1.4)
 		debrisBurst(root.Position + Vector3.new(0, 2, 0), Color3.fromRGB(255, 220, 80), 14, 22, 0.5)
 		local ring = fxPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 2, 2), CFrame = CFrame.new(root.Position - Vector3.new(0, 2.8, 0)) * CFrame.Angles(0, 0, math.rad(90)),
 			Color = Color3.fromRGB(120, 220, 255), Material = Enum.Material.Neon })
@@ -1303,23 +2003,16 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	updateGuard(dt, t)
+	UI.update(dt, t)
 
 	-- деньги «докручиваются» до нового значения
 	shownMoney = shownMoney + (money.Value - shownMoney) * math.min(1, dt * 8)
 	if math.abs(money.Value - shownMoney) < 1 then shownMoney = money.Value end
 	moneyLabel.Text = "$" .. fmt(math.floor(shownMoney + 0.5))
 
-	-- блик пробегает по кнопкам; доступное улучшение мягко пульсирует
-	local sweep = (t * 0.6) % 1.6
-	upgrade.shine.Position = UDim2.new(sweep - 0.3, 0, -0.5, 0)
-	upgrade.shine.Visible = upgrade.canAfford == true
+	-- блик пробегает по кнопке авто-удара
 	auto.shine.Position = UDim2.new(((t * 0.6 + 0.8) % 1.6) - 0.3, 0, -0.5, 0)
 	auto.shine.Visible = autoOn
-	if upgrade.canAfford and upgrade.scale.Scale < 1.02 then
-		upgrade.root.Rotation = math.sin(t * 3) * 1.5
-	else
-		upgrade.root.Rotation = 0
-	end
 
 	-- продавец машет рукой каждые 4 секунды
 	if keeperArm then
@@ -1335,6 +2028,7 @@ RunService.RenderStepped:Connect(function(dt)
 			if visible then
 				local ang = h.a0 + t * 1.2
 				h.p.Transparency = 0
+				h.p.Color = a.shell.Color:Lerp(Color3.new(1, 1, 1), 0.3)
 				h.p.CFrame = CFrame.new(a.base.Position + Vector3.new(math.cos(ang) * 5.2, h.h + math.sin(t * 2 + h.a0) * 0.6, math.sin(ang) * 5.2))
 					* CFrame.Angles(t * 2, t * 3, math.rad(45))
 			else
