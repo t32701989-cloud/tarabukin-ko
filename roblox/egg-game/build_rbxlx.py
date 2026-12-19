@@ -5,8 +5,8 @@ server = open(os.path.join(here, "EggGame.server.lua"), encoding="utf-8").read()
 client = open(os.path.join(here, "EggGameUI.client.lua"), encoding="utf-8").read()
 assert "]]>" not in server and "]]>" not in client
 
-def item(cls, ref, name, children="", source=None):
-    props = f'<string name="Name">{name}</string>'
+def item(cls, ref, name, children="", source=None, extra=""):
+    props = f'<string name="Name">{name}</string>' + extra
     if source is not None:
         props += f'<ProtectedString name="Source"><![CDATA[{source}]]></ProtectedString>'
     return f'<Item class="{cls}" referent="{ref}"><Properties>{props}</Properties>{children}</Item>\n'
@@ -14,7 +14,7 @@ def item(cls, ref, name, children="", source=None):
 xml = ('<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" '
        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
        'xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">\n'
-       + item("Workspace", "RBX0001", "Workspace")
+       + item("Workspace", "RBX0001", "Workspace", extra='<bool name="StreamingEnabled">false</bool>')
        + item("ServerScriptService", "RBX0002", "ServerScriptService",
               item("Script", "RBX0003", "EggGame", source=server))
        + item("StarterPlayer", "RBX0004", "StarterPlayer",

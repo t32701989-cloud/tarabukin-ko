@@ -1,21 +1,14 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 1 (серверная часть)
-	Куда положить: ServerScriptService → Script (вставить весь этот текст).
-	Вторая часть (интерфейс): EggGameUI.client.lua → StarterPlayer → StarterPlayerScripts → LocalScript.
+	«ЯЙЦЕЛОМ» — версия 2 (сервер)
+	Куда положить: ServerScriptService → Script.
+	Вторая часть: EggGameUI.client.lua → StarterPlayer → StarterPlayerScripts → LocalScript.
 
-	Игровой цикл:
-	  1. Бегай на беговой дорожке, чтобы стать быстрее.
-	  2. Иди в «Цветочный лес», разбей яйцо киркой.
-	  3. Раскрытие: кто выпал и с каким шансом.
-	  4. «БЕГИ!!» — неси питомца на свою базу, пока Страж не догнал.
-	  5. Питомец встаёт на пьедестал и приносит деньги каждую секунду.
-	  6. На деньги улучшай кирку (кнопка внизу экрана).
+	Сервер строит компактную закрытую карту и ведёт логику.
+	Все анимации (питомцы, яйца, Страж, раскрытие, эффекты) рисует клиентский скрипт.
 ]]
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-local Debris = game:GetService("Debris")
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
@@ -23,18 +16,22 @@ local Lighting = game:GetService("Lighting")
 ---------------------------------------------------------------------
 -- НАСТРОЙКИ
 ---------------------------------------------------------------------
-local GATE_Z = 30              -- вход в лес (дальше — опасная зона)
-local CORRIDOR_END = 300       -- конец леса
-local CORRIDOR_WIDTH = 40
-local CARRY_TIME = 45          -- секунд, чтобы донести питомца
-local REVEAL_TIME = 5          -- длительность раскрытия
-local HIT_RANGE = 14           -- дистанция удара по яйцу
+local BASE_HALF_X = 62          -- база: x от -62 до 62
+local BASE_BACK_Z = -54         -- задняя стена базы
+local GATE_Z = 38               -- линия безопасной зоны (ворота леса)
+local FOREST_HALF = 18          -- половина ширины лесного коридора
+local FOREST_END = 232          -- конец леса
+local LANE_HALF = 32            -- центральная площадь между базами
+local CARRY_TIME = 45
+local REVEAL_TIME = 5.8
+local WAKE_DELAY = 0.8          -- Страж «просыпается» перед погоней
+local HIT_RANGE = 13
 local HIT_COOLDOWN = 0.3
-local PLOT_COUNT = 6
 local BASE_WALKSPEED = 16
-local SPEED_PER_POINT = 0.08   -- +скорость ходьбы за 1 очко «Скорости»
-local SPEED_CAP = 300          -- максимум очков, которые влияют на скорость
-local GUARD_HOME = Vector3.new(0, 0.3, 288)
+local SPEED_PER_POINT = 0.08
+local SPEED_CAP = 300
+local GUARD_HOME = Vector3.new(0, 0.4, 222)
+local CATCH_RADIUS = 7
 
 local RARITIES = {
 	{ name = "Обычный", color = Color3.fromRGB(210, 210, 210) },
@@ -46,12 +43,11 @@ local RARITIES = {
 	{ name = "БЕСКОНЕЧНЫЙ", color = Color3.fromRGB(80, 255, 230) },
 }
 
--- chance = «1 к N» до нормализации, income = $ в секунду
 local EGGS = {
 	{
-		name = "Лесное яйцо", hp = 25, respawn = 6, guardianSpeed = 19,
+		name = "Лесное яйцо", hp = 25, respawn = 6, guardianSpeed = 20,
 		color = Color3.fromRGB(130, 210, 100), spot = Color3.fromRGB(255, 255, 255),
-		position = Vector3.new(-9, 4.3, 245),
+		position = Vector3.new(-7, 5, 190),
 		pets = {
 			{ name = "Зайчик", chance = 2, rarity = 1, income = 1, body = Color3.fromRGB(245, 245, 245), accent = Color3.fromRGB(255, 170, 195), style = "long" },
 			{ name = "Лисёнок", chance = 4, rarity = 2, income = 3, body = Color3.fromRGB(255, 140, 50), accent = Color3.fromRGB(255, 255, 255), style = "pointy" },
@@ -64,7 +60,7 @@ local EGGS = {
 	{
 		name = "Золотое яйцо", hp = 1500, respawn = 25, guardianSpeed = 26,
 		color = Color3.fromRGB(255, 200, 40), spot = Color3.fromRGB(255, 250, 200),
-		position = Vector3.new(9, 4.3, 262),
+		position = Vector3.new(7, 5, 202),
 		pets = {
 			{ name = "Золотой котик", chance = 3, rarity = 3, income = 40, body = Color3.fromRGB(255, 210, 70), accent = Color3.fromRGB(255, 255, 255), style = "pointy" },
 			{ name = "Солнечный лев", chance = 8, rarity = 4, income = 120, body = Color3.fromRGB(255, 190, 90), accent = Color3.fromRGB(230, 110, 30), style = "mane" },
@@ -76,7 +72,6 @@ local EGGS = {
 	},
 }
 
--- Нормализуем шансы: показываем игроку честное «1 к N»
 for eggIndex, egg in ipairs(EGGS) do
 	local total = 0
 	for _, pet in ipairs(egg.pets) do total = total + 1 / pet.chance end
@@ -89,12 +84,8 @@ for eggIndex, egg in ipairs(EGGS) do
 	end
 end
 
-local function upgradeCost(power)
-	return math.floor(10 * power ^ 1.45)
-end
-local function nextPower(power)
-	return power + math.max(1, math.floor(power * 0.25))
-end
+local function upgradeCost(power) return math.floor(10 * power ^ 1.45) end
+local function nextPower(power) return power + math.max(1, math.floor(power * 0.25)) end
 
 local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx" }
 local function fmt(n)
@@ -118,7 +109,7 @@ if oldRemotes then oldRemotes:Destroy() end
 local remoteFolder = Instance.new("Folder")
 remoteFolder.Name = "EggRemotes"
 local remotes = {}
-for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify" }) do
+for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain" }) do
 	local r = Instance.new("RemoteEvent")
 	r.Name = name
 	r.Parent = remoteFolder
@@ -131,12 +122,39 @@ local function notify(player, text, color)
 end
 
 ---------------------------------------------------------------------
+-- ОСВЕЩЕНИЕ (яркий «мультяшный» вид)
+---------------------------------------------------------------------
+Lighting.ClockTime = 14.5
+Lighting.Brightness = 2.6
+Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 160)
+Lighting.GlobalShadows = true
+for _, obj in ipairs(Lighting:GetChildren()) do
+	if obj:IsA("PostEffect") or obj:IsA("Atmosphere") then obj:Destroy() end
+end
+local bloom = Instance.new("BloomEffect")
+bloom.Intensity = 0.6
+bloom.Size = 24
+bloom.Threshold = 0.95
+bloom.Parent = Lighting
+local cc = Instance.new("ColorCorrectionEffect")
+cc.Saturation = 0.25
+cc.Contrast = 0.08
+cc.Brightness = 0.03
+cc.Parent = Lighting
+local atmosphere = Instance.new("Atmosphere")
+atmosphere.Density = 0.22
+atmosphere.Haze = 0.6
+atmosphere.Color = Color3.fromRGB(200, 225, 255)
+atmosphere.Decay = Color3.fromRGB(150, 190, 255)
+atmosphere.Parent = Lighting
+
+---------------------------------------------------------------------
 -- ПОСТРОЕНИЕ КАРТЫ
 ---------------------------------------------------------------------
-local oldMap = workspace:FindFirstChild("EggWorld")
-if oldMap then oldMap:Destroy() end
-local oldBase = workspace:FindFirstChild("Baseplate")
-if oldBase then oldBase:Destroy() end
+for _, name in ipairs({ "EggWorld", "Baseplate", "PetDisplays", "CarriedPets" }) do
+	local old = workspace:FindFirstChild(name)
+	if old then old:Destroy() end
+end
 for _, obj in ipairs(workspace:GetDescendants()) do
 	if obj:IsA("SpawnLocation") then obj.Enabled = false end
 end
@@ -144,9 +162,12 @@ end
 local MAP = Instance.new("Folder")
 MAP.Name = "EggWorld"
 MAP.Parent = workspace
-
-Lighting.ClockTime = 14
-Lighting.Brightness = 2.5
+local DISPLAYS = Instance.new("Folder")
+DISPLAYS.Name = "PetDisplays"
+DISPLAYS.Parent = workspace
+local CARRIED = Instance.new("Folder")
+CARRIED.Name = "CarriedPets"
+CARRIED.Parent = workspace
 
 local function newPart(props)
 	local p = Instance.new("Part")
@@ -162,11 +183,25 @@ local function newPart(props)
 	return p
 end
 
-local function billboard(adornee, text, color, size, offset)
+local function deco(props)          -- декор: сквозь него можно пройти
+	props.CanCollide = false
+	local p = newPart(props)
+	p.CanTouch = false
+	p.CanQuery = false
+	return p
+end
+
+local function barrier(size, pos)   -- невидимая стена, через которую не вылезти
+	local p = newPart({ Name = "Barrier", Size = size, Position = pos, Transparency = 1 })
+	p.CanTouch = false
+	return p
+end
+
+local function billboard(adornee, text, color, size, offset, maxDist)
 	local gui = Instance.new("BillboardGui")
 	gui.Size = size or UDim2.new(0, 260, 0, 50)
 	gui.StudsOffset = offset or Vector3.new(0, 4, 0)
-	gui.MaxDistance = 160
+	gui.MaxDistance = maxDist or 150
 	local label = Instance.new("TextLabel")
 	label.Name = "Text"
 	label.Size = UDim2.new(1, 0, 1, 0)
@@ -183,136 +218,300 @@ end
 
 local rng = Random.new(7)
 
--- Земля
-newPart({ Name = "Ground", Size = Vector3.new(700, 2, 820), Position = Vector3.new(0, -1, 140),
-	Color = Color3.fromRGB(105, 185, 80), Material = Enum.Material.Grass })
+local GRASS_A = Color3.fromRGB(120, 205, 85)
+local GRASS_B = Color3.fromRGB(105, 190, 75)
+local DIRT = Color3.fromRGB(150, 100, 60)
+local DIRT_DARK = Color3.fromRGB(125, 82, 50)
+local BRICK = Color3.fromRGB(170, 95, 70)
+local WOOD = Color3.fromRGB(150, 100, 60)
 
--- Площадь появления с беговыми дорожками
+-- Земля вокруг (для вида снаружи)
+newPart({ Name = "OuterGround", Size = Vector3.new(500, 2, 500), Position = Vector3.new(0, -1.05, 90), Color = Color3.fromRGB(95, 175, 70), Material = Enum.Material.Grass })
+
+-- Клетчатый пол
+local function checker(x0, z0, nx, nz, tile, c1, c2, name)
+	for i = 0, nx - 1 do
+		for j = 0, nz - 1 do
+			newPart({ Name = name, Size = Vector3.new(tile, 0.4, tile),
+				Position = Vector3.new(x0 + tile * (i + 0.5), 0.2, z0 + tile * (j + 0.5)),
+				Color = ((i + j) % 2 == 0) and c1 or c2 })
+		end
+	end
+end
+
+-- центральная площадь базы
+checker(-LANE_HALF, BASE_BACK_Z, 8, 11, 8, Color3.fromRGB(245, 235, 210), Color3.fromRGB(232, 220, 192), "LaneTile")
+newPart({ Name = "GateApron", Size = Vector3.new(LANE_HALF * 2, 0.4, GATE_Z - 34), Position = Vector3.new(0, 0.2, (GATE_Z + 34) / 2), Color = Color3.fromRGB(232, 220, 192) })
+
+-- Стены базы (кирпич + трава сверху + невидимый барьер)
+local function wallBlock(size, pos)
+	newPart({ Name = "Wall", Size = size, Position = pos, Color = BRICK, Material = Enum.Material.Brick })
+	deco({ Name = "WallGrass", Size = Vector3.new(size.X + 0.4, 1, size.Z + 0.4), Position = pos + Vector3.new(0, size.Y / 2 + 0.5, 0),
+		Color = GRASS_A, Material = Enum.Material.Grass })
+	barrier(Vector3.new(size.X, 200, size.Z), pos + Vector3.new(0, size.Y / 2 + 100, 0))
+end
+local WALL_H = 16
+wallBlock(Vector3.new(BASE_HALF_X * 2 + 8, WALL_H, 4), Vector3.new(0, WALL_H / 2, BASE_BACK_Z - 2))
+wallBlock(Vector3.new(4, WALL_H, GATE_Z - BASE_BACK_Z + 4), Vector3.new(-BASE_HALF_X - 2, WALL_H / 2, (GATE_Z + BASE_BACK_Z) / 2))
+wallBlock(Vector3.new(4, WALL_H, GATE_Z - BASE_BACK_Z + 4), Vector3.new(BASE_HALF_X + 2, WALL_H / 2, (GATE_Z + BASE_BACK_Z) / 2))
+local frontLen = BASE_HALF_X - FOREST_HALF + 4
+wallBlock(Vector3.new(frontLen, WALL_H, 4), Vector3.new(-(FOREST_HALF + frontLen / 2), WALL_H / 2, GATE_Z + 2))
+wallBlock(Vector3.new(frontLen, WALL_H, 4), Vector3.new(FOREST_HALF + frontLen / 2, WALL_H / 2, GATE_Z + 2))
+
+-- Деревья за стенами (видны изнутри, создают «лес вокруг»)
+local CROWNS = { Color3.fromRGB(255, 150, 200), Color3.fromRGB(110, 200, 90), Color3.fromRGB(255, 200, 230), Color3.fromRGB(90, 180, 80), Color3.fromRGB(255, 180, 90) }
+local function tree(pos, scale)
+	scale = scale or 1
+	deco({ Name = "Trunk", Size = Vector3.new(1.6, 6, 1.6) * scale, Position = pos + Vector3.new(0, 3 * scale, 0), Color = Color3.fromRGB(110, 75, 45), Material = Enum.Material.Wood })
+	local c = CROWNS[rng:NextInteger(1, #CROWNS)]
+	deco({ Name = "Crown", Size = Vector3.new(6, 4, 6) * scale, Position = pos + Vector3.new(0, 7.5 * scale, 0), Color = c, Material = Enum.Material.Grass })
+	deco({ Name = "Crown", Size = Vector3.new(4, 2.5, 4) * scale, Position = pos + Vector3.new(0, 10.5 * scale, 0), Color = c, Material = Enum.Material.Grass })
+end
+for x = -BASE_HALF_X - 10, BASE_HALF_X + 10, 14 do
+	tree(Vector3.new(x + rng:NextNumber(-2, 2), 0, BASE_BACK_Z - 12), rng:NextNumber(1.2, 1.6))
+end
+for z = BASE_BACK_Z, GATE_Z, 14 do
+	tree(Vector3.new(-BASE_HALF_X - 12, 0, z), rng:NextNumber(1.2, 1.6))
+	tree(Vector3.new(BASE_HALF_X + 12, 0, z), rng:NextNumber(1.2, 1.6))
+end
+
+-- Точка появления
 local spawn = Instance.new("SpawnLocation")
 spawn.Anchored = true
-spawn.Size = Vector3.new(10, 0.4, 10)
-spawn.Position = Vector3.new(0, 0.2, -45)
+spawn.Size = Vector3.new(10, 0.5, 10)
+spawn.Position = Vector3.new(0, 0.45, -44)
 spawn.Color = Color3.fromRGB(255, 255, 255)
-spawn.Material = Enum.Material.SmoothPlastic
+spawn.Material = Enum.Material.Neon
+spawn.Transparency = 0.3
 spawn.Neutral = true
 spawn.Duration = 0
+spawn.CanCollide = false
 spawn.Parent = MAP
 
-newPart({ Name = "Plaza", Size = Vector3.new(80, 0.3, 30), Position = Vector3.new(0, 0.05, -45),
-	Color = Color3.fromRGB(240, 220, 170) })
-
+-- Беговые дорожки (светящиеся, как в видео)
 local treadmills = {}
-for _, x in ipairs({ -26, 26 }) do
-	newPart({ Name = "TreadmillFrame", Size = Vector3.new(12, 1.2, 26), Position = Vector3.new(x, 0.6, -45),
-		Color = Color3.fromRGB(60, 60, 70) })
-	local belt = newPart({ Name = "TreadmillBelt", Size = Vector3.new(10, 0.3, 24), Position = Vector3.new(x, 1.3, -45),
-		Color = Color3.fromRGB(30, 30, 35), Material = Enum.Material.Fabric })
-	belt.AssemblyLinearVelocity = Vector3.new(0, 0, 14)
-	for k = -10, 10, 4 do
-		local stripe = newPart({ Name = "Stripe", Size = Vector3.new(10, 0.32, 0.4), Position = Vector3.new(x, 1.31, -45 + k),
-			Color = Color3.fromRGB(255, 200, 0), Material = Enum.Material.Neon, CanCollide = false })
-		stripe.CanTouch = false
+local stripeFolder = Instance.new("Folder")
+stripeFolder.Name = "TreadStripes"
+stripeFolder.Parent = MAP
+for _, x in ipairs({ -18, 18 }) do
+	local cz = -28
+	newPart({ Name = "TreadmillFrame", Size = Vector3.new(10, 1.4, 26), Position = Vector3.new(x, 0.7, cz), Color = Color3.fromRGB(55, 55, 65), Material = Enum.Material.DiamondPlate })
+	deco({ Name = "TreadmillGlow", Size = Vector3.new(11, 0.5, 27), Position = Vector3.new(x, 0.3, cz), Color = Color3.fromRGB(255, 150, 30), Material = Enum.Material.Neon })
+	local belt = newPart({ Name = "TreadmillBelt", Size = Vector3.new(8, 0.3, 24), Position = Vector3.new(x, 1.5, cz), Color = Color3.fromRGB(25, 25, 30), Material = Enum.Material.Fabric })
+	belt.AssemblyLinearVelocity = Vector3.new(0, 0, -16)
+	belt:SetAttribute("Treadmill", true)
+	for k = 0, 7 do
+		local stripe = deco({ Name = "Stripe", Size = Vector3.new(8, 0.32, 0.5), Position = Vector3.new(x, 1.52, cz - 12 + k * 3 + 1.5),
+			Color = Color3.fromRGB(255, 200, 0), Material = Enum.Material.Neon, Parent = stripeFolder })
+		stripe:SetAttribute("BeltX", x)
+		stripe:SetAttribute("BeltZ", cz)
 	end
-	local rail = newPart({ Name = "Rail", Size = Vector3.new(12, 4, 1), Position = Vector3.new(x, 3.2, -58.5),
-		Color = Color3.fromRGB(255, 200, 0) })
-	billboard(rail, "Беговая дорожка\nбегай — набирай скорость!", Color3.fromRGB(255, 230, 80), UDim2.new(0, 280, 0, 70), Vector3.new(0, 4, 0))
+	for _, side in ipairs({ -1, 1 }) do
+		newPart({ Name = "Handrail", Size = Vector3.new(0.6, 3.5, 24), Position = Vector3.new(x + side * 4.6, 3.2, cz), Color = Color3.fromRGB(255, 200, 0), Material = Enum.Material.Metal })
+	end
+	local console = newPart({ Name = "Console", Size = Vector3.new(10, 5, 1.5), Position = Vector3.new(x, 3.4, cz + 13.5), Color = Color3.fromRGB(255, 200, 0) })
+	billboard(console, "Беговая дорожка\nбеги вперёд → +Скорость", Color3.fromRGB(255, 235, 90), UDim2.new(0, 260, 0, 64), Vector3.new(0, 4.5, 0))
 	table.insert(treadmills, belt)
 end
 
--- Базы игроков
-local PLOT_COLORS = {
-	Color3.fromRGB(255, 90, 90), Color3.fromRGB(255, 170, 60), Color3.fromRGB(250, 220, 70),
-	Color3.fromRGB(90, 210, 120), Color3.fromRGB(80, 160, 255), Color3.fromRGB(180, 110, 255),
-}
-local plots = {}
-for i = 1, PLOT_COUNT do
-	local x = (i - (PLOT_COUNT + 1) / 2) * 38
-	local color = PLOT_COLORS[i]
-	local plot = { index = i, center = Vector3.new(x, 0, 0), color = color, owner = nil, pedestals = {} }
-	newPart({ Name = "PlotFloor", Size = Vector3.new(34, 0.4, 34), Position = Vector3.new(x, 0.1, 0),
-		Color = Color3.fromRGB(235, 235, 240) })
-	for _, b in ipairs({
-		{ Vector3.new(34, 0.6, 0.6), Vector3.new(x, 0.3, -17) },
-		{ Vector3.new(34, 0.6, 0.6), Vector3.new(x, 0.3, 17) },
-		{ Vector3.new(0.6, 0.6, 34), Vector3.new(x - 17, 0.3, 0) },
-		{ Vector3.new(0.6, 0.6, 34), Vector3.new(x + 17, 0.3, 0) },
-	}) do
-		newPart({ Name = "Border", Size = b[1], Position = b[2], Color = color, Material = Enum.Material.Neon })
+-- Лавка кирок (декор; покупка — кнопкой на экране)
+do
+	local cz = -30
+	newPart({ Name = "ShopCounter", Size = Vector3.new(12, 3, 4), Position = Vector3.new(0, 1.9, cz), Color = WOOD, Material = Enum.Material.WoodPlanks })
+	for _, sx in ipairs({ -5.5, 5.5 }) do
+		newPart({ Name = "ShopPost", Size = Vector3.new(1, 9, 1), Position = Vector3.new(sx, 4.9, cz - 1.5), Color = WOOD, Material = Enum.Material.Wood })
 	end
-	local sign = newPart({ Name = "Sign", Size = Vector3.new(14, 5, 1), Position = Vector3.new(x, 7, -16), Color = color })
-	newPart({ Name = "Post", Size = Vector3.new(1, 5, 1), Position = Vector3.new(x - 6, 2.5, -16), Color = Color3.fromRGB(90, 70, 50) })
-	newPart({ Name = "Post", Size = Vector3.new(1, 5, 1), Position = Vector3.new(x + 6, 2.5, -16), Color = Color3.fromRGB(90, 70, 50) })
-	plot.signLabel = billboard(sign, "Свободная база", Color3.new(1, 1, 1), UDim2.new(0, 300, 0, 60), Vector3.new(0, 0, -1))
-	for r = 0, 1 do
-		for c = 0, 3 do
-			local px, pz = x - 12 + c * 8, -4 - r * 7
-			local ped = newPart({ Name = "Pedestal", Size = Vector3.new(5, 1.5, 5), Position = Vector3.new(px, 0.75, pz),
-				Color = Color3.fromRGB(70, 70, 90), Material = Enum.Material.Slate })
-			newPart({ Name = "PedestalRing", Size = Vector3.new(5.2, 0.2, 5.2), Position = Vector3.new(px, 1.45, pz),
-				Color = color, Material = Enum.Material.Neon, CanCollide = false })
-			local label = billboard(ped, "Пусто", Color3.fromRGB(170, 170, 170), UDim2.new(0, 170, 0, 44), Vector3.new(0, 6.5, 0))
-			table.insert(plot.pedestals, { part = ped, label = label, model = nil })
+	local roof = deco({ Name = "ShopRoof", Size = Vector3.new(14, 1, 7), CFrame = CFrame.new(0, 9.6, cz - 1) * CFrame.Angles(math.rad(-12), 0, 0), Color = Color3.fromRGB(240, 80, 80) })
+	for k = -3, 3, 2 do
+		deco({ Name = "RoofStripe", Size = Vector3.new(2, 1.05, 7.05), CFrame = CFrame.new(k * 2, 9.6, cz - 1) * CFrame.Angles(math.rad(-12), 0, 0), Color = Color3.fromRGB(255, 255, 255) })
+	end
+	billboard(roof, "КИРКИ\n(кнопка внизу экрана)", Color3.fromRGB(255, 255, 255), UDim2.new(0, 240, 0, 70), Vector3.new(0, 4, 0))
+	for k = -1, 1 do
+		local pick = deco({ Name = "ShopPick", Size = Vector3.new(0.4, 3, 0.4), CFrame = CFrame.new(k * 3.5, 5, cz + 0.2) * CFrame.Angles(0, 0, math.rad(30)), Color = WOOD })
+		deco({ Name = "ShopPickHead", Size = Vector3.new(2.6, 0.5, 0.5), CFrame = pick.CFrame * CFrame.new(0, 1.4, 0),
+			Color = ({ Color3.fromRGB(190, 190, 200), Color3.fromRGB(255, 210, 60), Color3.fromRGB(120, 220, 255) })[k + 2], Material = Enum.Material.Neon })
+	end
+end
+
+-- Фонари на площади
+for _, z in ipairs({ -40, -14, 12, 30 }) do
+	for _, x in ipairs({ -27, 27 }) do
+		newPart({ Name = "LampPost", Size = Vector3.new(0.8, 9, 0.8), Position = Vector3.new(x, 4.9, z), Color = Color3.fromRGB(60, 60, 70), Material = Enum.Material.Metal })
+		local bulb = deco({ Name = "Lamp", Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2), Position = Vector3.new(x, 10, z), Color = Color3.fromRGB(255, 230, 150), Material = Enum.Material.Neon })
+		local light = Instance.new("PointLight")
+		light.Range = 16
+		light.Brightness = 1.2
+		light.Color = Color3.fromRGB(255, 220, 150)
+		light.Parent = bulb
+	end
+end
+
+-- Базы игроков: 3 слева, 3 справа
+local PLOT_COLORS = {
+	Color3.fromRGB(255, 110, 110), Color3.fromRGB(255, 180, 80), Color3.fromRGB(250, 225, 90),
+	Color3.fromRGB(110, 215, 130), Color3.fromRGB(100, 170, 255), Color3.fromRGB(190, 130, 255),
+}
+local function lighten(c, k) return c:Lerp(Color3.new(1, 1, 1), k) end
+
+local plots = {}
+local PLOT_W, PLOT_D = 28, 28
+local plotZs = { -40, -12, 16 }
+local plotIndex = 0
+for _, side in ipairs({ -1, 1 }) do
+	for _, cz in ipairs(plotZs) do
+		plotIndex = plotIndex + 1
+		local color = PLOT_COLORS[plotIndex]
+		local cx = side * (LANE_HALF + PLOT_W / 2)
+		local inward = -side                      -- направление к центру площади
+		local plot = { index = plotIndex, center = Vector3.new(cx, 0, cz), inward = inward, color = color, owner = nil, pedestals = {} }
+		checker(cx - PLOT_W / 2, cz - PLOT_D / 2, 7, 7, 4, lighten(color, 0.55), lighten(color, 0.7), "PlotTile")
+		-- забор между базами
+		for _, edgeZ in ipairs({ cz - PLOT_D / 2, cz + PLOT_D / 2 }) do
+			if edgeZ > BASE_BACK_Z + 1 and edgeZ < GATE_Z - 1 then
+				for k = 0, 7 do
+					newPart({ Name = "FencePost", Size = Vector3.new(0.8, 3.4, 0.8), Position = Vector3.new(cx - PLOT_W / 2 + 2 + k * 3.4, 2.1, edgeZ), Color = WOOD, Material = Enum.Material.Wood })
+				end
+				newPart({ Name = "FenceRail", Size = Vector3.new(PLOT_W - 2, 0.5, 0.4), Position = Vector3.new(cx, 3, edgeZ), Color = WOOD, Material = Enum.Material.Wood })
+				newPart({ Name = "FenceRail", Size = Vector3.new(PLOT_W - 2, 0.5, 0.4), Position = Vector3.new(cx, 1.6, edgeZ), Color = WOOD, Material = Enum.Material.Wood })
+			end
+		end
+		-- вход на базу: неоновая полоса со стороны площади
+		deco({ Name = "PlotEntrance", Size = Vector3.new(0.6, 0.5, PLOT_D), Position = Vector3.new(cx + inward * PLOT_W / 2, 0.5, cz), Color = color, Material = Enum.Material.Neon })
+		-- вывеска у стены
+		local backX = cx - inward * (PLOT_W / 2 - 1.5)
+		local sign = newPart({ Name = "Sign", Size = Vector3.new(1, 5, 14), Position = Vector3.new(backX, 7.5, cz), Color = color })
+		newPart({ Name = "Post", Size = Vector3.new(1, 5, 1), Position = Vector3.new(backX, 2.5, cz - 6), Color = WOOD })
+		newPart({ Name = "Post", Size = Vector3.new(1, 5, 1), Position = Vector3.new(backX, 2.5, cz + 6), Color = WOOD })
+		plot.signLabel = billboard(sign, "Свободная база", Color3.new(1, 1, 1), UDim2.new(0, 300, 0, 60), Vector3.new(0, 4.5, 0))
+		-- 8 пьедесталов: 2 ряда по 4, питомцы смотрят на площадь
+		for col = 0, 1 do
+			for row = 0, 3 do
+				local px = cx - inward * (8 - col * 7)
+				local pz = cz - 9 + row * 6
+				local ped = newPart({ Name = "Pedestal", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 4.6, 4.6),
+					CFrame = CFrame.new(px, 1.1, pz) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(70, 70, 90), Material = Enum.Material.Slate })
+				deco({ Name = "PedestalRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 4.9, 4.9),
+					CFrame = CFrame.new(px, 1.75, pz) * CFrame.Angles(0, 0, math.rad(90)), Color = color, Material = Enum.Material.Neon })
+				local label = billboard(ped, "Пусто", Color3.fromRGB(170, 170, 170), UDim2.new(0, 150, 0, 40), Vector3.new(0, 6.5, 0), 60)
+				table.insert(plot.pedestals, { part = ped, top = Vector3.new(px, 1.8, pz), label = label, model = nil })
+			end
+		end
+		plots[plotIndex] = plot
+	end
+end
+
+-- Ворота-тории в лес
+local TORII = Color3.fromRGB(220, 50, 50)
+for _, sx in ipairs({ -15, 15 }) do
+	newPart({ Name = "ToriiPillar", Size = Vector3.new(2.4, 20, 2.4), Position = Vector3.new(sx, 10, GATE_Z + 4), Color = TORII })
+end
+newPart({ Name = "ToriiTop", Size = Vector3.new(40, 2, 3), Position = Vector3.new(0, 21, GATE_Z + 4), Color = Color3.fromRGB(40, 30, 30) })
+local toriiBeam = newPart({ Name = "ToriiBeam", Size = Vector3.new(34, 1.4, 2.4), Position = Vector3.new(0, 17, GATE_Z + 4), Color = TORII })
+billboard(toriiBeam, "ЦВЕТОЧНЫЙ ЛЕС", Color3.fromRGB(255, 210, 235), UDim2.new(0, 360, 0, 60), Vector3.new(0, 6.5, 0), 250)
+local safe = deco({ Name = "SafeLine", Size = Vector3.new(FOREST_HALF * 2, 0.5, 1.2), Position = Vector3.new(0, 0.45, GATE_Z), Color = Color3.fromRGB(255, 255, 255), Material = Enum.Material.Neon })
+billboard(safe, "▼ БЕЗОПАСНАЯ ЗОНА ▼", Color3.fromRGB(150, 255, 160), UDim2.new(0, 280, 0, 36), Vector3.new(0, 3, -3), 80)
+
+-- Лесной коридор: клетчатая трава, в конце — розовая поляна
+local FTILE = 6
+local fRows = math.floor((FOREST_END - GATE_Z) / FTILE)
+for i = 0, (FOREST_HALF * 2) / FTILE - 1 do
+	for j = 0, fRows - 1 do
+		local z = GATE_Z + FTILE * (j + 0.5)
+		local a, b = GRASS_A, GRASS_B
+		if z > 174 then a, b = Color3.fromRGB(255, 185, 220), Color3.fromRGB(250, 165, 205) end
+		newPart({ Name = "ForestTile", Size = Vector3.new(FTILE, 0.4, FTILE), Position = Vector3.new(-FOREST_HALF + FTILE * (i + 0.5), 0.2, z),
+			Color = ((i + j) % 2 == 0) and a or b })
+	end
+end
+-- дорожка и отметки расстояния
+for j = 0, fRows - 1 do
+	local z = GATE_Z + FTILE * (j + 0.5)
+	if z < 172 then
+		deco({ Name = "PathTile", Size = Vector3.new(5, 0.42, FTILE), Position = Vector3.new(0, 0.21, z),
+			Color = (j % 2 == 0) and Color3.fromRGB(235, 205, 150) or Color3.fromRGB(225, 195, 140), Material = Enum.Material.Sand })
+	end
+end
+for z = GATE_Z + 32, 160, 32 do
+	deco({ Name = "Marker", Size = Vector3.new(FOREST_HALF * 2, 0.45, 0.6), Position = Vector3.new(0, 0.23, z), Color = Color3.fromRGB(255, 255, 255), Material = Enum.Material.Neon, Transparency = 0.3 })
+end
+
+-- Ступенчатые склоны по бокам (как в видео) + невидимый барьер
+local corridorLen = FOREST_END - GATE_Z
+local corridorMid = (FOREST_END + GATE_Z) / 2
+for _, side in ipairs({ -1, 1 }) do
+	for step = 1, 3 do
+		local h = step * 5.5
+		local x = side * (FOREST_HALF + (step - 0.5) * 6)
+		newPart({ Name = "Cliff", Size = Vector3.new(6, h, corridorLen), Position = Vector3.new(x, h / 2, corridorMid), Color = (step % 2 == 0) and DIRT or DIRT_DARK, Material = Enum.Material.Ground })
+		deco({ Name = "CliffGrass", Size = Vector3.new(6.4, 1.2, corridorLen), Position = Vector3.new(x, h + 0.2, corridorMid), Color = (step % 2 == 0) and GRASS_A or GRASS_B, Material = Enum.Material.Grass })
+	end
+	barrier(Vector3.new(1, 220, corridorLen), Vector3.new(side * (FOREST_HALF + 0.5), 110, corridorMid))
+	for z = GATE_Z + 10, FOREST_END - 6, 13 do
+		tree(Vector3.new(side * (FOREST_HALF + 15 + rng:NextNumber(-1.5, 1.5)), 16.5, z + rng:NextNumber(-3, 3)), rng:NextNumber(0.9, 1.3))
+		if rng:NextNumber() < 0.5 then
+			tree(Vector3.new(side * (FOREST_HALF + 9), 11, z + 6), rng:NextNumber(0.6, 0.85))
 		end
 	end
-	plots[i] = plot
+	-- водопады
+	for _, wz in ipairs({ 95, 150 }) do
+		local fall = deco({ Name = "Waterfall", Size = Vector3.new(0.6, 16.5, 7), Position = Vector3.new(side * (FOREST_HALF + 0.4), 8.4, wz),
+			Color = Color3.fromRGB(120, 200, 255), Material = Enum.Material.Neon, Transparency = 0.25 })
+		local mist = Instance.new("ParticleEmitter")
+		mist.Color = ColorSequence.new(Color3.fromRGB(220, 240, 255))
+		mist.Size = NumberSequence.new(1.2, 3)
+		mist.Transparency = NumberSequence.new(0.3, 1)
+		mist.Rate = 25
+		mist.Lifetime = NumberRange.new(0.8, 1.4)
+		mist.Speed = NumberRange.new(2, 5)
+		mist.EmissionDirection = Enum.NormalId.Bottom
+		mist.Parent = fall
+		deco({ Name = "Pool", Size = Vector3.new(4, 0.5, 9), Position = Vector3.new(side * (FOREST_HALF - 2), 0.45, wz),
+			Color = Color3.fromRGB(90, 180, 255), Material = Enum.Material.Glass, Transparency = 0.2 })
+	end
 end
+barrier(Vector3.new(FOREST_HALF * 2 + 2, 220, 1), Vector3.new(0, 110, FOREST_END + 0.5))
+newPart({ Name = "EndCliff", Size = Vector3.new(FOREST_HALF * 2 + 40, 22, 8), Position = Vector3.new(0, 11, FOREST_END + 4), Color = DIRT_DARK, Material = Enum.Material.Ground })
+deco({ Name = "EndGrass", Size = Vector3.new(FOREST_HALF * 2 + 40, 1.2, 8.4), Position = Vector3.new(0, 22.2, FOREST_END + 4), Color = GRASS_A, Material = Enum.Material.Grass })
 
--- Ворота в лес
-newPart({ Name = "GatePillar", Size = Vector3.new(3, 16, 3), Position = Vector3.new(-21.5, 8, GATE_Z), Color = Color3.fromRGB(120, 85, 55) })
-newPart({ Name = "GatePillar", Size = Vector3.new(3, 16, 3), Position = Vector3.new(21.5, 8, GATE_Z), Color = Color3.fromRGB(120, 85, 55) })
-local gateTop = newPart({ Name = "GateTop", Size = Vector3.new(48, 3, 3), Position = Vector3.new(0, 17.5, GATE_Z), Color = Color3.fromRGB(255, 120, 190) })
-billboard(gateTop, "Цветочный лес\nтут живёт Страж!", Color3.fromRGB(255, 200, 230), UDim2.new(0, 360, 0, 80), Vector3.new(0, 4, 0))
-newPart({ Name = "SafeLine", Size = Vector3.new(CORRIDOR_WIDTH, 0.35, 1.2), Position = Vector3.new(0, 0.15, GATE_Z),
-	Color = Color3.fromRGB(255, 255, 255), Material = Enum.Material.Neon })
-
--- Лесной коридор
-local corridorLength = CORRIDOR_END - GATE_Z
-newPart({ Name = "ForestFloor", Size = Vector3.new(CORRIDOR_WIDTH, 0.3, corridorLength),
-	Position = Vector3.new(0, 0.1, GATE_Z + corridorLength / 2), Color = Color3.fromRGB(140, 215, 95), Material = Enum.Material.Grass })
-newPart({ Name = "Path", Size = Vector3.new(8, 0.32, corridorLength - 40),
-	Position = Vector3.new(0, 0.12, GATE_Z + (corridorLength - 40) / 2), Color = Color3.fromRGB(230, 200, 140), Material = Enum.Material.Sand })
-for _, side in ipairs({ -1, 1 }) do
-	newPart({ Name = "Wall", Size = Vector3.new(3, 14, corridorLength), Position = Vector3.new(side * (CORRIDOR_WIDTH / 2 + 1.5), 7, GATE_Z + corridorLength / 2),
-		Color = Color3.fromRGB(150, 105, 70), Material = Enum.Material.Wood })
-	newPart({ Name = "Hedge", Size = Vector3.new(4, 3, corridorLength), Position = Vector3.new(side * (CORRIDOR_WIDTH / 2 + 1.5), 15.5, GATE_Z + corridorLength / 2),
-		Color = Color3.fromRGB(70, 160, 70), Material = Enum.Material.Grass })
-end
-newPart({ Name = "EndWall", Size = Vector3.new(CORRIDOR_WIDTH + 6, 14, 3), Position = Vector3.new(0, 7, CORRIDOR_END + 1.5),
-	Color = Color3.fromRGB(150, 105, 70), Material = Enum.Material.Wood })
-
--- Деревья и цветы
-local crownColors = { Color3.fromRGB(255, 150, 200), Color3.fromRGB(110, 200, 90), Color3.fromRGB(255, 200, 230), Color3.fromRGB(90, 180, 80) }
-for z = GATE_Z + 14, 225, 21 do
+-- кристаллы и цветы вдоль коридора
+local CRYSTALS = { Color3.fromRGB(120, 230, 255), Color3.fromRGB(255, 130, 220), Color3.fromRGB(180, 140, 255) }
+for z = GATE_Z + 18, 168, 18 do
 	for _, side in ipairs({ -1, 1 }) do
-		local x = side * (15 + rng:NextNumber(-1.5, 1.5))
-		newPart({ Name = "Trunk", Size = Vector3.new(1.6, 7, 1.6), Position = Vector3.new(x, 3.5, z), Color = Color3.fromRGB(110, 75, 45), Material = Enum.Material.Wood })
-		local s = rng:NextNumber(6, 8)
-		newPart({ Name = "Crown", Shape = Enum.PartType.Ball, Size = Vector3.new(s, s, s), Position = Vector3.new(x, 8 + s / 3, z),
-			Color = crownColors[rng:NextInteger(1, #crownColors)], Material = Enum.Material.Grass, CanCollide = false })
+		local base = Vector3.new(side * (FOREST_HALF - 1.8), 0.4, z + rng:NextNumber(-3, 3))
+		local c = CRYSTALS[rng:NextInteger(1, #CRYSTALS)]
+		for k = 1, 3 do
+			local h = rng:NextNumber(2.5, 5)
+			deco({ Name = "Crystal", Size = Vector3.new(1, h, 1), CFrame = CFrame.new(base + Vector3.new(rng:NextNumber(-0.8, 0.8), h / 2 - 0.3, rng:NextNumber(-1, 1)))
+				* CFrame.Angles(rng:NextNumber(-0.4, 0.4), rng:NextNumber(0, 3), rng:NextNumber(-0.4, 0.4)), Color = c, Material = Enum.Material.Neon, Transparency = 0.1 })
+		end
 	end
 end
-local flowerColors = { Color3.fromRGB(255, 90, 120), Color3.fromRGB(255, 220, 60), Color3.fromRGB(160, 120, 255), Color3.fromRGB(255, 255, 255) }
-for _ = 1, 90 do
-	local x = rng:NextNumber(-18, 18)
-	if math.abs(x) > 5 then
-		local f = newPart({ Name = "Flower", Size = Vector3.new(0.8, 0.5, 0.8), Position = Vector3.new(x, 0.5, rng:NextNumber(GATE_Z + 5, 230)),
-			Color = flowerColors[rng:NextInteger(1, #flowerColors)], CanCollide = false })
-		f.CanTouch = false
+local FLOWERS = { Color3.fromRGB(255, 90, 120), Color3.fromRGB(255, 220, 60), Color3.fromRGB(160, 120, 255), Color3.fromRGB(255, 255, 255) }
+for _ = 1, 110 do
+	local x = rng:NextNumber(-FOREST_HALF + 1, FOREST_HALF - 1)
+	if math.abs(x) > 3.5 then
+		deco({ Name = "Flower", Size = Vector3.new(0.7, 0.6, 0.7), Position = Vector3.new(x, 0.7, rng:NextNumber(GATE_Z + 4, 170)), Color = FLOWERS[rng:NextInteger(1, #FLOWERS)] })
 	end
 end
 
--- Поляна с яйцами и гнездо Стража
-newPart({ Name = "EggArena", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 36, 36),
-	CFrame = CFrame.new(0, 0.3, 255) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(255, 235, 170), Material = Enum.Material.Sand })
-for k = 1, 7 do
-	local angle = math.rad(k * 26 - 10)
-	newPart({ Name = "NestRock", Size = Vector3.new(rng:NextNumber(4, 7), rng:NextNumber(3, 6), rng:NextNumber(4, 7)),
-		CFrame = CFrame.new(GUARD_HOME + Vector3.new(math.cos(angle) * 12, 1.5, 4 + math.sin(angle) * 6)) * CFrame.Angles(0, rng:NextNumber(0, 6), 0),
-		Color = Color3.fromRGB(90, 80, 100), Material = Enum.Material.Slate })
+-- поляна: розовые деревья-сакуры по краям, гнездо Стража
+for _, side in ipairs({ -1, 1 }) do
+	for _, z in ipairs({ 180, 196, 212 }) do
+		deco({ Name = "Trunk", Size = Vector3.new(1.2, 5, 1.2), Position = Vector3.new(side * (FOREST_HALF - 2.5), 2.9, z), Color = Color3.fromRGB(90, 60, 50), Material = Enum.Material.Wood })
+		deco({ Name = "Sakura", Size = Vector3.new(6, 3, 6), Position = Vector3.new(side * (FOREST_HALF - 2.5), 6.5, z), Color = Color3.fromRGB(255, 170, 210), Material = Enum.Material.Grass })
+	end
 end
+for k = 1, 8 do
+	local angle = math.rad(k * 22 - 10)
+	newPart({ Name = "NestRock", Size = Vector3.new(rng:NextNumber(3, 5), rng:NextNumber(2.5, 4.5), rng:NextNumber(3, 5)),
+		CFrame = CFrame.new(GUARD_HOME + Vector3.new(math.cos(angle) * 11, 1.2, 5 + math.sin(angle) * 4)) * CFrame.Angles(0, rng:NextNumber(0, 6), 0),
+		Color = Color3.fromRGB(90, 80, 105), Material = Enum.Material.Slate })
+end
+deco({ Name = "NestGlow", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 16, 16),
+	CFrame = CFrame.new(GUARD_HOME + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(120, 50, 180), Material = Enum.Material.Neon, Transparency = 0.4 })
 
 ---------------------------------------------------------------------
--- ПИТОМЦЫ (такой же код есть в клиентском скрипте)
+-- ПИТОМЦЫ (такой же конструктор есть в клиенте)
 ---------------------------------------------------------------------
 local function buildPet(def, scale)
 	scale = scale or 1
@@ -339,16 +538,16 @@ local function buildPet(def, scale)
 	local body = piece(Vector3.new(2, 1.8, 2.6), CFrame.new(0, 0, 0), def.body)
 	body.Name = "Body"
 	model.PrimaryPart = body
-	piece(Vector3.new(1.8, 1.6, 1.6), CFrame.new(0, 1.2, -1.2), def.body)                    -- голова
-	piece(Vector3.new(0.3, 0.45, 0.1), CFrame.new(-0.45, 1.35, -2.03), Color3.new(0, 0, 0))   -- глаза
+	piece(Vector3.new(1.8, 1.6, 1.6), CFrame.new(0, 1.2, -1.2), def.body)
+	piece(Vector3.new(0.3, 0.45, 0.1), CFrame.new(-0.45, 1.35, -2.03), Color3.new(0, 0, 0))
 	piece(Vector3.new(0.3, 0.45, 0.1), CFrame.new(0.45, 1.35, -2.03), Color3.new(0, 0, 0))
-	piece(Vector3.new(0.8, 0.5, 0.3), CFrame.new(0, 0.85, -2.1), def.accent)                  -- нос
+	piece(Vector3.new(0.8, 0.5, 0.3), CFrame.new(0, 0.85, -2.1), def.accent)
 	for _, lx in ipairs({ -0.65, 0.65 }) do
 		for _, lz in ipairs({ -0.85, 0.85 }) do
 			piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
 		end
 	end
-	piece(Vector3.new(0.5, 0.5, 0.9), CFrame.new(0, 0.4, 1.6), def.accent, accentMat)        -- хвост
+	piece(Vector3.new(0.5, 0.5, 0.9), CFrame.new(0, 0.4, 1.6), def.accent, accentMat)
 	local s = def.style
 	if s == "long" then
 		piece(Vector3.new(0.35, 1.5, 0.3), CFrame.new(-0.45, 2.7, -1.1), def.body)
@@ -401,32 +600,63 @@ local function buildPet(def, scale)
 end
 
 ---------------------------------------------------------------------
--- ЯЙЦА
+-- ЯЙЦА (клиент анимирует покачивание, трещины, удары)
 ---------------------------------------------------------------------
 local eggs = {}
 for index, def in ipairs(EGGS) do
-	local part = newPart({ Name = def.name, Size = Vector3.new(6, 8, 6), Position = def.position, Color = def.color,
-		Material = index == 2 and Enum.Material.Neon or Enum.Material.SmoothPlastic })
+	local model = Instance.new("Model")
+	model.Name = "Egg" .. index
+	local shell = newPart({ Name = "Shell", Size = Vector3.new(6, 8, 6), Position = def.position, Color = def.color,
+		Material = index == 2 and Enum.Material.Neon or Enum.Material.SmoothPlastic, Parent = model })
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Sphere
-	mesh.Parent = part
-	local spots = {}
+	mesh.Parent = shell
+	model.PrimaryPart = shell
+	local parts = { shell }
 	for k = 1, 6 do
 		local angle = k * math.pi / 3
-		local spot = newPart({ Name = "Spot", Shape = Enum.PartType.Ball, Size = Vector3.new(1.2, 1.2, 1.2),
-			Position = def.position + Vector3.new(math.cos(angle) * 2.75, (k % 2 == 0) and 1.2 or -0.8, math.sin(angle) * 2.75),
-			Color = def.spot, CanCollide = false })
-		table.insert(spots, spot)
+		local spot = deco({ Name = "Spot", Shape = Enum.PartType.Ball, Size = Vector3.new(1.3, 1.3, 1.3),
+			Position = def.position + Vector3.new(math.cos(angle) * 2.65, (k % 2 == 0) and 1.3 or -0.9, math.sin(angle) * 2.65),
+			Color = def.spot, Parent = model })
+		table.insert(parts, spot)
 	end
-	local pedestal = newPart({ Name = "EggStand", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 9, 9),
-		CFrame = CFrame.new(def.position.X, 0.5, def.position.Z) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = def.color, Material = Enum.Material.Neon })
+	-- трещины (появляются, когда HP падает)
+	local cracks = {}
+	for stage = 1, 2 do
+		local set = {}
+		for k = 1, 3 do
+			local a = rng:NextNumber(0, math.pi * 2)
+			local cy = rng:NextNumber(-1.5, 2)
+			local r = 3 * math.sqrt(1 - (cy / 4) ^ 2) + 0.03
+			local crack = deco({ Name = "Crack", Size = Vector3.new(0.25, 2.2 + stage * 0.6, 0.25),
+				CFrame = CFrame.new(def.position + Vector3.new(math.cos(a) * r, cy, math.sin(a) * r))
+					* CFrame.Angles(0, -a, rng:NextNumber(-0.7, 0.7)),
+				Color = Color3.fromRGB(30, 20, 20), Transparency = 1, Parent = model })
+			table.insert(set, crack)
+		end
+		cracks[stage] = set
+	end
+	model.Parent = MAP
+	model:SetAttribute("EggIndex", index)
 
-	-- полоска здоровья
+	deco({ Name = "EggStand", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 9, 9),
+		CFrame = CFrame.new(def.position.X, 0.6, def.position.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = def.color, Material = Enum.Material.Neon })
+	local beam = deco({ Name = "LightBeam", Shape = Enum.PartType.Cylinder, Size = Vector3.new(70, 4, 4),
+		CFrame = CFrame.new(def.position.X, 35, def.position.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = def.color, Material = Enum.Material.Neon, Transparency = 0.75 })
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Color = ColorSequence.new(def.color, Color3.new(1, 1, 1))
+	sparkle.LightEmission = 1
+	sparkle.Size = NumberSequence.new(0.5, 0)
+	sparkle.Rate = 20
+	sparkle.Lifetime = NumberRange.new(1, 2)
+	sparkle.Speed = NumberRange.new(2, 5)
+	sparkle.SpreadAngle = Vector2.new(30, 30)
+	sparkle.Parent = beam
+
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.new(0, 220, 0, 64)
 	gui.StudsOffset = Vector3.new(0, 7, 0)
-	gui.MaxDistance = 120
+	gui.MaxDistance = 110
 	local title = Instance.new("TextLabel")
 	title.Size = UDim2.new(1, 0, 0.5, 0)
 	title.BackgroundTransparency = 1
@@ -456,91 +686,44 @@ for index, def in ipairs(EGGS) do
 	hpText.Font = Enum.Font.GothamBold
 	hpText.ZIndex = 2
 	hpText.Parent = barBack
-	gui.Parent = part
+	gui.Parent = shell
 
-	local egg = { def = def, index = index, part = part, spots = spots, hp = def.hp, alive = true,
-		gui = gui, bar = bar, hpText = hpText, stand = pedestal }
-	eggs[index] = egg
+	eggs[index] = { def = def, index = index, model = model, shell = shell, parts = parts, cracks = cracks,
+		hp = def.hp, alive = true, gui = gui, bar = bar, hpText = hpText }
 end
 
-local function updateEggGui(egg)
+local function updateEgg(egg)
 	local ratio = math.clamp(egg.hp / egg.def.hp, 0, 1)
 	egg.bar.Size = UDim2.new(ratio, 0, 1, 0)
+	egg.bar.BackgroundColor3 = ratio > 0.5 and Color3.fromRGB(90, 230, 90) or (ratio > 0.25 and Color3.fromRGB(255, 200, 50) or Color3.fromRGB(255, 80, 60))
 	egg.hpText.Text = fmt(math.max(egg.hp, 0)) .. " / " .. fmt(egg.def.hp) .. " HP"
+	for stage, set in ipairs(egg.cracks) do
+		local show = egg.alive and ratio < (stage == 1 and 0.66 or 0.33)
+		for _, c in ipairs(set) do c.Transparency = show and 0 or 1 end
+	end
 end
-for _, egg in ipairs(eggs) do updateEggGui(egg) end
-
 local function setEggVisible(egg, visible)
-	local t = visible and 0 or 1
-	egg.part.Transparency = t
-	egg.part.CanCollide = visible
-	for _, spot in ipairs(egg.spots) do spot.Transparency = t end
+	for _, p in ipairs(egg.parts) do p.Transparency = visible and 0 or 1 end
+	egg.shell.CanCollide = visible
 	egg.gui.Enabled = visible
+	updateEgg(egg)
 end
-
-local function damagePopup(egg, amount)
-	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.new(0, 120, 0, 40)
-	gui.StudsOffset = Vector3.new(rng:NextNumber(-2, 2), 3, 0)
-	gui.AlwaysOnTop = true
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, 0, 1, 0)
-	label.BackgroundTransparency = 1
-	label.Text = "-" .. fmt(amount)
-	label.TextColor3 = Color3.fromRGB(255, 80, 80)
-	label.TextStrokeTransparency = 0
-	label.TextScaled = true
-	label.Font = Enum.Font.FredokaOne
-	label.Parent = gui
-	gui.Parent = egg.part
-	TweenService:Create(gui, TweenInfo.new(0.7), { StudsOffset = gui.StudsOffset + Vector3.new(0, 3, 0) }):Play()
-	TweenService:Create(label, TweenInfo.new(0.7), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-	Debris:AddItem(gui, 0.75)
-end
+for _, egg in ipairs(eggs) do updateEgg(egg) end
 
 ---------------------------------------------------------------------
--- СТРАЖ
+-- СТРАЖ: сервер двигает невидимый «корень», клиенты рисуют монстра
 ---------------------------------------------------------------------
-local guardian = {}
-do
-	local model = Instance.new("Model")
-	model.Name = "Guardian"
-	local root = newPart({ Name = "Root", Size = Vector3.new(1, 1, 1), CFrame = CFrame.new(), Transparency = 1, CanCollide = false, Parent = model })
-	model.PrimaryPart = root
-	local dark = Color3.fromRGB(60, 35, 90)
-	local function gpart(size, offset, color, material, rot)
-		local p = newPart({ Size = size, CFrame = CFrame.new(offset) * (rot or CFrame.new()), Color = color,
-			Material = material or Enum.Material.SmoothPlastic, CanCollide = false, Parent = model })
-		p.CanTouch = false
-		return p
-	end
-	gpart(Vector3.new(9, 6, 11), Vector3.new(0, 7, 1), dark)
-	gpart(Vector3.new(7, 6, 6), Vector3.new(0, 10, -6), dark)
-	gpart(Vector3.new(1.4, 1, 0.3), Vector3.new(-1.6, 11, -9.1), Color3.fromRGB(255, 40, 40), Enum.Material.Neon)
-	gpart(Vector3.new(1.4, 1, 0.3), Vector3.new(1.6, 11, -9.1), Color3.fromRGB(255, 40, 40), Enum.Material.Neon)
-	gpart(Vector3.new(5, 1, 1), Vector3.new(0, 8.3, -9.1), Color3.fromRGB(255, 255, 255))
-	gpart(Vector3.new(1, 3.5, 1), Vector3.new(-2.6, 14, -6), Color3.fromRGB(230, 220, 200), nil, CFrame.Angles(0, 0, math.rad(20)))
-	gpart(Vector3.new(1, 3.5, 1), Vector3.new(2.6, 14, -6), Color3.fromRGB(230, 220, 200), nil, CFrame.Angles(0, 0, math.rad(-20)))
-	for _, lx in ipairs({ -3, 3 }) do
-		for _, lz in ipairs({ -3, 5 }) do
-			gpart(Vector3.new(2.4, 4, 2.4), Vector3.new(lx, 2, lz), dark)
-		end
-	end
-	gpart(Vector3.new(0.6, 6, 8), Vector3.new(-5.5, 10, 2), Color3.fromRGB(130, 60, 200), Enum.Material.Neon, CFrame.Angles(0, 0, math.rad(40)))
-	gpart(Vector3.new(0.6, 6, 8), Vector3.new(5.5, 10, 2), Color3.fromRGB(130, 60, 200), Enum.Material.Neon, CFrame.Angles(0, 0, math.rad(-40)))
-	model.Parent = MAP
-	guardian.model = model
-	guardian.pos = Vector3.new(GUARD_HOME.X, 0, GUARD_HOME.Z)
-	guardian.facing = Vector3.new(0, 0, -1)
-	guardian.label = billboard(root, "Zzz", Color3.fromRGB(200, 200, 255), UDim2.new(0, 200, 0, 60), Vector3.new(0, 18, 0))
-	model:PivotTo(CFrame.lookAt(GUARD_HOME, GUARD_HOME + guardian.facing))
-end
+local guardRoot = newPart({ Name = "GuardianRoot", Size = Vector3.new(2, 2, 2), Transparency = 1, CanCollide = false })
+guardRoot.CanTouch = false
+guardRoot.CanQuery = false
+guardRoot:SetAttribute("Chasing", false)
+local guardian = { pos = Vector3.new(GUARD_HOME.X, 0, GUARD_HOME.Z), facing = Vector3.new(0, 0, -1) }
+guardRoot.CFrame = CFrame.lookAt(GUARD_HOME, GUARD_HOME + guardian.facing)
 
 ---------------------------------------------------------------------
 -- ИГРОКИ
 ---------------------------------------------------------------------
 local state = {}
-
 local store
 do
 	local ok, result = pcall(function() return DataStoreService:GetDataStore("EggGame_v1") end)
@@ -555,12 +738,10 @@ local function getHumanoid(player)
 	local char = player.Character
 	return char and char:FindFirstChildOfClass("Humanoid")
 end
-
 local function petDef(entry)
 	local egg = EGGS[entry.e]
 	return egg and egg.pets[entry.p]
 end
-
 local function totalIncome(st)
 	local sum = 0
 	for _, entry in ipairs(st.pets) do
@@ -578,7 +759,17 @@ local function applySpeed(player)
 	if st.carrying and st.carrying.phase == "reveal" then return end
 	hum.WalkSpeed = BASE_WALKSPEED + math.min(stats["Скорость"].Value, SPEED_CAP) * SPEED_PER_POINT
 	hum.JumpHeight = 7.2
-	hum.JumpPower = 50
+end
+
+local function setTrail(player, on)
+	local root = getRoot(player)
+	local trail = root and root:FindFirstChild("RunTrail")
+	if trail then trail.Enabled = on end
+end
+
+local function plotSpawnCFrame(plot)
+	local pos = plot.center + Vector3.new(plot.inward * 9, 3.5, 0)
+	return CFrame.lookAt(pos, pos + Vector3.new(plot.inward, 0, 0))
 end
 
 local function refreshPlot(player)
@@ -589,10 +780,13 @@ local function refreshPlot(player)
 		local entry = st.pets[i]
 		local def = entry and petDef(entry)
 		if def then
-			local model = buildPet(def, 1.2)
-			local top = ped.part.Position.Y + ped.part.Size.Y / 2
-			model:PivotTo(CFrame.new(ped.part.Position.X, top + 1.5 * 1.2, ped.part.Position.Z) * CFrame.Angles(0, math.pi, 0))
-			model.Parent = MAP
+			local model = buildPet(def, 1.1)
+			local pos = ped.top + Vector3.new(0, 1.5 * 1.1, 0)
+			model:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(st.plot.inward, 0, 0)))
+			model:SetAttribute("Owner", player.UserId)
+			model:SetAttribute("Income", def.income)
+			model:SetAttribute("Seed", i)
+			model.Parent = DISPLAYS
 			ped.model = model
 			ped.label.Text = def.name .. "\n$" .. fmt(def.income) .. "/с"
 			ped.label.TextColor3 = RARITIES[def.rarity].color
@@ -605,21 +799,22 @@ local function refreshPlot(player)
 end
 
 local function inPlot(plot, pos)
-	return plot and math.abs(pos.X - plot.center.X) < 17 and math.abs(pos.Z - plot.center.Z) < 17
+	return plot and math.abs(pos.X - plot.center.X) < PLOT_W / 2 and math.abs(pos.Z - plot.center.Z) < PLOT_D / 2
 end
 
-local function endCarry(player)
+local function endCarry(player, reason)
 	local st = state[player]
 	if not st or not st.carrying then return end
 	if st.carrying.model then st.carrying.model:Destroy() end
 	st.carrying = nil
-	remotes.Carry:FireClient(player, "end")
+	remotes.Carry:FireClient(player, "end", reason)
+	setTrail(player, false)
 	applySpeed(player)
 end
 
-local function loseCarry(player, reason)
+local function loseCarry(player, reason, code)
 	if reason then notify(player, reason, Color3.fromRGB(255, 90, 90)) end
-	endCarry(player)
+	endCarry(player, code or "lost")
 end
 
 local function deliver(player)
@@ -646,7 +841,7 @@ local function deliver(player)
 			notify(player, "База полна! " .. def.name .. " продан за $" .. fmt(def.income * 20), Color3.fromRGB(255, 220, 90))
 		end
 	end
-	endCarry(player)
+	endCarry(player, "delivered")
 	refreshPlot(player)
 end
 
@@ -667,38 +862,29 @@ local function givePet(player, egg)
 	if not st or not head or not hum then return end
 	local def = rollPet(egg.def)
 
-	-- питомец над головой
+	-- питомец над головой: клиенты сами ведут его за игроком и анимируют
 	local model = buildPet(def, 0.8)
 	model:PivotTo(head.CFrame * CFrame.new(0, 3.2, 0))
-	model.Parent = char
-	for _, p in ipairs(model:GetDescendants()) do
-		if p:IsA("BasePart") then
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = head
-			w.Part1 = p
-			w.Parent = p
-		end
-	end
-	for _, p in ipairs(model:GetDescendants()) do
-		if p:IsA("BasePart") then p.Anchored = false end
-	end
+	model:SetAttribute("Carrier", player.UserId)
+	model.Parent = CARRIED
 
 	st.carrying = { def = def, egg = egg.def, model = model, phase = "reveal" }
 	hum.WalkSpeed = 0
 	hum.JumpHeight = 0
-	hum.JumpPower = 0
 
 	local newBest = def.displayChance > st.best
 	if newBest then st.best = def.displayChance end
 	local rarity = RARITIES[def.rarity]
-	remotes.Reveal:FireClient(player, def, def.displayChance, rarity.name, rarity.color, newBest, fmt(def.income))
+	remotes.Reveal:FireClient(player, def, def.displayChance, rarity.name, rarity.color, newBest, fmt(def.income), egg.def.color)
 
 	local carry = st.carrying
 	task.delay(REVEAL_TIME, function()
 		if state[player] and state[player].carrying == carry then
 			carry.phase = "run"
 			carry.deadline = os.clock() + CARRY_TIME
+			carry.chaseFrom = os.clock() + WAKE_DELAY
 			applySpeed(player)
+			setTrail(player, true)
 			remotes.Carry:FireClient(player, "start", CARRY_TIME, def.name)
 		end
 	end)
@@ -707,21 +893,11 @@ end
 local function breakEgg(egg, player)
 	egg.alive = false
 	setEggVisible(egg, false)
-	local burst = Instance.new("ParticleEmitter")
-	burst.Color = ColorSequence.new(egg.def.color, egg.def.spot)
-	burst.Size = NumberSequence.new(1, 0)
-	burst.Speed = NumberRange.new(15, 30)
-	burst.SpreadAngle = Vector2.new(180, 180)
-	burst.Lifetime = NumberRange.new(0.6, 1)
-	burst.Rate = 0
-	burst.Parent = egg.stand
-	burst:Emit(60)
-	Debris:AddItem(burst, 2)
+	remotes.EggBreak:FireAllClients(egg.index)
 	givePet(player, egg)
 	task.delay(egg.def.respawn, function()
 		egg.hp = egg.def.hp
 		egg.alive = true
-		updateEggGui(egg)
 		setEggVisible(egg, true)
 	end)
 end
@@ -736,7 +912,7 @@ remotes.Hit.OnServerEvent:Connect(function(player)
 	local best, bestDist = nil, HIT_RANGE
 	for _, egg in ipairs(eggs) do
 		if egg.alive then
-			local d = (egg.part.Position - root.Position).Magnitude
+			local d = (egg.shell.Position - root.Position).Magnitude
 			if d < bestDist then best, bestDist = egg, d end
 		end
 	end
@@ -744,10 +920,8 @@ remotes.Hit.OnServerEvent:Connect(function(player)
 	st.lastHit = now
 	local power = player.leaderstats["Сила"].Value
 	best.hp = best.hp - power
-	damagePopup(best, power)
-	TweenService:Create(best.part, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true),
-		{ Size = Vector3.new(6.6, 8.6, 6.6) }):Play()
-	updateEggGui(best)
+	remotes.EggHit:FireAllClients(best.index, power, player.UserId)
+	updateEgg(best)
 	if best.hp <= 0 then breakEgg(best, player) end
 end)
 
@@ -768,7 +942,7 @@ end)
 remotes.Drop.OnServerEvent:Connect(function(player)
 	local st = state[player]
 	if st and st.carrying and st.carrying.phase == "run" then
-		loseCarry(player, "Ты бросил питомца, и он убежал в лес")
+		loseCarry(player, "Ты бросил питомца, и он убежал в лес", "drop")
 	end
 end)
 
@@ -812,28 +986,43 @@ local function saveData(player)
 	local st = state[player]
 	local stats = player:FindFirstChild("leaderstats")
 	if not store or not st or not stats then return end
-	local data = {
-		money = stats["Деньги"].Value, power = stats["Сила"].Value, speed = stats["Скорость"].Value,
-		pets = st.pets, best = st.best,
-	}
+	local data = { money = stats["Деньги"].Value, power = stats["Сила"].Value, speed = stats["Скорость"].Value, pets = st.pets, best = st.best }
 	local ok, err = pcall(function() store:SetAsync("Player_" .. player.UserId, data) end)
 	if not ok then warn("Сохранение не удалось:", err) end
 end
 
 local function onCharacter(player, char)
 	local st = state[player]
-	if st and st.carrying then endCarry(player) end
+	if st and st.carrying then endCarry(player, "lost") end
 	local root = char:WaitForChild("HumanoidRootPart", 5)
 	local hum = char:WaitForChild("Humanoid", 5)
 	if not root or not hum then return end
 	hum.UseJumpPower = false
+	-- радужный след во время бега с питомцем
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, 1, 0)
+	a0.Parent = root
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -1, 0)
+	a1.Parent = root
+	local trail = Instance.new("Trail")
+	trail.Name = "RunTrail"
+	trail.Attachment0 = a0
+	trail.Attachment1 = a1
+	trail.Lifetime = 0.5
+	trail.LightEmission = 0.8
+	trail.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)), ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 230, 80)),
+		ColorSequenceKeypoint.new(0.66, Color3.fromRGB(80, 255, 160)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 120, 255)),
+	})
+	trail.Transparency = NumberSequence.new(0.2, 1)
+	trail.Enabled = false
+	trail.Parent = root
 	task.wait(0.1)
-	if st and st.plot then
-		char:PivotTo(CFrame.new(st.plot.center + Vector3.new(0, 4, 10)) * CFrame.Angles(0, math.pi, 0))
-	end
+	if st and st.plot then char:PivotTo(plotSpawnCFrame(st.plot)) end
 	applySpeed(player)
 	hum.Died:Connect(function()
-		if state[player] and state[player].carrying then loseCarry(player, "Питомец потерялся…") end
+		if state[player] and state[player].carrying then loseCarry(player, "Питомец потерялся…", "lost") end
 	end)
 	local backpack = player:FindFirstChild("Backpack")
 	if backpack and not backpack:FindFirstChild("Кирка") and not char:FindFirstChild("Кирка") then
@@ -873,6 +1062,7 @@ local function onPlayerAdded(player)
 			plot.owner = player
 			st.plot = plot
 			plot.signLabel.Text = "База: " .. player.DisplayName
+			player:SetAttribute("Plot", plot.index)
 			break
 		end
 	end
@@ -886,7 +1076,7 @@ local function onPlayerAdded(player)
 
 	task.delay(3, function()
 		if st.plot then
-			notify(player, "Иди в Цветочный лес, разбей яйцо киркой и неси питомца на базу!", Color3.fromRGB(255, 230, 120))
+			notify(player, "Иди через красные ворота в лес, разбей яйцо и неси питомца на базу!", Color3.fromRGB(255, 230, 120))
 		else
 			notify(player, "Все базы заняты — питомцев некуда ставить :(", Color3.fromRGB(255, 90, 90))
 		end
@@ -919,8 +1109,15 @@ game:BindToClose(function()
 end)
 
 ---------------------------------------------------------------------
--- ЦИКЛЫ: доход, беговые дорожки, автосохранение
+-- КАЖДУЮ СЕКУНДУ: доход, беговые дорожки, защита от выхода за карту, сохранение
 ---------------------------------------------------------------------
+local function outOfMap(pos)
+	if pos.Y < -15 or pos.Y > 60 then return true end
+	local inBase = math.abs(pos.X) < BASE_HALF_X + 1 and pos.Z > BASE_BACK_Z - 1 and pos.Z < GATE_Z + 4
+	local inForest = math.abs(pos.X) < FOREST_HALF + 1 and pos.Z >= GATE_Z and pos.Z < FOREST_END + 1
+	return not (inBase or inForest)
+end
+
 task.spawn(function()
 	local saveTimer = 0
 	while true do
@@ -928,18 +1125,23 @@ task.spawn(function()
 		saveTimer = saveTimer + 1
 		for player, st in pairs(state) do
 			local stats = player:FindFirstChild("leaderstats")
+			local root = getRoot(player)
 			if stats then
 				stats["Деньги"].Value = stats["Деньги"].Value + totalIncome(st)
-				local root = getRoot(player)
 				local hum = getHumanoid(player)
 				if root and hum and hum.MoveDirection.Magnitude > 0.1 then
 					for _, belt in ipairs(treadmills) do
 						local rel = belt.CFrame:PointToObjectSpace(root.Position)
-						if math.abs(rel.X) < 5 and math.abs(rel.Z) < 12 and rel.Y > 0 and rel.Y < 6 then
+						if math.abs(rel.X) < 4.5 and math.abs(rel.Z) < 12 and rel.Y > 0 and rel.Y < 6 then
 							stats["Скорость"].Value = stats["Скорость"].Value + 1
+							remotes.Gain:FireClient(player, 1)
 						end
 					end
 				end
+			end
+			if root and st.plot and outOfMap(root.Position) then
+				if st.carrying then loseCarry(player, "Ты вылетел за карту!", "lost") end
+				player.Character:PivotTo(plotSpawnCFrame(st.plot))
 			end
 			if saveTimer >= 60 then saveData(player) end
 		end
@@ -948,7 +1150,7 @@ task.spawn(function()
 end)
 
 ---------------------------------------------------------------------
--- ГЛАВНЫЙ ЦИКЛ: доставка, таймер, погоня Стража
+-- ГЛАВНЫЙ ЦИКЛ: доставка, таймер, погоня
 ---------------------------------------------------------------------
 RunService.Heartbeat:Connect(function(dt)
 	local now = os.clock()
@@ -958,12 +1160,12 @@ RunService.Heartbeat:Connect(function(dt)
 		if carry and carry.phase == "run" then
 			local root = getRoot(player)
 			if not root then
-				loseCarry(player, nil)
+				loseCarry(player, nil, "lost")
 			elseif inPlot(st.plot, root.Position) then
 				deliver(player)
 			elseif now > carry.deadline then
-				loseCarry(player, "Время вышло! Питомец убежал.")
-			elseif root.Position.Z > GATE_Z then
+				loseCarry(player, "Время вышло! Питомец убежал.", "timeout")
+			elseif root.Position.Z > GATE_Z and now > carry.chaseFrom then
 				local flat = Vector3.new(root.Position.X, 0, root.Position.Z)
 				local d = (flat - guardian.pos).Magnitude
 				if d < targetDist then
@@ -977,36 +1179,30 @@ RunService.Heartbeat:Connect(function(dt)
 	if target then
 		goal = Vector3.new(targetRoot.Position.X, 0, targetRoot.Position.Z)
 		speed = targetSpeed
-		guardian.label.Text = "!!!"
-		guardian.label.TextColor3 = Color3.fromRGB(255, 60, 60)
 	else
 		goal = Vector3.new(GUARD_HOME.X, 0, GUARD_HOME.Z)
-		speed = 14
-		guardian.label.Text = "Zzz"
-		guardian.label.TextColor3 = Color3.fromRGB(200, 200, 255)
+		speed = 12
 	end
+	guardRoot:SetAttribute("Chasing", target ~= nil)
 	local delta = goal - guardian.pos
 	local dist = delta.Magnitude
-	if dist > 0.2 then
+	if dist > 0.3 then
 		local dir = delta.Unit
-		local step = math.min(dist, speed * dt)
-		local p = guardian.pos + dir * step
-		guardian.pos = Vector3.new(
-			math.clamp(p.X, -CORRIDOR_WIDTH / 2 + 6, CORRIDOR_WIDTH / 2 - 6), 0,
-			math.clamp(p.Z, GATE_Z + 6, CORRIDOR_END - 8))
+		local p = guardian.pos + dir * math.min(dist, speed * dt)
+		guardian.pos = Vector3.new(math.clamp(p.X, -FOREST_HALF + 5, FOREST_HALF - 5), 0, math.clamp(p.Z, GATE_Z + 6, FOREST_END - 8))
 		guardian.facing = dir
-	elseif not target then
-		guardian.facing = Vector3.new(0, 0, -1)
+		guardRoot:SetAttribute("Moving", true)
+	else
+		if not target then guardian.facing = Vector3.new(0, 0, -1) end
+		guardRoot:SetAttribute("Moving", false)
 	end
-	local bob = target and math.abs(math.sin(now * 10)) * 0.8 or math.sin(now * 2) * 0.2
-	local at = guardian.pos + Vector3.new(0, GUARD_HOME.Y + bob, 0)
-	guardian.model:PivotTo(CFrame.lookAt(at, at + guardian.facing))
+	local at = guardian.pos + Vector3.new(0, GUARD_HOME.Y, 0)
+	guardRoot.CFrame = CFrame.lookAt(at, at + guardian.facing)
 
-	if target and targetDist < 8 then
-		loseCarry(target, "Страж отобрал питомца! Прокачай скорость на беговой дорожке.")
-		local push = guardian.facing * 70 + Vector3.new(0, 45, 0)
-		targetRoot.AssemblyLinearVelocity = push
+	if target and targetDist < CATCH_RADIUS then
+		loseCarry(target, "Страж отобрал питомца! Прокачай скорость на беговой дорожке.", "caught")
+		targetRoot.AssemblyLinearVelocity = guardian.facing * 70 + Vector3.new(0, 45, 0)
 	end
 end)
 
-print("Яйцелом запущен: яиц " .. #eggs .. ", баз " .. #plots)
+print("Яйцелом v2 запущен: яиц " .. #eggs .. ", баз " .. #plots)
