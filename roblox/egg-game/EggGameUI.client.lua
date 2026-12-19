@@ -1,5 +1,5 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 2 (клиент: интерфейс и все анимации)
+	«ЯЙЦЕЛОМ» — версия 4 (клиент: интерфейс и все анимации)
 	Куда положить: StarterPlayer → StarterPlayerScripts → LocalScript.
 
 	Анимации:
@@ -23,7 +23,7 @@ local FONT = Enum.Font.GothamBlack   -- жирный шрифт с кирилл�
 local camera = workspace.CurrentCamera
 local remotes = ReplicatedStorage:WaitForChild("EggRemotes")
 local R = {}
-for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain" }) do
+for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded" }) do
 	R[name] = remotes:WaitForChild(name)
 end
 local world = workspace:WaitForChild("EggWorld")
@@ -88,35 +88,64 @@ local function fxPart(props)
 	return p
 end
 
--- всплывающий текст в мире (урон, +$, +скорость)
+-- всплывающий текст в мире (урон, +$, +скорость): выскакивает с пружинкой, наклоном и дугой
 local function popup3D(pos, text, color, size, rise, duration)
 	local anchor = fxPart({ Size = Vector3.new(0.2, 0.2, 0.2), Position = pos, Transparency = 1 })
+	size = (size or 120) * 1.15
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.new(0, size or 120, 0, (size or 120) * 0.38)
+	gui.Size = UDim2.new(0, size, 0, size * 0.42)
 	gui.AlwaysOnTop = true
 	gui.LightInfluence = 0
 	gui.Parent = anchor
-	local l = Instance.new("TextLabel")
-	l.Size = UDim2.new(1, 0, 1, 0)
-	l.BackgroundTransparency = 1
-	l.Text = text
-	l.TextColor3 = color
-	l.TextScaled = true
-	l.Font = FONT
-	local st = Instance.new("UIStroke")
-	st.Thickness = 3
-	st.LineJoinMode = Enum.LineJoinMode.Round
-	st.Parent = l
+	local holder = Instance.new("Frame")
+	holder.BackgroundTransparency = 1
+	holder.Size = UDim2.new(1, 0, 1, 0)
+	holder.Rotation = (math.random() - 0.5) * 24
+	holder.Parent = gui
+	local function layer(offsetY, textColor, strokeColor, strokeT)
+		local l = Instance.new("TextLabel")
+		l.Size = UDim2.new(1, 0, 1, 0)
+		l.Position = UDim2.new(0, 0, offsetY, 0)
+		l.BackgroundTransparency = 1
+		l.Text = text
+		l.TextColor3 = textColor
+		l.TextScaled = true
+		l.Font = FONT
+		local st = Instance.new("UIStroke")
+		st.Thickness = strokeT
+		st.Color = strokeColor
+		st.LineJoinMode = Enum.LineJoinMode.Round
+		st.Parent = l
+		l.Parent = holder
+		return l, st
+	end
+	-- тень снизу и основной слой с градиентом (сверху светлее)
+	local shadow, shadowStroke = layer(0.08, Color3.fromRGB(20, 15, 30), Color3.fromRGB(20, 15, 30), 4)
+	local main, mainStroke = layer(0, Color3.new(1, 1, 1), Color3.fromRGB(25, 18, 35), 4)
+	local grad = Instance.new("UIGradient")
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, color:Lerp(Color3.new(1, 1, 1), 0.65)),
+		ColorSequenceKeypoint.new(0.5, color),
+		ColorSequenceKeypoint.new(1, color:Lerp(Color3.new(0, 0, 0), 0.25)),
+	})
+	grad.Rotation = 90
+	grad.Parent = main
 	local scale = Instance.new("UIScale")
-	scale.Scale = 0.2
-	scale.Parent = l
-	l.Parent = gui
+	scale.Scale = 0
+	scale.Parent = holder
 	duration = duration or 0.9
-	TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	TweenService:Create(gui, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, rise or 3, 0) }):Play()
-	task.delay(duration * 0.55, function()
-		TweenService:Create(l, TweenInfo.new(duration * 0.45), { TextTransparency = 1 }):Play()
-		TweenService:Create(st, TweenInfo.new(duration * 0.45), { Transparency = 1 }):Play()
+	local side = (math.random() - 0.5) * 2.5
+	TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0), { Scale = 1.25 }):Play()
+	task.delay(0.22, function()
+		TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Quad), { Scale = 1 }):Play()
+		TweenService:Create(holder, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Rotation = holder.Rotation * 0.2 }):Play()
+	end)
+	TweenService:Create(gui, TweenInfo.new(duration, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(side, rise or 3, 0) }):Play()
+	task.delay(duration * 0.6, function()
+		local fade = TweenInfo.new(duration * 0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		for _, obj in ipairs({ main, shadow }) do TweenService:Create(obj, fade, { TextTransparency = 1 }):Play() end
+		for _, obj in ipairs({ mainStroke, shadowStroke }) do TweenService:Create(obj, fade, { Transparency = 1 }):Play() end
+		TweenService:Create(scale, fade, { Scale = 0.6 }):Play()
 	end)
 	Debris:AddItem(anchor, duration + 0.1)
 end
@@ -207,41 +236,161 @@ local function button(parent, text, color, pos, size)
 	return b
 end
 
--- статистика
-local panel = Instance.new("Frame")
-panel.Position = UDim2.new(0.015, 0, 0.3, 0)
-panel.Size = UDim2.new(0.19, 0, 0.26, 0)
-panel.BackgroundColor3 = Color3.fromRGB(25, 25, 40)
-panel.BackgroundTransparency = 0.25
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0.08, 0)
-local panelStroke = Instance.new("UIStroke")
-panelStroke.Thickness = 3
-panelStroke.Color = Color3.fromRGB(255, 255, 255)
-panelStroke.Transparency = 0.6
-panelStroke.Parent = panel
-local list = Instance.new("UIListLayout")
-list.Padding = UDim.new(0.03, 0)
-list.Parent = panel
-local panelPad = Instance.new("UIPadding")
-panelPad.PaddingLeft = UDim.new(0.06, 0)
-panelPad.PaddingTop = UDim.new(0.05, 0)
-panelPad.Parent = panel
-local constraint = Instance.new("UISizeConstraint")
-constraint.MinSize = Vector2.new(170, 130)
-constraint.Parent = panel
-panel.Parent = gui
+-- панель слева: «таблетки» со значком в кружке, как в симуляторах
+local DARK = Color3.fromRGB(20, 16, 34)
+local function corner(obj, r) Instance.new("UICorner", obj).CornerRadius = r or UDim.new(1, 0) end
+local function outline(obj, th, col)
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Thickness = th or 3
+	s.Color = col or DARK
+	s.Parent = obj
+	return s
+end
+local function vgrad(obj, top, bottom)
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(top or Color3.new(1, 1, 1), bottom or Color3.fromRGB(185, 185, 200))
+	g.Rotation = 90
+	g.Parent = obj
+	return g
+end
+local function iconBubble(parent, icon, color, size, pos)
+	local c = Instance.new("Frame")
+	c.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	c.Size = size
+	c.Position = pos
+	c.BackgroundColor3 = color
+	c.ZIndex = 3
+	corner(c)
+	outline(c, 3)
+	vgrad(c, Color3.new(1, 1, 1), Color3.fromRGB(170, 170, 170))
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.new(0.8, 0, 0.8, 0)
+	t.Position = UDim2.new(0.1, 0, 0.1, 0)
+	t.Text = icon
+	t.Font = FONT
+	t.TextScaled = true
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.ZIndex = 4
+	local st = Instance.new("UIStroke")
+	st.Thickness = 2
+	st.Color = DARK
+	st.Parent = t
+	t.Parent = c
+	c.Parent = parent
+	return c, t
+end
+local function statPill(y, icon, iconColor, textColor)
+	local pill = Instance.new("Frame")
+	pill.Position = UDim2.new(0.028, 0, y, 0)
+	pill.Size = UDim2.new(0.17, 0, 0.062, 0)
+	pill.BackgroundColor3 = Color3.fromRGB(38, 34, 62)
+	pill.BackgroundTransparency = 0.05
+	corner(pill)
+	outline(pill, 3)
+	vgrad(pill, Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 150, 175))
+	local sc = Instance.new("UISizeConstraint")
+	sc.MinSize = Vector2.new(150, 36)
+	sc.Parent = pill
+	iconBubble(pill, icon, iconColor, UDim2.new(1.3, 0, 1.3, 0), UDim2.new(0, -18, -0.15, 0))
+	local l = label(pill, { Size = UDim2.new(0.72, 0, 0.78, 0), Position = UDim2.new(0.25, 0, 0.11, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = textColor, ZIndex = 2 })
+	pill.Parent = gui
+	return l, withScale(pill), pill
+end
+local moneyLabel, moneyScale = statPill(0.3, "$", Color3.fromRGB(255, 196, 40), Color3.fromRGB(130, 255, 120))
+local incomeLabel = label(gui, { Position = UDim2.new(0.05, 0, 0.368, 0), Size = UDim2.new(0.14, 0, 0.034, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(190, 255, 170) })
+local powerLabel, powerScale = statPill(0.42, "⛏", Color3.fromRGB(80, 160, 255), Color3.fromRGB(170, 220, 255))
+local speedLabel, speedScale = statPill(0.51, "⚡", Color3.fromRGB(255, 150, 30), Color3.fromRGB(255, 225, 110))
 
-local moneyLabel = label(panel, { Size = UDim2.new(0.94, 0, 0.22, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(120, 255, 120) })
-local moneyScale = withScale(moneyLabel)
-local incomeLabel = label(panel, { Size = UDim2.new(0.94, 0, 0.18, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(190, 255, 190) })
-local powerLabel = label(panel, { Size = UDim2.new(0.94, 0, 0.2, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(150, 210, 255) })
-local speedLabel = label(panel, { Size = UDim2.new(0.94, 0, 0.2, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(255, 220, 110) })
-local speedScale = withScale(speedLabel)
-
-local upgradeBtn = button(gui, "", Color3.fromRGB(60, 190, 80), UDim2.new(0.3, 0, 0.86, 0), UDim2.new(0.2, 0, 0.09, 0))
-local autoBtn = button(gui, "Авто-удар: ВЫКЛ", Color3.fromRGB(110, 110, 120), UDim2.new(0.52, 0, 0.86, 0), UDim2.new(0.18, 0, 0.09, 0))
-local dropBtn = button(gui, "Бросить питомца", Color3.fromRGB(220, 60, 60), UDim2.new(0.41, 0, 0.75, 0), UDim2.new(0.18, 0, 0.08, 0))
+-- большие «объёмные» кнопки: тень снизу, блик сверху, значок, две строки текста
+local function bigButton(parent, pos, size, color, icon, title)
+	local root = Instance.new("TextButton")
+	root.Text = ""
+	root.AutoButtonColor = false
+	root.BackgroundTransparency = 1
+	root.Position = pos
+	root.Size = size
+	local shadow = Instance.new("Frame")
+	shadow.Size = UDim2.new(1, 0, 1, 0)
+	shadow.Position = UDim2.new(0, 0, 0.12, 0)
+	shadow.BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.45)
+	corner(shadow, UDim.new(0.3, 0))
+	outline(shadow, 3)
+	shadow.Parent = root
+	local face = Instance.new("Frame")
+	face.Size = UDim2.new(1, 0, 1, 0)
+	face.BackgroundColor3 = color
+	face.ClipsDescendants = true
+	face.ZIndex = 2
+	corner(face, UDim.new(0.3, 0))
+	outline(face, 3)
+	vgrad(face, Color3.new(1, 1, 1), Color3.fromRGB(195, 195, 195))
+	face.Parent = root
+	local gloss = Instance.new("Frame")
+	gloss.Size = UDim2.new(0.94, 0, 0.36, 0)
+	gloss.Position = UDim2.new(0.03, 0, 0.07, 0)
+	gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	gloss.BackgroundTransparency = 0.72
+	gloss.ZIndex = 3
+	corner(gloss, UDim.new(0.5, 0))
+	gloss.Parent = face
+	local shine = Instance.new("Frame")      -- пробегающий блик
+	shine.Size = UDim2.new(0.12, 0, 2, 0)
+	shine.Position = UDim2.new(-0.3, 0, -0.5, 0)
+	shine.Rotation = 20
+	shine.BackgroundColor3 = Color3.new(1, 1, 1)
+	shine.BackgroundTransparency = 0.6
+	shine.BorderSizePixel = 0
+	shine.ZIndex = 4
+	shine.Parent = face
+	iconBubble(face, icon, color:Lerp(Color3.new(0, 0, 0), 0.25), UDim2.new(0.72, 0, 0.72, 0), UDim2.new(0.04, 0, 0.14, 0))
+	local titleL = label(face, { Size = UDim2.new(0.7, 0, 0.46, 0), Position = UDim2.new(0.27, 0, 0.1, 0), TextXAlignment = Enum.TextXAlignment.Left, Text = title, ZIndex = 5 })
+	local subL = label(face, { Size = UDim2.new(0.7, 0, 0.34, 0), Position = UDim2.new(0.27, 0, 0.56, 0), TextXAlignment = Enum.TextXAlignment.Left, Text = "", ZIndex = 5, TextColor3 = Color3.fromRGB(255, 240, 150) })
+	local sc = withScale(root)
+	root.MouseEnter:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1.05 }):Play() end)
+	root.MouseLeave:Connect(function()
+		TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1 }):Play()
+		face.Position = UDim2.new(0, 0, 0, 0)
+	end)
+	root.MouseButton1Down:Connect(function() face.Position = UDim2.new(0, 0, 0.1, 0) end)
+	root.MouseButton1Up:Connect(function()
+		TweenService:Create(face, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0, 0, 0, 0) }):Play()
+	end)
+	root.Parent = parent
+	local b = { root = root, face = face, shadow = shadow, title = titleL, sub = subL, shine = shine, scale = sc }
+	function b.setColor(c)
+		face.BackgroundColor3 = c
+		shadow.BackgroundColor3 = c:Lerp(Color3.new(0, 0, 0), 0.45)
+	end
+	return b
+end
+local GREEN, GRAY = Color3.fromRGB(70, 200, 80), Color3.fromRGB(120, 120, 135)
+local upgrade = bigButton(gui, UDim2.new(0.27, 0, 0.845, 0), UDim2.new(0.23, 0, 0.1, 0), GREEN, "⛏", "УЛУЧШИТЬ КИРКУ")
+local auto = bigButton(gui, UDim2.new(0.52, 0, 0.845, 0), UDim2.new(0.21, 0, 0.1, 0), GRAY, "⚔", "АВТО-УДАР")
+local drop = bigButton(gui, UDim2.new(0.4, 0, 0.72, 0), UDim2.new(0.2, 0, 0.09, 0), Color3.fromRGB(225, 60, 60), "✋", "БРОСИТЬ")
+drop.sub.Text = "питомец убежит"
+local upgradeBtn, autoBtn, dropBtn = upgrade.root, auto.root, drop.root
 dropBtn.Visible = false
+-- переключатель на кнопке авто-удара
+local track = Instance.new("Frame")
+track.Size = UDim2.new(0.2, 0, 0.36, 0)
+track.Position = UDim2.new(0.76, 0, 0.58, 0)
+track.BackgroundColor3 = Color3.fromRGB(60, 55, 70)
+track.ZIndex = 5
+corner(track)
+outline(track, 2)
+track.Parent = auto.face
+local knob = Instance.new("Frame")
+knob.SizeConstraint = Enum.SizeConstraint.RelativeYY
+knob.Size = UDim2.new(1, 0, 1, 0)
+knob.BackgroundColor3 = Color3.new(1, 1, 1)
+knob.ZIndex = 6
+corner(knob)
+outline(knob, 2)
+knob.Parent = track
+auto.sub.Text = "выключен"
+auto.sub.Size = UDim2.new(0.48, 0, 0.34, 0)
 
 -- красная виньетка по краям
 local vignette = Instance.new("Frame")
@@ -355,24 +504,29 @@ local money = stats:WaitForChild("Деньги")
 local power = stats:WaitForChild("Сила")
 local speed = stats:WaitForChild("Скорость")
 local lastMoney = money.Value
+local shownMoney = money.Value
+local function nextPowerOf(p) return p + math.max(1, math.floor(p * 0.25)) end
 local function refreshStats()
-	moneyLabel.Text = "$ " .. fmt(money.Value)
 	incomeLabel.Text = "+$" .. fmt(player:GetAttribute("Income") or 0) .. " в секунду"
-	powerLabel.Text = "Сила кирки: " .. fmt(power.Value)
-	speedLabel.Text = "Скорость: " .. fmt(speed.Value)
+	powerLabel.Text = "Сила " .. fmt(power.Value)
+	speedLabel.Text = "Скорость " .. fmt(speed.Value)
 	local cost = upgradeCost(power.Value)
-	upgradeBtn.Text = "Улучшить кирку  $" .. fmt(cost)
-	upgradeBtn.BackgroundColor3 = money.Value >= cost and Color3.fromRGB(60, 190, 80) or Color3.fromRGB(110, 110, 120)
+	local can = money.Value >= cost
+	upgrade.sub.Text = "$" .. fmt(cost) .. "   Сила " .. fmt(power.Value) .. " → " .. fmt(nextPowerOf(power.Value))
+	upgrade.sub.TextColor3 = can and Color3.fromRGB(255, 240, 150) or Color3.fromRGB(255, 150, 150)
+	upgrade.setColor(can and GREEN or GRAY)
+	upgrade.canAfford = can
 end
 money.Changed:Connect(function()
-	if money.Value > lastMoney then bounce(moneyScale, 1.15) end
+	if money.Value > lastMoney then bounce(moneyScale, 1.12) end
 	lastMoney = money.Value
 	refreshStats()
 end)
-power.Changed:Connect(refreshStats)
+power.Changed:Connect(function() bounce(powerScale, 1.25) refreshStats() end)
 speed.Changed:Connect(function() bounce(speedScale, 1.2) refreshStats() end)
 player:GetAttributeChangedSignal("Income"):Connect(refreshStats)
 refreshStats()
+moneyLabel.Text = "$" .. fmt(money.Value)
 
 upgradeBtn.MouseButton1Click:Connect(function() R.Upgrade:FireServer() end)
 dropBtn.MouseButton1Click:Connect(function() R.Drop:FireServer() end)
@@ -412,8 +566,10 @@ if player.Character then watch(player.Character) end
 local autoOn = false
 autoBtn.MouseButton1Click:Connect(function()
 	autoOn = not autoOn
-	autoBtn.Text = autoOn and "Авто-удар: ВКЛ" or "Авто-удар: ВЫКЛ"
-	autoBtn.BackgroundColor3 = autoOn and Color3.fromRGB(240, 170, 30) or Color3.fromRGB(110, 110, 120)
+	auto.sub.Text = autoOn and "включён" or "выключен"
+	auto.setColor(autoOn and Color3.fromRGB(245, 165, 30) or GRAY)
+	TweenService:Create(knob, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Position = autoOn and UDim2.new(1, -knob.AbsoluteSize.X, 0, 0) or UDim2.new(0, 0, 0, 0) }):Play()
+	TweenService:Create(track, TweenInfo.new(0.2), { BackgroundColor3 = autoOn and Color3.fromRGB(80, 230, 100) or Color3.fromRGB(60, 55, 70) }):Play()
 end)
 task.spawn(function()
 	while true do
@@ -474,49 +630,95 @@ end)
 ---------------------------------------------------------------------
 -- СТРАЖ (модель строится здесь и анимируется по позиции с сервера)
 ---------------------------------------------------------------------
-local guard = { parts = {}, legs = {}, wings = {}, headParts = {}, bodyParts = {}, phase = 0, roar = -10, wasChasing = false }
+local guard = { legs = {}, wings = {}, headParts = {}, bodyParts = {}, tail = {}, phase = 0, roar = -10, wasChasing = false }
 do
-	local dark = Color3.fromRGB(60, 35, 90)
-	local function gp(size, color, material)
-		return fxPart({ Size = size, Color = color, Material = material or Enum.Material.SmoothPlastic, CFrame = CFrame.new(0, -500, 0) })
+	local dark = Color3.fromRGB(62, 36, 92)
+	local mid = Color3.fromRGB(92, 56, 130)
+	local glow = Color3.fromRGB(160, 80, 240)
+	local bone = Color3.fromRGB(240, 230, 210)
+	local function gp(size, color, material, transparency)
+		local p = fxPart({ Size = size, Color = color, Material = material or Enum.Material.SmoothPlastic, CFrame = CFrame.new(0, -500, 0) })
+		p.Transparency = transparency or 0
+		return p
 	end
-	-- тело (смещения относительно центра тела)
-	table.insert(guard.bodyParts, { p = gp(Vector3.new(9, 6, 11), dark), off = CFrame.new(0, 0, 0) })
-	table.insert(guard.bodyParts, { p = gp(Vector3.new(7, 1, 9), Color3.fromRGB(130, 60, 200), Enum.Material.Neon), off = CFrame.new(0, 3.2, 0) })
-	table.insert(guard.bodyParts, { p = gp(Vector3.new(2, 2, 5), dark), off = CFrame.new(0, 1, 7) * CFrame.Angles(math.rad(25), 0, 0) })
-	-- голова (смещения относительно центра головы)
-	table.insert(guard.headParts, { p = gp(Vector3.new(7, 6, 6), dark), off = CFrame.new(0, 0, 0) })
-	local eyeL = gp(Vector3.new(1.4, 1, 0.3), Color3.fromRGB(255, 40, 40), Enum.Material.Neon)
-	local eyeR = gp(Vector3.new(1.4, 1, 0.3), Color3.fromRGB(255, 40, 40), Enum.Material.Neon)
-	table.insert(guard.headParts, { p = eyeL, off = CFrame.new(-1.6, 1, -3.1) })
-	table.insert(guard.headParts, { p = eyeR, off = CFrame.new(1.6, 1, -3.1) })
-	table.insert(guard.headParts, { p = gp(Vector3.new(5, 1, 1), Color3.new(1, 1, 1)), off = CFrame.new(0, -1.7, -3.1) })
-	table.insert(guard.headParts, { p = gp(Vector3.new(1, 3.5, 1), Color3.fromRGB(230, 220, 200)), off = CFrame.new(-2.6, 4, 0) * CFrame.Angles(0, 0, math.rad(20)) })
-	table.insert(guard.headParts, { p = gp(Vector3.new(1, 3.5, 1), Color3.fromRGB(230, 220, 200)), off = CFrame.new(2.6, 4, 0) * CFrame.Angles(0, 0, math.rad(-20)) })
-	guard.eyes = { eyeL, eyeR }
+	local function add(list, size, color, off, material, transparency)
+		local p = gp(size, color, material, transparency)
+		table.insert(list, { p = p, off = off })
+		return p
+	end
+	local B, H = guard.bodyParts, guard.headParts
+	-- тело: туловище, светящийся хребет, светлое брюхо, шипы на спине, шея
+	add(B, Vector3.new(9, 6, 11), dark, CFrame.new())
+	add(B, Vector3.new(6.6, 0.6, 8.6), Color3.fromRGB(170, 140, 200), CFrame.new(0, -3.1, -0.4))
+	add(B, Vector3.new(3, 0.8, 9.4), glow, CFrame.new(0, 3.05, 0), Enum.Material.Neon)
+	for k = 0, 3 do
+		local s = 2 - k * 0.3
+		add(B, Vector3.new(s, s, s), glow, CFrame.new(0, 3.6, -3.6 + k * 2.6) * CFrame.Angles(math.rad(45), 0, 0), Enum.Material.Neon)
+	end
+	add(B, Vector3.new(5, 4.5, 4.5), dark, CFrame.new(0, 2.2, -5.8) * CFrame.Angles(math.rad(-25), 0, 0))
+	-- голова: морда, зубы, ноздри, жёлтые глаза со зрачком-щёлкой, злые брови, рога
+	add(H, Vector3.new(7, 5.6, 6), dark, CFrame.new())
+	add(H, Vector3.new(5.4, 2.6, 3.4), mid, CFrame.new(0, -1.3, -4.1))
+	for k = -2, 2 do
+		add(H, Vector3.new(0.6, 0.9, 0.6), bone, CFrame.new(k * 1.05, -3.0, -5.3) * CFrame.Angles(0, math.rad(45), 0))
+	end
+	for _, nx in ipairs({ -1, 1 }) do
+		add(H, Vector3.new(0.6, 0.45, 0.2), Color3.fromRGB(25, 10, 30), CFrame.new(nx * 1.1, -0.45, -5.82))
+	end
+	local pupils = {}
+	for _, side in ipairs({ -1, 1 }) do
+		add(H, Vector3.new(2, 1.4, 0.3), Color3.fromRGB(255, 215, 60), CFrame.new(side * 1.8, 1.0, -3.05), Enum.Material.Neon)
+		table.insert(pupils, add(H, Vector3.new(0.45, 1.2, 0.35), Color3.fromRGB(220, 20, 30), CFrame.new(side * 1.75, 1.0, -3.12), Enum.Material.Neon))
+		add(H, Vector3.new(2.6, 0.6, 0.6), Color3.fromRGB(35, 15, 50), CFrame.new(side * 1.8, 2.05, -3.1) * CFrame.Angles(0, 0, side * 0.38))
+		add(H, Vector3.new(1.4, 3.2, 1.4), bone, CFrame.new(side * 2.6, 3.8, 0.6) * CFrame.Angles(math.rad(-20), 0, -side * 0.45))
+		add(H, Vector3.new(0.9, 2.4, 0.9), bone, CFrame.new(side * 3.6, 5.7, 1.5) * CFrame.Angles(math.rad(-45), 0, -side * 0.75))
+		add(H, Vector3.new(0.4, 1.6, 1.4), mid, CFrame.new(side * 3.7, 1.2, 0.6) * CFrame.Angles(0, 0, -side * 0.6))
+	end
+	guard.jaw = gp(Vector3.new(5, 1, 3.2), dark)
+	guard.jawTeeth = {}
+	for k = -1, 1, 2 do table.insert(guard.jawTeeth, gp(Vector3.new(0.6, 0.8, 0.6), bone)) end
+	guard.eyes = pupils
 	local eyeLight = Instance.new("PointLight")
-	eyeLight.Color = Color3.fromRGB(255, 40, 40)
-	eyeLight.Range = 14
+	eyeLight.Color = Color3.fromRGB(255, 60, 40)
+	eyeLight.Range = 16
 	eyeLight.Brightness = 0
-	eyeLight.Parent = eyeL
+	eyeLight.Parent = pupils[1]
 	guard.eyeLight = eyeLight
-	-- ноги: front-left и back-right шагают вместе
+	-- ноги с ступнями и когтями
 	for _, lx in ipairs({ -3, 3 }) do
 		for _, lz in ipairs({ -3, 5 }) do
 			local sign = ((lx < 0) == (lz < 0)) and 1 or -1
-			table.insert(guard.legs, { p = gp(Vector3.new(2.4, 4, 2.4), dark), hip = CFrame.new(lx, 4, lz), sign = sign })
+			local leg = { parts = {}, hip = CFrame.new(lx, 4, lz), sign = sign }
+			add(leg.parts, Vector3.new(2.8, 4.2, 2.8), dark, CFrame.new())
+			add(leg.parts, Vector3.new(3.2, 1, 3.8), mid, CFrame.new(0, -1.9, -0.4))
+			for k = -1, 1 do
+				add(leg.parts, Vector3.new(0.55, 0.6, 0.8), bone, CFrame.new(k * 1, -2.05, -2.6))
+			end
+			table.insert(guard.legs, leg)
 		end
 	end
+	-- крылья: кость, перепонка, «пальцы»
 	for _, side in ipairs({ -1, 1 }) do
-		table.insert(guard.wings, { p = gp(Vector3.new(0.6, 6, 8), Color3.fromRGB(130, 60, 200), Enum.Material.Neon), side = side })
+		local w = { parts = {}, side = side }
+		add(w.parts, Vector3.new(0.7, 7.5, 0.7), dark, CFrame.new(0, 3.7, -3.2))
+		add(w.parts, Vector3.new(0.3, 6.6, 7.4), glow, CFrame.new(0, 3.4, 0.4), Enum.Material.Neon, 0.25)
+		add(w.parts, Vector3.new(0.45, 6.6, 0.45), dark, CFrame.new(0, 3.3, 0.6) * CFrame.Angles(math.rad(20), 0, 0))
+		add(w.parts, Vector3.new(0.45, 6, 0.45), dark, CFrame.new(0, 3, 3.4) * CFrame.Angles(math.rad(35), 0, 0))
+		table.insert(guard.wings, w)
 	end
+	-- хвост из сегментов с шипом на конце
+	for k = 1, 4 do
+		local s = 3.2 - k * 0.55
+		table.insert(guard.tail, { p = gp(Vector3.new(s, s, 3), dark), len = 2.7 })
+	end
+	guard.tailTip = gp(Vector3.new(1.4, 1.4, 1.4), glow, Enum.Material.Neon)
 	-- надпись над головой
-	local tagAnchor = guard.headParts[1].p
 	local tag = Instance.new("BillboardGui")
 	tag.Size = UDim2.new(0, 160, 0, 60)
-	tag.StudsOffset = Vector3.new(0, 7, 0)
+	tag.StudsOffset = Vector3.new(0, 8, 0)
 	tag.MaxDistance = 200
-	tag.Parent = tagAnchor
+	tag.LightInfluence = 0
+	tag.Parent = H[1].p
 	guard.tag = label(tag, { Size = UDim2.new(1, 0, 1, 0), Text = "Zzz", TextColor3 = Color3.fromRGB(200, 200, 255) })
 end
 local guardRoot = world:WaitForChild("GuardianRoot", 30)
@@ -538,23 +740,40 @@ local function updateGuard(dt, t)
 	guard.phase = guard.phase + dt * stepSpeed
 	local swing = moving and math.sin(guard.phase) * 0.6 or 0
 	local bob = moving and math.abs(math.sin(guard.phase)) * 0.7 or math.sin(t * 2) * 0.15
+	local breathe = 1 + math.sin(t * 2.2) * 0.02
 	local roarK = math.clamp(1 - (t - guard.roar) / 1.0, 0, 1)
 	local headTilt = -0.5 * math.sin(roarK * math.pi)
 	if chasing then headTilt = headTilt + math.sin(guard.phase * 2) * 0.06 end
+	local lean = chasing and moving and 0.12 or 0
 
 	local base = guard.cf
-	local bodyCF = base * CFrame.new(0, 7 + bob, 1)
+	local bodyCF = base * CFrame.new(0, 7 + bob, 1) * CFrame.Angles(lean, 0, math.sin(guard.phase) * 0.04)
 	for _, bp in ipairs(guard.bodyParts) do bp.p.CFrame = bodyCF * bp.off end
-	local headCF = base * CFrame.new(0, 10 + bob * 1.2, -6) * CFrame.Angles(headTilt, 0, 0)
+	local headCF = base * CFrame.new(0, 10.4 + bob * 1.2 - lean * 4, -7) * CFrame.Angles(headTilt, math.sin(t * 0.7) * (chasing and 0 or 0.25), 0)
 	for _, hp in ipairs(guard.headParts) do hp.p.CFrame = headCF * hp.off end
+	-- пасть: приоткрыта в погоне, широко раскрыта при рыке
+	local jawOpen = 0.1 + (chasing and 0.25 + math.abs(math.sin(t * 6)) * 0.15 or 0) + roarK * 0.6
+	local jawCF = headCF * CFrame.new(0, -2.7, -2.6) * CFrame.Angles(jawOpen, 0, 0) * CFrame.new(0, -0.4, -1.5)
+	guard.jaw.CFrame = jawCF
+	guard.jawTeeth[1].CFrame = jawCF * CFrame.new(-1.6, 0.8, -1.2)
+	guard.jawTeeth[2].CFrame = jawCF * CFrame.new(1.6, 0.8, -1.2)
 	for _, leg in ipairs(guard.legs) do
-		leg.p.CFrame = base * leg.hip * CFrame.new(0, bob * 0.3, 0) * CFrame.Angles(swing * leg.sign, 0, 0) * CFrame.new(0, -2, 0)
+		local legCF = base * leg.hip * CFrame.new(0, bob * 0.3, 0) * CFrame.Angles(swing * leg.sign, 0, 0) * CFrame.new(0, -2, 0)
+		for _, lp in ipairs(leg.parts) do lp.p.CFrame = legCF * lp.off end
 	end
 	local flap = math.sin(t * (chasing and 12 or 2.5)) * (chasing and 0.55 or 0.15)
 	for _, w in ipairs(guard.wings) do
-		w.p.CFrame = base * CFrame.new(w.side * 4.4, 9 + bob, 2) * CFrame.Angles(0, 0, -w.side * (0.7 + flap)) * CFrame.new(0, 3, 0)
+		local wingCF = bodyCF * CFrame.new(w.side * 4.4, 2 * breathe, 1) * CFrame.Angles(0, 0, -w.side * (0.7 + flap))
+		for _, wp in ipairs(w.parts) do wp.p.CFrame = wingCF * wp.off end
 	end
-	guard.eyeLight.Brightness = chasing and (2 + math.sin(t * 10)) or 0
+	local cf = bodyCF * CFrame.new(0, 0.8, 5.4)
+	for i, seg in ipairs(guard.tail) do
+		cf = cf * CFrame.Angles(math.rad(-7), math.sin(t * (chasing and 9 or 2.5) - i * 0.7) * 0.28, 0) * CFrame.new(0, 0, seg.len / 2)
+		seg.p.CFrame = cf
+		cf = cf * CFrame.new(0, 0, seg.len / 2)
+	end
+	guard.tailTip.CFrame = cf * CFrame.new(0, 0, 0.6) * CFrame.Angles(math.rad(45), 0, math.rad(45))
+	guard.eyeLight.Brightness = chasing and (2 + math.sin(t * 10)) or 0.4
 	guard.tag.Text = chasing and "!!!" or "Zzz"
 	guard.tag.TextColor3 = chasing and Color3.fromRGB(255, 60, 60) or Color3.fromRGB(200, 200, 255)
 
@@ -613,7 +832,7 @@ task.spawn(function()
 	task.wait(1)
 	for _, s in ipairs(folder:GetChildren()) do
 		local bz = s:GetAttribute("BeltZ") or s.Position.Z
-		table.insert(stripes, { p = s, x = s:GetAttribute("BeltX") or s.Position.X, bz = bz, off = s.Position.Z - bz, y = s.Position.Y })
+		table.insert(stripes, { p = s, x = s:GetAttribute("BeltX") or s.Position.X, bz = bz, off = s.Position.Z - bz, y = s.Position.Y, len = s:GetAttribute("BeltLen") or 24 })
 	end
 end)
 
@@ -688,9 +907,16 @@ local function buildPet(def, scale)
 	local body = piece(Vector3.new(2, 1.8, 2.6), CFrame.new(0, 0, 0), def.body)
 	model.PrimaryPart = body
 	piece(Vector3.new(1.8, 1.6, 1.6), CFrame.new(0, 1.2, -1.2), def.body)
-	piece(Vector3.new(0.3, 0.45, 0.1), CFrame.new(-0.45, 1.35, -2.03), Color3.new(0, 0, 0))
-	piece(Vector3.new(0.3, 0.45, 0.1), CFrame.new(0.45, 1.35, -2.03), Color3.new(0, 0, 0))
+	-- мордочка: большие глаза с бликом, румянец, носик, светлое пузико
+	for _, ex in ipairs({ -0.45, 0.45 }) do
+		piece(Vector3.new(0.52, 0.6, 0.06), CFrame.new(ex, 1.38, -2.02), Color3.new(1, 1, 1))
+		piece(Vector3.new(0.36, 0.48, 0.06), CFrame.new(ex - ex * 0.08, 1.33, -2.05), Color3.fromRGB(25, 20, 30))
+		piece(Vector3.new(0.13, 0.13, 0.05), CFrame.new(ex + 0.07, 1.48, -2.09), Color3.new(1, 1, 1))
+		piece(Vector3.new(0.34, 0.16, 0.05), CFrame.new(ex * 1.6, 1.0, -2.02), Color3.fromRGB(255, 140, 160))
+	end
 	piece(Vector3.new(0.8, 0.5, 0.3), CFrame.new(0, 0.85, -2.1), def.accent)
+	piece(Vector3.new(0.3, 0.2, 0.08), CFrame.new(0, 1.03, -2.27), Color3.fromRGB(60, 35, 40))
+	piece(Vector3.new(1.3, 0.9, 0.06), CFrame.new(0, -0.35, -1.32), def.body:Lerp(Color3.new(1, 1, 1), 0.55))
 	for _, lx in ipairs({ -0.65, 0.65 }) do
 		for _, lz in ipairs({ -0.85, 0.85 }) do
 			piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
@@ -931,6 +1157,44 @@ R.Reveal.OnClientEvent:Connect(function(def, chance, rarityName, rarityColor, ne
 end)
 
 ---------------------------------------------------------------------
+-- ПРОДАВЕЦ, ОРЕОЛ ЯИЦ, УЛУЧШЕНИЕ КИРКИ
+---------------------------------------------------------------------
+local keeperArm, keeperArmBase
+task.spawn(function()
+	local keeper = world:WaitForChild("Shopkeeper", 30)
+	local arm = keeper and keeper:WaitForChild("RightArm", 10)
+	if arm then keeperArm, keeperArmBase = arm, arm.CFrame end
+end)
+
+-- вокруг каждого яйца кружатся светящиеся кристаллики
+local halos = {}
+task.spawn(function()
+	for i = 1, 2 do
+		while not eggAnim[i] do task.wait(0.5) end
+		local a = eggAnim[i]
+		local list = {}
+		for k = 1, 10 do
+			local p = fxPart({ Size = Vector3.new(0.6, 0.6, 0.6), Color = a.shell.Color:Lerp(Color3.new(1, 1, 1), 0.3), Material = Enum.Material.Neon })
+			table.insert(list, { p = p, a0 = k * math.pi / 5, h = (k % 3) * 1.2 - 1 })
+		end
+		halos[i] = list
+	end
+end)
+
+R.Upgraded.OnClientEvent:Connect(function(newPower)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if root then
+		popup3D(root.Position + Vector3.new(0, 4, 0), "КИРКА УЛУЧШЕНА!", Color3.fromRGB(120, 220, 255), 230, 5, 1.4)
+		debrisBurst(root.Position + Vector3.new(0, 2, 0), Color3.fromRGB(255, 220, 80), 14, 22, 0.5)
+		local ring = fxPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 2, 2), CFrame = CFrame.new(root.Position - Vector3.new(0, 2.8, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(120, 220, 255), Material = Enum.Material.Neon })
+		TweenService:Create(ring, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.3, 18, 18), Transparency = 1 }):Play()
+		Debris:AddItem(ring, 0.7)
+	end
+	playSound(SND_PING, 0.6, 1.3)
+end)
+
+---------------------------------------------------------------------
 -- ГЛАВНЫЙ ЦИКЛ АНИМАЦИЙ
 ---------------------------------------------------------------------
 RunService.RenderStepped:Connect(function(dt)
@@ -953,6 +1217,45 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	updateGuard(dt, t)
+
+	-- деньги «докручиваются» до нового значения
+	shownMoney = shownMoney + (money.Value - shownMoney) * math.min(1, dt * 8)
+	if math.abs(money.Value - shownMoney) < 1 then shownMoney = money.Value end
+	moneyLabel.Text = "$" .. fmt(math.floor(shownMoney + 0.5))
+
+	-- блик пробегает по кнопкам; доступное улучшение мягко пульсирует
+	local sweep = (t * 0.6) % 1.6
+	upgrade.shine.Position = UDim2.new(sweep - 0.3, 0, -0.5, 0)
+	upgrade.shine.Visible = upgrade.canAfford == true
+	auto.shine.Position = UDim2.new(((t * 0.6 + 0.8) % 1.6) - 0.3, 0, -0.5, 0)
+	auto.shine.Visible = autoOn
+	if upgrade.canAfford and upgrade.scale.Scale < 1.02 then
+		upgrade.root.Rotation = math.sin(t * 3) * 1.5
+	else
+		upgrade.root.Rotation = 0
+	end
+
+	-- продавец машет рукой каждые 4 секунды
+	if keeperArm then
+		local w = (t % 4) < 1.6 and (2.6 + math.sin(t * 9) * 0.35) or 0
+		keeperArm.CFrame = keeperArmBase * CFrame.new(0, 1, 0) * CFrame.Angles(0, 0, w) * CFrame.new(0, -1, 0)
+	end
+
+	-- кристаллики вокруг яиц
+	for i, list in pairs(halos) do
+		local a = eggAnim[i]
+		local visible = a and a.shell.Transparency < 0.5
+		for _, h in ipairs(list) do
+			if visible then
+				local ang = h.a0 + t * 1.2
+				h.p.Transparency = 0
+				h.p.CFrame = CFrame.new(a.base.Position + Vector3.new(math.cos(ang) * 5.2, h.h + math.sin(t * 2 + h.a0) * 0.6, math.sin(ang) * 5.2))
+					* CFrame.Angles(t * 2, t * 3, math.rad(45))
+			else
+				h.p.Transparency = 1
+			end
+		end
+	end
 
 	-- питомцы на базах: прыжки и покачивание (только рядом с камерой)
 	for model, a in pairs(displayAnim) do
@@ -978,7 +1281,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 	-- полосы беговых дорожек
 	for _, s in ipairs(stripes) do
-		local off = ((s.off + 12 - t * 16) % 24) - 12
+		local off = ((s.off + s.len / 2 - t * 14) % s.len) - s.len / 2
 		s.p.CFrame = CFrame.new(s.x, s.y, s.bz + off)
 	end
 

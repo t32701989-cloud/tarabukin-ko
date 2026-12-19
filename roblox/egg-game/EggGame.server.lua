@@ -112,7 +112,7 @@ if oldRemotes then oldRemotes:Destroy() end
 local remoteFolder = Instance.new("Folder")
 remoteFolder.Name = "EggRemotes"
 local remotes = {}
-for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain" }) do
+for _, name in ipairs({ "Hit", "Upgrade", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded" }) do
 	local r = Instance.new("RemoteEvent")
 	r.Name = name
 	r.Parent = remoteFolder
@@ -324,7 +324,7 @@ end
 local spawn = Instance.new("SpawnLocation")
 spawn.Anchored = true
 spawn.Size = Vector3.new(10, 0.5, 10)
-spawn.Position = Vector3.new(0, 0.45, -60)
+spawn.Position = Vector3.new(0, 0.45, -22)
 spawn.Color = Color3.fromRGB(255, 255, 255)
 spawn.Material = Enum.Material.Neon
 spawn.Transparency = 0.3
@@ -333,54 +333,259 @@ spawn.Duration = 0
 spawn.CanCollide = false
 spawn.Parent = MAP
 
--- Беговые дорожки (светящиеся, как в видео)
+-- Беговые дорожки: настоящие тренажёры, 4 штуки в ряд (лента едет назад, бежать надо вперёд к пульту)
 local treadmills = {}
 local stripeFolder = Instance.new("Folder")
 stripeFolder.Name = "TreadStripes"
 stripeFolder.Parent = MAP
-for _, x in ipairs({ -22, 22 }) do
+local TREAD_BODY = Color3.fromRGB(235, 237, 242)
+local TREAD_DARK = Color3.fromRGB(45, 47, 55)
+local TREAD_ACCENT = { Color3.fromRGB(255, 90, 70), Color3.fromRGB(60, 160, 255), Color3.fromRGB(60, 160, 255), Color3.fromRGB(255, 90, 70) }
+local BELT_LEN = 18
+for ti, x in ipairs({ -28, -16, 16, 28 }) do
 	local cz = -36
-	newPart({ Name = "TreadmillFrame", Size = Vector3.new(10, 1.4, 26), Position = Vector3.new(x, 0.7, cz), Color = Color3.fromRGB(55, 55, 65), Material = Enum.Material.DiamondPlate })
-	deco({ Name = "TreadmillGlow", Size = Vector3.new(11, 0.5, 27), Position = Vector3.new(x, 0.3, cz), Color = Color3.fromRGB(255, 150, 30), Material = Enum.Material.Neon })
-	local belt = newPart({ Name = "TreadmillBelt", Size = Vector3.new(8, 0.3, 24), Position = Vector3.new(x, 1.5, cz), Color = Color3.fromRGB(25, 25, 30), Material = Enum.Material.Fabric })
-	belt.AssemblyLinearVelocity = Vector3.new(0, 0, -16)
+	local accent = TREAD_ACCENT[ti]
+	-- резиновый коврик под тренажёром
+	deco({ Name = "TreadMat", Size = Vector3.new(9, 0.2, 25), Position = Vector3.new(x, 0.5, cz + 1), Color = Color3.fromRGB(35, 35, 40), Material = Enum.Material.Fabric })
+	-- корпус (дека) и боковые накладки
+	newPart({ Name = "TreadDeck", Size = Vector3.new(7, 0.9, BELT_LEN + 1), Position = Vector3.new(x, 1.05, cz), Color = TREAD_BODY, Material = Enum.Material.SmoothPlastic })
+	for _, side in ipairs({ -1, 1 }) do
+		newPart({ Name = "TreadSide", Size = Vector3.new(0.9, 0.5, BELT_LEN + 1), Position = Vector3.new(x + side * 3.05, 1.7, cz), Color = accent, Material = Enum.Material.SmoothPlastic })
+		deco({ Name = "TreadSideTrim", Size = Vector3.new(0.92, 0.12, BELT_LEN + 1.02), Position = Vector3.new(x + side * 3.05, 1.5, cz), Color = TREAD_DARK })
+	end
+	-- лента и валики
+	local belt = newPart({ Name = "TreadmillBelt", Size = Vector3.new(5.2, 0.3, BELT_LEN), Position = Vector3.new(x, 1.55, cz), Color = Color3.fromRGB(38, 38, 44), Material = Enum.Material.Fabric })
+	belt.AssemblyLinearVelocity = Vector3.new(0, 0, -14)
 	belt:SetAttribute("Treadmill", true)
-	for k = 0, 7 do
-		local stripe = deco({ Name = "Stripe", Size = Vector3.new(8, 0.32, 0.5), Position = Vector3.new(x, 1.52, cz - 12 + k * 3 + 1.5),
-			Color = Color3.fromRGB(255, 200, 0), Material = Enum.Material.Neon, Parent = stripeFolder })
+	for _, ez in ipairs({ -1, 1 }) do
+		deco({ Name = "TreadRoller", Shape = Enum.PartType.Cylinder, Size = Vector3.new(5.4, 0.9, 0.9),
+			Position = Vector3.new(x, 1.3, cz + ez * BELT_LEN / 2), Color = Color3.fromRGB(150, 155, 165), Material = Enum.Material.Metal })
+	end
+	-- рифлёные полосы ленты (клиент двигает их назад)
+	for k = 0, 11 do
+		local stripe = deco({ Name = "Stripe", Size = Vector3.new(5.1, 0.32, 0.25), Position = Vector3.new(x, 1.56, cz - BELT_LEN / 2 + (k + 0.5) * BELT_LEN / 12),
+			Color = Color3.fromRGB(70, 72, 82), Parent = stripeFolder })
 		stripe:SetAttribute("BeltX", x)
 		stripe:SetAttribute("BeltZ", cz)
+		stripe:SetAttribute("BeltLen", BELT_LEN)
 	end
+	-- кожух мотора спереди
+	local front = cz + BELT_LEN / 2 + 1.4
+	newPart({ Name = "TreadMotor", Size = Vector3.new(7, 1.8, 2.8), Position = Vector3.new(x, 1.5, front), Color = TREAD_BODY, Material = Enum.Material.SmoothPlastic })
+	deco({ Name = "TreadMotorStripe", Size = Vector3.new(7.05, 0.35, 2.85), Position = Vector3.new(x, 1.9, front), Color = accent })
+	-- стойки, поручни, пульт с экраном
 	for _, side in ipairs({ -1, 1 }) do
-		newPart({ Name = "Handrail", Size = Vector3.new(0.6, 3.5, 24), Position = Vector3.new(x + side * 4.6, 3.2, cz), Color = Color3.fromRGB(255, 200, 0), Material = Enum.Material.Metal })
+		newPart({ Name = "TreadUpright", Size = Vector3.new(0.6, 6.4, 0.8), CFrame = CFrame.new(x + side * 3.1, 4.9, front - 0.3) * CFrame.Angles(math.rad(-12), 0, 0), Color = TREAD_DARK, Material = Enum.Material.Metal })
+		newPart({ Name = "TreadHandle", Size = Vector3.new(0.45, 0.45, 5), Position = Vector3.new(x + side * 3.1, 5.6, front - 3.2), Color = Color3.fromRGB(190, 195, 205), Material = Enum.Material.Metal })
+		deco({ Name = "TreadGrip", Size = Vector3.new(0.6, 0.6, 2.4), Position = Vector3.new(x + side * 3.1, 5.6, front - 4.2), Color = Color3.fromRGB(25, 25, 30), Material = Enum.Material.Fabric })
 	end
-	local console = newPart({ Name = "Console", Size = Vector3.new(10, 5, 1.5), Position = Vector3.new(x, 3.4, cz + 13.5), Color = Color3.fromRGB(255, 200, 0) })
-	billboard(console, "Беговая дорожка\nбеги вперёд → +Скорость", Color3.fromRGB(255, 235, 90), UDim2.new(0, 260, 0, 64), Vector3.new(0, 4.5, 0))
+	local console = newPart({ Name = "TreadConsole", Size = Vector3.new(7.6, 2.6, 1), CFrame = CFrame.new(x, 8.3, front - 0.9) * CFrame.Angles(math.rad(25), 0, 0), Color = TREAD_BODY, Material = Enum.Material.SmoothPlastic })
+	local screenPart = deco({ Name = "TreadScreen", Size = Vector3.new(5.4, 1.8, 0.1), CFrame = console.CFrame * CFrame.new(0, 0, -0.52), Color = Color3.fromRGB(15, 20, 35), Material = Enum.Material.Glass })
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Front
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 60
+	sg.LightInfluence = 0
+	sg.Parent = screenPart
+	local top = Instance.new("TextLabel")
+	top.BackgroundTransparency = 1
+	top.Size = UDim2.new(1, 0, 0.5, 0)
+	top.Text = "+1 СКОРОСТЬ"
+	top.TextColor3 = Color3.fromRGB(90, 255, 140)
+	top.Font = FONT
+	top.TextScaled = true
+	top.Parent = sg
+	local bottom = top:Clone()
+	bottom.Position = UDim2.new(0, 0, 0.5, 0)
+	bottom.Text = "БЕГИ ВПЕРЁД!"
+	bottom.TextColor3 = Color3.fromRGB(255, 220, 80)
+	bottom.Parent = sg
+	-- кнопки на пульте
+	for k = -1, 1 do
+		deco({ Name = "TreadButton", Shape = Enum.PartType.Ball, Size = Vector3.new(0.45, 0.45, 0.45), CFrame = console.CFrame * CFrame.new(k * 0.9 + (k == 0 and 0 or k * 1.6), -0.95, -0.5),
+			Color = ({ Color3.fromRGB(255, 70, 70), Color3.fromRGB(80, 220, 120), Color3.fromRGB(255, 200, 50) })[k + 2], Material = Enum.Material.Neon })
+	end
 	table.insert(treadmills, belt)
 end
+-- общая табличка над дорожками
+for _, side in ipairs({ -1, 1 }) do
+	local sx = side * 22
+	for _, px in ipairs({ sx - 9, sx + 9 }) do
+		newPart({ Name = "GymSignPost", Size = Vector3.new(0.8, 14, 0.8), Position = Vector3.new(px, 7.4, -36 + BELT_LEN / 2 + 4.5), Color = Color3.fromRGB(60, 62, 72), Material = Enum.Material.Metal })
+	end
+	local board = newPart({ Name = "GymSign", Size = Vector3.new(20, 3.4, 0.6), Position = Vector3.new(sx, 13.2, -36 + BELT_LEN / 2 + 4.5), Color = Color3.fromRGB(255, 200, 40), Material = Enum.Material.SmoothPlastic })
+	deco({ Name = "GymSignFrame", Size = Vector3.new(20.6, 4, 0.4), Position = board.Position + Vector3.new(0, 0, 0.2), Color = Color3.fromRGB(40, 40, 50) })
+	for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
+		local g = Instance.new("SurfaceGui")
+		g.Face = face
+		g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		g.PixelsPerStud = 40
+		g.LightInfluence = 0
+		g.Parent = board
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.new(1, 0, 1, 0)
+		t.Text = "СПОРТЗАЛ: +СКОРОСТЬ"
+		t.TextColor3 = Color3.new(1, 1, 1)
+		t.Font = FONT
+		t.TextScaled = true
+		local st = Instance.new("UIStroke")
+		st.Thickness = 5
+		st.Color = Color3.fromRGB(40, 30, 20)
+		st.LineJoinMode = Enum.LineJoinMode.Round
+		st.Parent = t
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0.12, 0)
+		pad.PaddingBottom = UDim.new(0.12, 0)
+		pad.Parent = t
+		t.Parent = g
+	end
+end
 
--- Лавка кирок (декор; покупка — кнопкой на экране)
+-- МАГАЗИН КИРОК: домик с прилавком, продавцом и витриной кирок. Подойди и нажми E.
+local shopPrompt
 do
-	local cz = -40
-	newPart({ Name = "ShopCounter", Size = Vector3.new(12, 3, 4), Position = Vector3.new(0, 1.9, cz), Color = WOOD, Material = Enum.Material.WoodPlanks })
-	for _, sx in ipairs({ -5.5, 5.5 }) do
-		newPart({ Name = "ShopPost", Size = Vector3.new(1, 9, 1), Position = Vector3.new(sx, 4.9, cz - 1.5), Color = WOOD, Material = Enum.Material.Wood })
+	local cz = -44          -- центр домика, фасад смотрит на площадь (+Z)
+	local PLANK = Color3.fromRGB(175, 118, 72)
+	local PLANK_D = Color3.fromRGB(130, 85, 50)
+	local function wood(props) props.Material = Enum.Material.WoodPlanks return newPart(props) end
+	wood({ Name = "ShopFloor", Size = Vector3.new(16, 0.6, 12), Position = Vector3.new(0, 0.7, cz), Color = PLANK_D })
+	wood({ Name = "ShopBack", Size = Vector3.new(16, 11, 1), Position = Vector3.new(0, 6.5, cz - 5.5), Color = PLANK })
+	for _, sx in ipairs({ -7.5, 7.5 }) do
+		wood({ Name = "ShopSide", Size = Vector3.new(1, 11, 11), Position = Vector3.new(sx, 6.5, cz), Color = PLANK })
+		newPart({ Name = "ShopBeam", Size = Vector3.new(1.4, 12, 1.4), Position = Vector3.new(sx, 6.6, cz + 5.6), Color = PLANK_D, Material = Enum.Material.Wood })
 	end
-	local roof = deco({ Name = "ShopRoof", Size = Vector3.new(14, 1, 7), CFrame = CFrame.new(0, 9.6, cz - 1) * CFrame.Angles(math.rad(-12), 0, 0), Color = Color3.fromRGB(240, 80, 80) })
-	for k = -3, 3, 2 do
-		deco({ Name = "RoofStripe", Size = Vector3.new(2, 1.05, 7.05), CFrame = CFrame.new(k * 2, 9.6, cz - 1) * CFrame.Angles(math.rad(-12), 0, 0), Color = Color3.fromRGB(255, 255, 255) })
+	-- крыша-домик
+	for _, side in ipairs({ -1, 1 }) do
+		newPart({ Name = "ShopRoof", Size = Vector3.new(10.5, 0.8, 15), CFrame = CFrame.new(side * 4.4, 13.6, cz + 0.5) * CFrame.Angles(0, 0, math.rad(-side * 28)),
+			Color = Color3.fromRGB(200, 60, 50), Material = Enum.Material.Slate })
 	end
-	billboard(roof, "КИРКИ\n(кнопка внизу экрана)", Color3.fromRGB(255, 255, 255), UDim2.new(0, 240, 0, 70), Vector3.new(0, 4, 0))
-	for k = -1, 1 do
-		local pick = deco({ Name = "ShopPick", Size = Vector3.new(0.4, 3, 0.4), CFrame = CFrame.new(k * 3.5, 5, cz + 0.2) * CFrame.Angles(0, 0, math.rad(30)), Color = WOOD })
-		deco({ Name = "ShopPickHead", Size = Vector3.new(2.6, 0.5, 0.5), CFrame = pick.CFrame * CFrame.new(0, 1.4, 0),
-			Color = ({ Color3.fromRGB(190, 190, 200), Color3.fromRGB(255, 210, 60), Color3.fromRGB(120, 220, 255) })[k + 2], Material = Enum.Material.Neon })
+	wood({ Name = "ShopGable", Size = Vector3.new(14, 4, 0.6), Position = Vector3.new(0, 13.2, cz + 5.7), Color = PLANK })
+	-- вывеска
+	local sign = newPart({ Name = "ShopSign", Size = Vector3.new(13, 3, 0.5), Position = Vector3.new(0, 13.4, cz + 8.3), Color = Color3.fromRGB(200, 50, 50), Material = Enum.Material.SmoothPlastic })
+	deco({ Name = "ShopSignFrame", Size = Vector3.new(13.6, 3.6, 0.4), Position = sign.Position - Vector3.new(0, 0, 0.1), Color = Color3.fromRGB(255, 205, 60) })
+	for _, sx in ipairs({ -5, 5 }) do
+		deco({ Name = "ShopSignPost", Size = Vector3.new(0.5, 3, 0.5), Position = Vector3.new(sx, 11.6, cz + 8.3), Color = PLANK_D })
 	end
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Back
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 40
+	sg.LightInfluence = 0
+	sg.Parent = sign
+	local st = Instance.new("TextLabel")
+	st.BackgroundTransparency = 1
+	st.Size = UDim2.new(1, 0, 1, 0)
+	st.Text = "МАГАЗИН КИРОК"
+	st.TextColor3 = Color3.fromRGB(255, 235, 120)
+	st.Font = FONT
+	st.TextScaled = true
+	local sst = Instance.new("UIStroke")
+	sst.Thickness = 5
+	sst.Color = Color3.fromRGB(60, 15, 15)
+	sst.LineJoinMode = Enum.LineJoinMode.Round
+	sst.Parent = st
+	local spad = Instance.new("UIPadding")
+	spad.PaddingTop = UDim.new(0.14, 0)
+	spad.PaddingBottom = UDim.new(0.14, 0)
+	spad.Parent = st
+	st.Parent = sg
+	-- полосатый навес
+	for k = 0, 6 do
+		deco({ Name = "ShopAwning", Size = Vector3.new(2.2, 0.35, 4.2), CFrame = CFrame.new(-6.6 + k * 2.2, 10.4, cz + 7.6) * CFrame.Angles(math.rad(22), 0, 0),
+			Color = (k % 2 == 0) and Color3.fromRGB(235, 60, 60) or Color3.fromRGB(255, 255, 255) })
+		deco({ Name = "ShopAwningFlap", Size = Vector3.new(2.2, 0.9, 0.2), Position = Vector3.new(-6.6 + k * 2.2, 9.2, cz + 9.5),
+			Color = (k % 2 == 0) and Color3.fromRGB(235, 60, 60) or Color3.fromRGB(255, 255, 255) })
+	end
+	-- прилавок
+	local counter = wood({ Name = "ShopCounter", Size = Vector3.new(13, 3.4, 2.2), Position = Vector3.new(0, 2.7, cz + 4.2), Color = PLANK_D })
+	newPart({ Name = "ShopCounterTop", Size = Vector3.new(13.6, 0.4, 2.8), Position = Vector3.new(0, 4.6, cz + 4.2), Color = Color3.fromRGB(225, 180, 120), Material = Enum.Material.Wood })
+	deco({ Name = "ShopCounterStripe", Size = Vector3.new(13.05, 0.6, 2.25), Position = Vector3.new(0, 3.4, cz + 4.2), Color = Color3.fromRGB(255, 205, 60) })
+	-- монеты и сундучок на прилавке
+	for k = 0, 4 do
+		deco({ Name = "ShopCoin", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.25, 0.9, 0.9), CFrame = CFrame.new(-4.5, 4.95 + k * 0.26, cz + 4.2) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(255, 200, 40), Material = Enum.Material.Metal })
+	end
+	newPart({ Name = "ShopChest", Size = Vector3.new(2.2, 1.4, 1.4), Position = Vector3.new(4.4, 5.5, cz + 4.2), Color = Color3.fromRGB(150, 90, 45), Material = Enum.Material.Wood })
+	deco({ Name = "ShopChestBand", Size = Vector3.new(2.25, 0.3, 1.45), Position = Vector3.new(4.4, 5.6, cz + 4.2), Color = Color3.fromRGB(255, 200, 40), Material = Enum.Material.Metal })
+	-- витрина с кирками на задней стене
+	local PICKS = {
+		{ Color3.fromRGB(160, 110, 70), Enum.Material.Wood },
+		{ Color3.fromRGB(150, 150, 160), Enum.Material.Slate },
+		{ Color3.fromRGB(255, 200, 40), Enum.Material.Metal },
+		{ Color3.fromRGB(110, 230, 255), Enum.Material.Neon },
+		{ Color3.fromRGB(255, 60, 110), Enum.Material.Neon },
+	}
+	wood({ Name = "ShopRack", Size = Vector3.new(14, 6, 0.4), Position = Vector3.new(0, 7.6, cz - 4.8), Color = Color3.fromRGB(110, 70, 40) })
+	for k, pk in ipairs(PICKS) do
+		local px = -5.6 + (k - 1) * 2.8
+		deco({ Name = "RackPickHandle", Size = Vector3.new(0.35, 4.2, 0.35), Position = Vector3.new(px, 7.4, cz - 4.4), Color = Color3.fromRGB(120, 80, 45), Material = Enum.Material.Wood })
+		deco({ Name = "RackPickHead", Size = Vector3.new(2.4, 0.55, 0.5), Position = Vector3.new(px, 9.3, cz - 4.35), Color = pk[1], Material = pk[2] })
+		for _, sd in ipairs({ -1, 1 }) do
+			deco({ Name = "RackPickTip", Size = Vector3.new(0.6, 0.45, 0.45), CFrame = CFrame.new(px + sd * 1.35, 9.05, cz - 4.35) * CFrame.Angles(0, 0, math.rad(sd * 30)), Color = pk[1], Material = pk[2] })
+		end
+		deco({ Name = "RackPeg", Size = Vector3.new(0.3, 0.3, 0.5), Position = Vector3.new(px, 8.4, cz - 4.5), Color = Color3.fromRGB(60, 40, 25) })
+	end
+	-- продавец за прилавком (клиент машет ему рукой)
+	local keeper = Instance.new("Model")
+	keeper.Name = "Shopkeeper"
+	local function kp(name, size, pos, color, material)
+		return newPart({ Name = name, Size = size, Position = pos, Color = color, Material = material or Enum.Material.SmoothPlastic, CanCollide = false, Parent = keeper })
+	end
+	local kz = cz + 1.5
+	kp("Legs", Vector3.new(2, 2, 1), Vector3.new(0, 2, kz), Color3.fromRGB(60, 70, 120))
+	kp("Torso", Vector3.new(2, 2, 1), Vector3.new(0, 4, kz), Color3.fromRGB(70, 150, 90))
+	kp("Apron", Vector3.new(1.6, 2.2, 0.1), Vector3.new(0, 3.8, kz - 0.55), Color3.fromRGB(245, 240, 225))
+	kp("LeftArm", Vector3.new(1, 2, 1), Vector3.new(-1.5, 4, kz), Color3.fromRGB(255, 205, 150))
+	local arm = kp("RightArm", Vector3.new(1, 2, 1), Vector3.new(1.5, 4, kz), Color3.fromRGB(255, 205, 150))
+	arm:SetAttribute("Wave", true)
+	local head = kp("Head", Vector3.new(2, 1.2, 1.2), Vector3.new(0, 5.6, kz), Color3.fromRGB(255, 205, 150))
+	local hmesh = Instance.new("SpecialMesh")
+	hmesh.MeshType = Enum.MeshType.Head
+	hmesh.Scale = Vector3.new(1.25, 1.25, 1.25)
+	hmesh.Parent = head
+	local face = Instance.new("Decal")
+	face.Texture = "rbxasset://textures/face.png"
+	face.Face = Enum.NormalId.Front
+	face.Parent = head
+	kp("Mustache", Vector3.new(1, 0.25, 0.2), Vector3.new(0, 5.35, kz - 0.75), Color3.fromRGB(90, 55, 30))
+	kp("HatBrim", Vector3.new(2.6, 0.2, 2.2), Vector3.new(0, 6.45, kz), Color3.fromRGB(150, 100, 50))
+	kp("HatTop", Vector3.new(1.6, 0.9, 1.4), Vector3.new(0, 6.95, kz), Color3.fromRGB(150, 100, 50))
+	keeper.PrimaryPart = head
+	-- модель построена лицом к -Z; разворачиваем к площади (+Z)
+	keeper:PivotTo(head.CFrame * CFrame.Angles(0, math.pi, 0))
+	keeper.Parent = MAP
+	billboard(head, "Продавец Бо", Color3.fromRGB(255, 235, 140), UDim2.new(0, 170, 0, 34), Vector3.new(0, 2.6, 0), 60)
+	-- бочки и ящики у входа
+	for _, side in ipairs({ -1, 1 }) do
+		newPart({ Name = "ShopBarrel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3, 2.6, 2.6), CFrame = CFrame.new(side * 9.6, 1.9, cz + 5) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(140, 90, 50), Material = Enum.Material.Wood })
+		deco({ Name = "ShopBarrelBand", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 2.7, 2.7), CFrame = CFrame.new(side * 9.6, 2.6, cz + 5) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(70, 70, 80), Material = Enum.Material.Metal })
+		wood({ Name = "ShopCrate", Size = Vector3.new(2.6, 2.6, 2.6), Position = Vector3.new(side * 9.8, 1.7, cz + 1.6), Color = Color3.fromRGB(190, 140, 85) })
+		wood({ Name = "ShopCrate", Size = Vector3.new(1.8, 1.8, 1.8), CFrame = CFrame.new(side * 9.6, 3.9, cz + 1.7) * CFrame.Angles(0, math.rad(20), 0), Color = Color3.fromRGB(205, 155, 95) })
+		-- фонарики под навесом
+		local lan = deco({ Name = "ShopLantern", Shape = Enum.PartType.Ball, Size = Vector3.new(1, 1, 1), Position = Vector3.new(side * 5.5, 8.6, cz + 8.6), Color = Color3.fromRGB(255, 210, 120), Material = Enum.Material.Neon })
+		local pl = Instance.new("PointLight")
+		pl.Range = 12
+		pl.Brightness = 1.4
+		pl.Color = Color3.fromRGB(255, 210, 140)
+		pl.Parent = lan
+	end
+	-- подсказка «Купить» у прилавка
+	shopPrompt = Instance.new("ProximityPrompt")
+	shopPrompt.ActionText = "Улучшить кирку"
+	shopPrompt.ObjectText = "Магазин кирок"
+	shopPrompt.KeyboardKeyCode = Enum.KeyCode.E
+	shopPrompt.HoldDuration = 0
+	shopPrompt.MaxActivationDistance = 12
+	shopPrompt.RequiresLineOfSight = false
+	shopPrompt.Parent = counter
 end
 
 -- Фонари на площади
 for _, z in ipairs({ -56, -26, 4, 32 }) do
-	for _, x in ipairs({ -34, 34 }) do
+	for _, x in ipairs({ -37, 37 }) do
 		newPart({ Name = "LampPost", Size = Vector3.new(0.8, 9, 0.8), Position = Vector3.new(x, 4.9, z), Color = Color3.fromRGB(60, 60, 70), Material = Enum.Material.Metal })
 		local bulb = deco({ Name = "Lamp", Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2), Position = Vector3.new(x, 10, z), Color = Color3.fromRGB(255, 230, 150), Material = Enum.Material.Neon })
 		local light = Instance.new("PointLight")
@@ -626,9 +831,16 @@ local function buildPet(def, scale)
 	body.Name = "Body"
 	model.PrimaryPart = body
 	piece(Vector3.new(1.8, 1.6, 1.6), CFrame.new(0, 1.2, -1.2), def.body)
-	piece(Vector3.new(0.3, 0.45, 0.1), CFrame.new(-0.45, 1.35, -2.03), Color3.new(0, 0, 0))
-	piece(Vector3.new(0.3, 0.45, 0.1), CFrame.new(0.45, 1.35, -2.03), Color3.new(0, 0, 0))
+	-- мордочка: большие глаза с бликом, румянец, носик, светлое пузико
+	for _, ex in ipairs({ -0.45, 0.45 }) do
+		piece(Vector3.new(0.52, 0.6, 0.06), CFrame.new(ex, 1.38, -2.02), Color3.new(1, 1, 1))
+		piece(Vector3.new(0.36, 0.48, 0.06), CFrame.new(ex - ex * 0.08, 1.33, -2.05), Color3.fromRGB(25, 20, 30))
+		piece(Vector3.new(0.13, 0.13, 0.05), CFrame.new(ex + 0.07, 1.48, -2.09), Color3.new(1, 1, 1))
+		piece(Vector3.new(0.34, 0.16, 0.05), CFrame.new(ex * 1.6, 1.0, -2.02), Color3.fromRGB(255, 140, 160))
+	end
 	piece(Vector3.new(0.8, 0.5, 0.3), CFrame.new(0, 0.85, -2.1), def.accent)
+	piece(Vector3.new(0.3, 0.2, 0.08), CFrame.new(0, 1.03, -2.27), Color3.fromRGB(60, 35, 40))
+	piece(Vector3.new(1.3, 0.9, 0.06), CFrame.new(0, -0.35, -1.32), def.body:Lerp(Color3.new(1, 1, 1), 0.55))
 	for _, lx in ipairs({ -0.65, 0.65 }) do
 		for _, lz in ipairs({ -0.85, 0.85 }) do
 			piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
@@ -690,22 +902,48 @@ end
 -- ЯЙЦА (клиент анимирует покачивание, трещины, удары)
 ---------------------------------------------------------------------
 local eggs = {}
+local function surfacePoint(a, y)            -- точка на поверхности яйца (эллипсоид 3×4×3) и нормаль
+	local r = 3 * math.sqrt(math.max(0, 1 - (y / 4) ^ 2))
+	local p = Vector3.new(math.cos(a) * r, y, math.sin(a) * r)
+	local n = Vector3.new(p.X / 9, p.Y / 16, p.Z / 9).Unit
+	return p, n
+end
 for index, def in ipairs(EGGS) do
 	local model = Instance.new("Model")
 	model.Name = "Egg" .. index
+	local golden = index == 2
 	local shell = newPart({ Name = "Shell", Size = Vector3.new(6, 8, 6), Position = def.position, Color = def.color,
-		Material = index == 2 and Enum.Material.Neon or Enum.Material.SmoothPlastic, Parent = model })
+		Material = golden and Enum.Material.Foil or Enum.Material.SmoothPlastic, Reflectance = golden and 0.15 or 0.05, Parent = model })
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Sphere
 	mesh.Parent = shell
 	model.PrimaryPart = shell
 	local parts = { shell }
-	for k = 1, 6 do
-		local angle = k * math.pi / 3
-		local spot = deco({ Name = "Spot", Shape = Enum.PartType.Ball, Size = Vector3.new(1.3, 1.3, 1.3),
-			Position = def.position + Vector3.new(math.cos(angle) * 2.65, (k % 2 == 0) and 1.3 or -0.9, math.sin(angle) * 2.65),
-			Color = def.spot, Parent = model })
-		table.insert(parts, spot)
+	local function onShell(name, size, a, y, color, material, roll)
+		local p, n = surfacePoint(a, y)
+		local part = deco({ Name = name, Size = size, CFrame = CFrame.lookAt(def.position + p, def.position + p + n) * CFrame.Angles(0, 0, roll or 0),
+			Color = color, Material = material or Enum.Material.SmoothPlastic, Parent = model })
+		table.insert(parts, part)
+		return part
+	end
+	-- пятна, «нарисованные» на скорлупе
+	for k = 1, 8 do
+		local a = k * math.pi / 4 + (k % 2) * 0.3
+		local y = (k % 2 == 0) and 2.1 or -1.7
+		local spot = onShell("Spot", Vector3.new(1.5, 1.5, 0.4), a, y, def.spot, golden and Enum.Material.Neon or nil)
+		local sm = Instance.new("SpecialMesh")
+		sm.MeshType = Enum.MeshType.Sphere
+		sm.Parent = spot
+	end
+	-- зигзаг-полоса по экватору
+	for k = 0, 15 do
+		local a = k * math.pi / 8
+		onShell("Zigzag", Vector3.new(1.35, 0.32, 0.18), a, 0.2, golden and Color3.fromRGB(255, 120, 40) or Color3.fromRGB(255, 240, 120), nil, (k % 2 == 0) and 0.6 or -0.6)
+	end
+	if golden then   -- камни-самоцветы на золотом яйце
+		for k = 1, 4 do
+			onShell("Gem", Vector3.new(0.8, 0.8, 0.5), k * math.pi / 2 + 0.4, 1, ({ Color3.fromRGB(255, 60, 90), Color3.fromRGB(80, 200, 255) })[k % 2 + 1], Enum.Material.Neon, math.rad(45))
+		end
 	end
 	-- трещины (появляются, когда HP падает)
 	local cracks = {}
@@ -726,10 +964,28 @@ for index, def in ipairs(EGGS) do
 	model.Parent = MAP
 	model:SetAttribute("EggIndex", index)
 
-	deco({ Name = "EggStand", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 9, 9),
-		CFrame = CFrame.new(def.position.X, 0.6, def.position.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = def.color, Material = Enum.Material.Neon })
+	-- пьедестал: каменная тумба, светящийся обод, бархатная подушка, четыре столбика с огоньками
+	local px, pz = def.position.X, def.position.Z
+	local function disc(name, d, h, y, color, material)
+		return deco({ Name = name, Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, d, d),
+			CFrame = CFrame.new(px, y, pz) * CFrame.Angles(0, 0, math.rad(90)), Color = color, Material = material })
+	end
+	disc("EggPedestal", 10, 1.4, 1.0, Color3.fromRGB(120, 115, 135), Enum.Material.Slate)
+	disc("EggStand", 10.6, 0.35, 1.75, def.color, Enum.Material.Neon)
+	disc("EggCushion", 6.8, 0.7, 2.1, golden and Color3.fromRGB(170, 30, 60) or Color3.fromRGB(120, 60, 170), Enum.Material.Fabric)
+	for k = 0, 3 do
+		local a = k * math.pi / 2 + math.pi / 4
+		local cx, cz2 = px + math.cos(a) * 6.5, pz + math.sin(a) * 6.5
+		newPart({ Name = "EggPillar", Size = Vector3.new(1.2, 3.6, 1.2), Position = Vector3.new(cx, 2.2, cz2), Color = Color3.fromRGB(235, 230, 220), Material = Enum.Material.Marble })
+		local orb = deco({ Name = "EggOrb", Shape = Enum.PartType.Ball, Size = Vector3.new(1.3, 1.3, 1.3), Position = Vector3.new(cx, 4.7, cz2), Color = def.color, Material = Enum.Material.Neon })
+		local pl = Instance.new("PointLight")
+		pl.Color = def.color
+		pl.Range = 10
+		pl.Brightness = 1.5
+		pl.Parent = orb
+	end
 	local beam = deco({ Name = "LightBeam", Shape = Enum.PartType.Cylinder, Size = Vector3.new(70, 4, 4),
-		CFrame = CFrame.new(def.position.X, 35, def.position.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = def.color, Material = Enum.Material.Neon, Transparency = 0.75 })
+		CFrame = CFrame.new(def.position.X, 35, def.position.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = def.color, Material = Enum.Material.Neon, Transparency = 0.82 })
 	local sparkle = Instance.new("ParticleEmitter")
 	sparkle.Color = ColorSequence.new(def.color, Color3.new(1, 1, 1))
 	sparkle.LightEmission = 1
@@ -740,29 +996,47 @@ for index, def in ipairs(EGGS) do
 	sparkle.SpreadAngle = Vector2.new(30, 30)
 	sparkle.Parent = beam
 
+	-- табличка над яйцом: название, полоса HP, скорость Стража
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.new(0, 220, 0, 64)
-	gui.StudsOffset = Vector3.new(0, 7, 0)
+	gui.Size = UDim2.new(0, 240, 0, 92)
+	gui.StudsOffset = Vector3.new(0, 7.5, 0)
 	gui.MaxDistance = 110
+	gui.LightInfluence = 0
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, 0, 0.5, 0)
+	title.Size = UDim2.new(1, 0, 0.42, 0)
 	title.BackgroundTransparency = 1
 	title.Text = def.name
 	title.TextColor3 = def.color
-	title.TextStrokeTransparency = 0
 	title.TextScaled = true
 	title.Font = FONT
+	local tst = Instance.new("UIStroke")
+	tst.Thickness = 3
+	tst.Color = Color3.fromRGB(20, 18, 30)
+	tst.LineJoinMode = Enum.LineJoinMode.Round
+	tst.Parent = title
+	local tgr = Instance.new("UIGradient")
+	tgr.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200))
+	tgr.Rotation = 90
+	tgr.Parent = title
 	title.Parent = gui
 	local barBack = Instance.new("Frame")
-	barBack.Size = UDim2.new(1, 0, 0.42, 0)
-	barBack.Position = UDim2.new(0, 0, 0.55, 0)
-	barBack.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-	Instance.new("UICorner", barBack)
+	barBack.Size = UDim2.new(1, 0, 0.3, 0)
+	barBack.Position = UDim2.new(0, 0, 0.45, 0)
+	barBack.BackgroundColor3 = Color3.fromRGB(30, 28, 40)
+	Instance.new("UICorner", barBack).CornerRadius = UDim.new(1, 0)
+	local bst = Instance.new("UIStroke")
+	bst.Thickness = 3
+	bst.Color = Color3.fromRGB(20, 18, 30)
+	bst.Parent = barBack
 	barBack.Parent = gui
 	local bar = Instance.new("Frame")
 	bar.Size = UDim2.new(1, 0, 1, 0)
 	bar.BackgroundColor3 = Color3.fromRGB(90, 230, 90)
-	Instance.new("UICorner", bar)
+	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+	local bgr = Instance.new("UIGradient")
+	bgr.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(170, 170, 170))
+	bgr.Rotation = 90
+	bgr.Parent = bar
 	bar.Parent = barBack
 	local hpText = Instance.new("TextLabel")
 	hpText.Size = UDim2.new(1, 0, 1, 0)
@@ -773,6 +1047,16 @@ for index, def in ipairs(EGGS) do
 	hpText.Font = FONT
 	hpText.ZIndex = 2
 	hpText.Parent = barBack
+	local info = Instance.new("TextLabel")
+	info.Size = UDim2.new(1, 0, 0.22, 0)
+	info.Position = UDim2.new(0, 0, 0.78, 0)
+	info.BackgroundTransparency = 1
+	info.Text = "Страж: скорость " .. def.guardianSpeed
+	info.TextColor3 = Color3.fromRGB(255, 160, 160)
+	info.TextStrokeTransparency = 0
+	info.TextScaled = true
+	info.Font = FONT
+	info.Parent = gui
 	gui.Parent = shell
 
 	eggs[index] = { def = def, index = index, model = model, shell = shell, parts = parts, cracks = cracks,
@@ -1012,7 +1296,7 @@ remotes.Hit.OnServerEvent:Connect(function(player)
 	if best.hp <= 0 then breakEgg(best, player) end
 end)
 
-remotes.Upgrade.OnServerEvent:Connect(function(player)
+local function upgradePickaxe(player)
 	local stats = player:FindFirstChild("leaderstats")
 	if not stats then return end
 	local power = stats["Сила"].Value
@@ -1024,7 +1308,10 @@ remotes.Upgrade.OnServerEvent:Connect(function(player)
 	stats["Деньги"].Value = stats["Деньги"].Value - cost
 	stats["Сила"].Value = nextPower(power)
 	notify(player, "Кирка улучшена! Сила " .. fmt(stats["Сила"].Value), Color3.fromRGB(120, 255, 140))
-end)
+	remotes.Upgraded:FireClient(player, stats["Сила"].Value)
+end
+remotes.Upgrade.OnServerEvent:Connect(upgradePickaxe)
+shopPrompt.Triggered:Connect(upgradePickaxe)
 
 remotes.Drop.OnServerEvent:Connect(function(player)
 	local st = state[player]
@@ -1219,7 +1506,7 @@ task.spawn(function()
 				if root and hum and hum.MoveDirection.Magnitude > 0.1 then
 					for _, belt in ipairs(treadmills) do
 						local rel = belt.CFrame:PointToObjectSpace(root.Position)
-						if math.abs(rel.X) < 4.5 and math.abs(rel.Z) < 12 and rel.Y > 0 and rel.Y < 6 then
+						if math.abs(rel.X) < belt.Size.X / 2 + 0.6 and math.abs(rel.Z) < belt.Size.Z / 2 + 0.5 and rel.Y > 0 and rel.Y < 6 then
 							stats["Скорость"].Value = stats["Скорость"].Value + 1
 							remotes.Gain:FireClient(player, 1)
 						end
