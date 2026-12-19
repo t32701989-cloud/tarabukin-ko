@@ -1,5 +1,5 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 6 (сервер)
+	«ЯЙЦЕЛОМ» — версия 7 (сервер)
 	Куда положить: ServerScriptService → Script.
 	Вторая часть: EggGameUI.client.lua → StarterPlayer → StarterPlayerScripts → LocalScript.
 
@@ -54,8 +54,11 @@ local EGGS = {
 		pets = {
 			{ name = "Зайчик", chance = 2, rarity = 1, income = 1, body = C(245, 245, 245), accent = C(255, 170, 195), style = "long" },
 			{ name = "Лисёнок", chance = 4, rarity = 2, income = 3, body = C(255, 140, 50), accent = C(255, 255, 255), style = "pointy" },
+			{ name = "Лягушонок", chance = 6, rarity = 2, income = 5, body = C(110, 210, 80), accent = C(255, 230, 120), style = "frog" },
 			{ name = "Ёжик", chance = 10, rarity = 3, income = 8, body = C(125, 90, 65), accent = C(235, 205, 170), style = "spikes" },
+			{ name = "Совёнок", chance = 20, rarity = 3, income = 14, body = C(175, 125, 80), accent = C(255, 190, 60), style = "beak" },
 			{ name = "Олень", chance = 40, rarity = 4, income = 25, body = C(175, 115, 65), accent = C(245, 230, 200), style = "antlers" },
+			{ name = "Енот", chance = 100, rarity = 4, income = 60, body = C(140, 140, 150), accent = C(45, 45, 55), style = "cat", pattern = "stripes" },
 			{ name = "Единорог", chance = 250, rarity = 5, income = 150, body = C(255, 255, 255), accent = C(255, 120, 220), style = "horn" },
 			{ name = "Лесной дух", chance = 2000, rarity = 6, income = 1500, body = C(120, 255, 170), accent = C(255, 255, 255), style = "wings", glow = true },
 		},
@@ -63,11 +66,14 @@ local EGGS = {
 	{
 		name = "Снежное яйцо", hp = 200, respawn = 8, guardianSpeed = 22, color = C(200, 235, 255), spot = C(120, 190, 255),
 		pets = {
-			{ name = "Пингвин", chance = 2, rarity = 1, income = 5, body = C(40, 42, 55), accent = C(255, 255, 255), style = "wings" },
+			{ name = "Пингвин", chance = 2, rarity = 1, income = 5, body = C(40, 42, 55), accent = C(255, 180, 40), style = "beak" },
 			{ name = "Снежный лис", chance = 4, rarity = 2, income = 15, body = C(245, 248, 255), accent = C(170, 215, 255), style = "pointy" },
+			{ name = "Тюлень", chance = 6, rarity = 2, income = 25, body = C(190, 200, 215), accent = C(90, 95, 110), style = "round", pattern = "spots" },
 			{ name = "Белый мишка", chance = 10, rarity = 3, income = 40, body = C(250, 250, 250), accent = C(200, 220, 240), style = "round" },
+			{ name = "Снежная сова", chance = 20, rarity = 3, income = 70, body = C(250, 252, 255), accent = C(255, 200, 60), style = "beak", pattern = "spots" },
 			{ name = "Ледяной олень", chance = 40, rarity = 4, income = 120, body = C(200, 230, 255), accent = C(120, 200, 255), style = "antlers" },
-			{ name = "Снежный барс", chance = 250, rarity = 5, income = 700, body = C(235, 235, 242), accent = C(70, 70, 85), style = "pointy" },
+			{ name = "Морж", chance = 100, rarity = 4, income = 300, body = C(150, 110, 90), accent = C(250, 245, 230), style = "tusk" },
+			{ name = "Снежный барс", chance = 250, rarity = 5, income = 700, body = C(235, 235, 242), accent = C(70, 70, 85), style = "cat", pattern = "spots" },
 			{ name = "Ледяной дракон", chance = 2000, rarity = 6, income = 7000, body = C(150, 220, 255), accent = C(255, 255, 255), style = "dragon", glow = true },
 		},
 	},
@@ -75,10 +81,13 @@ local EGGS = {
 		name = "Яйцо джунглей", hp = 1500, respawn = 10, guardianSpeed = 24, color = C(60, 170, 70), spot = C(255, 210, 50),
 		pets = {
 			{ name = "Обезьянка", chance = 2, rarity = 1, income = 30, body = C(140, 90, 50), accent = C(235, 195, 150), style = "round" },
-			{ name = "Попугай", chance = 4, rarity = 2, income = 90, body = C(255, 60, 60), accent = C(60, 140, 255), style = "wings" },
+			{ name = "Попугай", chance = 4, rarity = 2, income = 90, body = C(255, 60, 60), accent = C(60, 140, 255), style = "beak" },
+			{ name = "Лягушка-дротик", chance = 6, rarity = 2, income = 150, body = C(40, 120, 255), accent = C(20, 20, 30), style = "frog", pattern = "spots" },
 			{ name = "Хамелеон", chance = 10, rarity = 3, income = 250, body = C(90, 200, 60), accent = C(255, 220, 60), style = "spikes" },
-			{ name = "Тигр", chance = 40, rarity = 4, income = 800, body = C(255, 140, 30), accent = C(35, 35, 35), style = "pointy" },
-			{ name = "Ягуар-дух", chance = 250, rarity = 5, income = 5000, body = C(40, 40, 45), accent = C(255, 220, 60), style = "pointy", glow = true },
+			{ name = "Тукан", chance = 20, rarity = 3, income = 450, body = C(30, 30, 40), accent = C(255, 150, 30), style = "beak" },
+			{ name = "Тигр", chance = 40, rarity = 4, income = 800, body = C(255, 140, 30), accent = C(35, 35, 35), style = "cat", pattern = "stripes" },
+			{ name = "Летучая мышь", chance = 100, rarity = 4, income = 2500, body = C(90, 70, 110), accent = C(200, 120, 255), style = "bat" },
+			{ name = "Ягуар-дух", chance = 250, rarity = 5, income = 5000, body = C(40, 40, 45), accent = C(255, 220, 60), style = "cat", pattern = "spots", glow = true },
 			{ name = "Змей Кетцаль", chance = 2000, rarity = 6, income = 50000, body = C(40, 200, 120), accent = C(255, 80, 200), style = "dragon", glow = true },
 		},
 	},
@@ -86,10 +95,13 @@ local EGGS = {
 		name = "Лавовое яйцо", hp = 12000, respawn = 14, guardianSpeed = 27, color = C(255, 100, 30), spot = C(60, 30, 30),
 		pets = {
 			{ name = "Лавовый слайм", chance = 2, rarity = 1, income = 200, body = C(255, 110, 30), accent = C(255, 220, 60), style = "round" },
-			{ name = "Магма-черепаха", chance = 4, rarity = 2, income = 600, body = C(80, 60, 60), accent = C(255, 120, 30), style = "spikes" },
+			{ name = "Магма-черепаха", chance = 4, rarity = 2, income = 600, body = C(80, 60, 60), accent = C(255, 120, 30), style = "shell" },
+			{ name = "Огненная мышь", chance = 6, rarity = 2, income = 1000, body = C(60, 35, 35), accent = C(255, 90, 20), style = "bat" },
 			{ name = "Огненный лис", chance = 10, rarity = 3, income = 2000, body = C(255, 90, 30), accent = C(255, 220, 80), style = "pointy" },
+			{ name = "Саламандра", chance = 20, rarity = 3, income = 3500, body = C(255, 70, 40), accent = C(255, 230, 60), style = "frog", pattern = "spots" },
 			{ name = "Адская гончая", chance = 40, rarity = 4, income = 7000, body = C(40, 30, 30), accent = C(255, 60, 20), style = "spikes", glow = true },
-			{ name = "Лавовый голем", chance = 250, rarity = 5, income = 40000, body = C(70, 50, 50), accent = C(255, 120, 20), style = "round", glow = true },
+			{ name = "Магма-бык", chance = 100, rarity = 4, income = 20000, body = C(70, 40, 35), accent = C(255, 150, 40), style = "tusk", glow = true },
+			{ name = "Лавовый голем", chance = 250, rarity = 5, income = 40000, body = C(70, 50, 50), accent = C(255, 120, 20), style = "round", pattern = "stripes", glow = true },
 			{ name = "Феникс", chance = 2000, rarity = 6, income = 400000, body = C(255, 90, 40), accent = C(255, 220, 60), style = "wings", glow = true },
 		},
 	},
@@ -98,19 +110,25 @@ local EGGS = {
 		pets = {
 			{ name = "Инопланетянин", chance = 2, rarity = 1, income = 1500, body = C(120, 230, 120), accent = C(40, 40, 60), style = "antlers" },
 			{ name = "Лунный кролик", chance = 4, rarity = 2, income = 5000, body = C(230, 230, 255), accent = C(180, 180, 255), style = "long" },
-			{ name = "Астро-кот", chance = 10, rarity = 3, income = 18000, body = C(80, 80, 140), accent = C(120, 240, 255), style = "pointy" },
+			{ name = "Робо-пёс", chance = 6, rarity = 2, income = 9000, body = C(190, 195, 210), accent = C(80, 200, 255), style = "pointy", pattern = "stripes" },
+			{ name = "Астро-кот", chance = 10, rarity = 3, income = 18000, body = C(80, 80, 140), accent = C(120, 240, 255), style = "cat" },
+			{ name = "Космо-сова", chance = 20, rarity = 3, income = 30000, body = C(70, 60, 130), accent = C(255, 200, 80), style = "beak", pattern = "spots" },
 			{ name = "Метеор-ёж", chance = 40, rarity = 4, income = 60000, body = C(90, 70, 140), accent = C(255, 140, 60), style = "spikes", glow = true },
-			{ name = "Звёздный кит", chance = 250, rarity = 5, income = 250000, body = C(60, 80, 200), accent = C(200, 240, 255), style = "round", glow = true },
+			{ name = "Звёздная мышь", chance = 100, rarity = 4, income = 120000, body = C(40, 30, 80), accent = C(120, 220, 255), style = "bat", glow = true },
+			{ name = "Звёздный кит", chance = 250, rarity = 5, income = 250000, body = C(60, 80, 200), accent = C(200, 240, 255), style = "round", pattern = "spots", glow = true },
 			{ name = "Галактический дракон", chance = 5000, rarity = 7, income = 5000000, body = C(30, 20, 60), accent = C(255, 120, 255), style = "dragon", glow = true },
 		},
 	},
 	{
 		name = "Золотое яйцо", hp = 3000, respawn = 25, guardianSpeed = 28, color = C(255, 200, 40), spot = C(255, 250, 200),
 		pets = {
-			{ name = "Золотой котик", chance = 3, rarity = 3, income = 40, body = C(255, 210, 70), accent = C(255, 255, 255), style = "pointy" },
+			{ name = "Золотой котик", chance = 3, rarity = 3, income = 40, body = C(255, 210, 70), accent = C(255, 255, 255), style = "cat" },
+			{ name = "Золотая лягушка", chance = 5, rarity = 3, income = 70, body = C(255, 200, 40), accent = C(255, 120, 40), style = "frog" },
 			{ name = "Солнечный лев", chance = 8, rarity = 4, income = 120, body = C(255, 190, 90), accent = C(230, 110, 30), style = "mane" },
 			{ name = "Медовый мишка", chance = 25, rarity = 5, income = 400, body = C(200, 130, 50), accent = C(255, 220, 90), style = "round" },
+			{ name = "Золотая сова", chance = 60, rarity = 5, income = 900, body = C(255, 215, 90), accent = C(255, 140, 40), style = "beak", glow = true },
 			{ name = "Золотой феникс", chance = 150, rarity = 6, income = 2500, body = C(255, 200, 60), accent = C(255, 120, 40), style = "wings", glow = true },
+			{ name = "Король-кот", chance = 600, rarity = 6, income = 8000, body = C(255, 230, 150), accent = C(255, 190, 30), style = "crown", glow = true },
 			{ name = "Звёздный дракон", chance = 2000, rarity = 6, income = 30000, body = C(40, 40, 110), accent = C(120, 200, 255), style = "dragon", glow = true },
 			{ name = "Бесконечный дракон", chance = 50000, rarity = 7, income = 1000000, body = C(20, 20, 30), accent = C(80, 255, 230), style = "dragon", glow = true },
 		},
@@ -161,13 +179,17 @@ local BIOMES = {
 -- Кирки продаются в магазине. Сила удара = сила надетой кирки (больше нигде не растёт).
 local PICKAXES = {
 	{ name = "Деревянная кирка", power = 1, price = 0, color = C(160, 110, 70), mat = Enum.Material.Wood },
-	{ name = "Каменная кирка", power = 5, price = 150, color = C(150, 150, 160), mat = Enum.Material.Slate },
-	{ name = "Железная кирка", power = 15, price = 1500, color = C(215, 220, 230), mat = Enum.Material.Metal },
-	{ name = "Золотая кирка", power = 50, price = 15000, color = C(255, 200, 40), mat = Enum.Material.Foil },
-	{ name = "Алмазная кирка", power = 150, price = 150000, color = C(110, 230, 255), mat = Enum.Material.Neon },
-	{ name = "Рубиновая кирка", power = 500, price = 1500000, color = C(255, 60, 110), mat = Enum.Material.Neon },
-	{ name = "Лавовая кирка", power = 1500, price = 15000000, color = C(255, 110, 20), mat = Enum.Material.Neon },
-	{ name = "Космическая кирка", power = 5000, price = 150000000, color = C(150, 110, 255), mat = Enum.Material.Neon },
+	{ name = "Каменная кирка", power = 3, price = 100, color = C(150, 150, 160), mat = Enum.Material.Slate },
+	{ name = "Медная кирка", power = 6, price = 400, color = C(215, 125, 70), mat = Enum.Material.Metal },
+	{ name = "Железная кирка", power = 12, price = 1200, color = C(215, 220, 230), mat = Enum.Material.Metal },
+	{ name = "Золотая кирка", power = 25, price = 4000, color = C(255, 200, 40), mat = Enum.Material.Foil },
+	{ name = "Изумрудная кирка", power = 50, price = 12000, color = C(60, 220, 120), mat = Enum.Material.Glass, gem = true },
+	{ name = "Алмазная кирка", power = 100, price = 40000, color = C(110, 230, 255), mat = Enum.Material.Glass, gem = true },
+	{ name = "Аметистовая кирка", power = 250, price = 150000, color = C(180, 90, 255), mat = Enum.Material.Glass, gem = true },
+	{ name = "Рубиновая кирка", power = 600, price = 600000, color = C(255, 60, 110), mat = Enum.Material.Neon, gem = true },
+	{ name = "Лавовая кирка", power = 1500, price = 3000000, color = C(255, 110, 20), mat = Enum.Material.Neon, gem = true, fire = true },
+	{ name = "Космическая кирка", power = 4000, price = 15000000, color = C(150, 110, 255), mat = Enum.Material.Neon, gem = true, stars = true },
+	{ name = "Радужная кирка", power = 10000, price = 80000000, color = C(255, 120, 220), mat = Enum.Material.Neon, gem = true, rainbow = true },
 }
 
 for eggIndex, egg in ipairs(EGGS) do
@@ -221,12 +243,13 @@ do
 		local pets = {}
 		for _, pet in ipairs(egg.pets) do
 			table.insert(pets, { name = pet.name, rarity = pet.rarity, income = pet.income, chance = pet.displayChance,
-				body = col(pet.body), accent = col(pet.accent), style = pet.style, glow = pet.glow == true })
+				body = col(pet.body), accent = col(pet.accent), style = pet.style, pattern = pet.pattern, glow = pet.glow == true })
 		end
 		table.insert(cat.eggs, { name = egg.name, hp = egg.hp, guardianSpeed = egg.guardianSpeed, color = col(egg.color), pets = pets })
 	end
 	for _, pick in ipairs(PICKAXES) do
-		table.insert(cat.picks, { name = pick.name, power = pick.power, price = pick.price, color = col(pick.color), neon = pick.mat == Enum.Material.Neon })
+		table.insert(cat.picks, { name = pick.name, power = pick.power, price = pick.price, color = col(pick.color), neon = pick.mat == Enum.Material.Neon,
+			mat = pick.mat.Name, gem = pick.gem == true, fire = pick.fire == true, stars = pick.stars == true, rainbow = pick.rainbow == true })
 	end
 	for _, b in ipairs(BIOMES) do
 		table.insert(cat.biomes, { name = b.name, icon = b.icon, egg = b.egg, color = col(b.floor[1]), top = col(b.top[1]) })
@@ -532,6 +555,106 @@ local function addStripes(belt, count, color, speed, neon, parent)
 	end
 end
 
+-- 3D-модель кирки: ручка с обмоткой и навершием, металлическое кольцо, изогнутая головка
+-- с острыми концами, у дорогих — драгоценный камень и частицы. Ручка вдоль Z, головка на -Z.
+local RAINBOW = { C(255, 70, 70), C(255, 160, 40), C(255, 230, 60), C(80, 230, 100), C(60, 170, 255), C(150, 90, 255) }
+local PICK_LAYOUT = {
+	{ "Handle", Vector3.new(0.38, 0.38, 4), CFrame.new(), "handle" },
+	{ "Grip", Vector3.new(0.46, 0.46, 0.2), CFrame.new(0, 0, 0.65), "grip" },
+	{ "Grip", Vector3.new(0.46, 0.46, 0.2), CFrame.new(0, 0, 1.0), "grip" },
+	{ "Grip", Vector3.new(0.46, 0.46, 0.2), CFrame.new(0, 0, 1.35), "grip" },
+	{ "Pommel", Vector3.new(0.52, 0.52, 0.52), CFrame.new(0, 0, 2.05), "metal", Enum.PartType.Ball },
+	{ "Collar", Vector3.new(0.58, 0.58, 0.36), CFrame.new(0, 0, -1.5), "metal" },
+	{ "Collar", Vector3.new(0.5, 0.5, 0.14), CFrame.new(0, 0, -1.22), "metal" },
+	{ "PickHead", Vector3.new(0.62, 0.8, 0.8), CFrame.new(0, 0, -1.95), "head" },
+	{ "PickArm", Vector3.new(0.5, 1.5, 0.58), CFrame.new(0, 1.07, -1.76) * CFrame.Angles(math.rad(15), 0, 0), "head" },
+	{ "PickArm", Vector3.new(0.5, 1.5, 0.58), CFrame.new(0, -1.07, -1.76) * CFrame.Angles(math.rad(-15), 0, 0), "head" },
+	{ "PickEdge", Vector3.new(0.52, 1.3, 0.12), CFrame.new(0, 1.05, -2.06) * CFrame.Angles(math.rad(15), 0, 0), "tip" },
+	{ "PickEdge", Vector3.new(0.52, 1.3, 0.12), CFrame.new(0, -1.05, -2.06) * CFrame.Angles(math.rad(-15), 0, 0), "tip" },
+	{ "PickTip", Vector3.new(0.38, 0.8, 0.42), CFrame.new(0, 2.07, -1.33) * CFrame.Angles(math.rad(40), 0, 0), "tip" },
+	{ "PickTip", Vector3.new(0.38, 0.8, 0.42), CFrame.new(0, -2.07, -1.33) * CFrame.Angles(math.rad(-40), 0, 0), "tip" },
+	{ "Gem", Vector3.new(0.38, 0.38, 0.38), CFrame.new(0, 0, -2.36), "gem", Enum.PartType.Ball },
+	{ "Gem", Vector3.new(0.12, 0.32, 0.32), CFrame.new(0.33, 0, -1.95) * CFrame.Angles(math.rad(45), 0, 0), "gem" },
+	{ "Gem", Vector3.new(0.12, 0.32, 0.32), CFrame.new(-0.33, 0, -1.95) * CFrame.Angles(math.rad(45), 0, 0), "gem" },
+}
+local function pickLook(pick, role, k)
+	if role == "handle" then
+		if pick.gem then return C(55, 50, 70), Enum.Material.Metal end
+		return C(135, 88, 52), Enum.Material.Wood
+	elseif role == "grip" then
+		return pick.gem and pick.color:Lerp(C(20, 15, 30), 0.6) or C(75, 42, 28), Enum.Material.Fabric
+	elseif role == "metal" then
+		if pick.gem then return C(255, 205, 70), Enum.Material.Foil end
+		return C(160, 160, 170), Enum.Material.Metal
+	elseif role == "gem" then
+		return pick.color:Lerp(Color3.new(1, 1, 1), 0.45), Enum.Material.Neon
+	end
+	if pick.rainbow then return RAINBOW[(k - 1) % #RAINBOW + 1], Enum.Material.Neon end
+	if role == "tip" then return pick.color:Lerp(Color3.new(1, 1, 1), 0.35), pick.mat end
+	return pick.color, pick.mat
+end
+-- cf — где ручка; anchored = декор (магазин), иначе всё приваривается к ручке (инструмент)
+local function buildPickaxe(pick, cf, scale, parent, anchored, handle)
+	if handle then cf = handle.CFrame end
+	local center
+	for k, item in ipairs(PICK_LAYOUT) do
+		local role = item[4]
+		if role ~= "gem" or pick.gem then
+			local p
+			if role == "handle" and handle then
+				p = handle
+			else
+				p = Instance.new("Part")
+				if item[5] then p.Shape = item[5] end
+				p.Name = item[1]
+				p.Size = item[2] * scale
+				p.CFrame = cf * CFrame.new(item[3].Position * scale) * item[3].Rotation
+				p.CanCollide = false
+				p.CanTouch = false
+				p.CanQuery = false
+				p.Massless = true
+				p.Anchored = anchored == true
+				p.TopSurface = Enum.SurfaceType.Smooth
+				p.BottomSurface = Enum.SurfaceType.Smooth
+				p:SetAttribute("PickPart", true)
+			end
+			p.Color, p.Material = pickLook(pick, role, k)
+			if role == "handle" then
+				handle = p
+				if not p.Parent then p.Parent = parent end
+			else
+				if not anchored then
+					local w = Instance.new("WeldConstraint")
+					w.Part0 = handle
+					w.Part1 = p
+					w.Parent = p
+				end
+				p.Parent = parent
+			end
+			if item[1] == "PickHead" then center = p end
+		end
+	end
+	if center and (pick.fire or pick.stars or pick.rainbow or pick.mat == Enum.Material.Neon) then
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = pick.fire and "rbxasset://textures/particles/fire_main.dds" or "rbxasset://textures/particles/sparkles_main.dds"
+		pe.Color = pick.rainbow and ColorSequence.new({ ColorSequenceKeypoint.new(0, RAINBOW[1]), ColorSequenceKeypoint.new(0.5, RAINBOW[4]), ColorSequenceKeypoint.new(1, RAINBOW[6]) })
+			or ColorSequence.new(pick.color, Color3.new(1, 1, 1))
+		pe.LightEmission = 1
+		pe.Size = NumberSequence.new((pick.fire and 0.7 or 0.35) * scale, 0)
+		pe.Rate = pick.fire and 30 or 14
+		pe.Lifetime = NumberRange.new(0.4, 0.9)
+		pe.Speed = NumberRange.new(1, 3)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Parent = center
+		local pl = Instance.new("PointLight")
+		pl.Color = pick.color
+		pl.Range = 8
+		pl.Brightness = 1.5
+		pl.Parent = center
+	end
+	return handle
+end
+
 -- МАГАЗИН КИРОК (слева от входа в локацию): домик с прилавком и продавцом. E — открыть меню покупки.
 -- Строится в «родной» точке (x=0, z=-44, лицом к +Z), а потом целиком переносится
 -- налево от входа в локацию и разворачивается лицом к площади.
@@ -603,38 +726,64 @@ do
 	end
 	newPart({ Name = "ShopChest", Size = Vector3.new(2.2, 1.4, 1.4), Position = Vector3.new(4.4, 5.5, cz + 4.2), Color = Color3.fromRGB(150, 90, 45), Material = Enum.Material.Wood })
 	deco({ Name = "ShopChestBand", Size = Vector3.new(2.25, 0.3, 1.45), Position = Vector3.new(4.4, 5.6, cz + 4.2), Color = Color3.fromRGB(255, 200, 40), Material = Enum.Material.Metal })
-	-- витрина с кирками на задней стене
-	local PICKS = {
-		{ Color3.fromRGB(160, 110, 70), Enum.Material.Wood },
-		{ Color3.fromRGB(150, 150, 160), Enum.Material.Slate },
-		{ Color3.fromRGB(255, 200, 40), Enum.Material.Metal },
-		{ Color3.fromRGB(110, 230, 255), Enum.Material.Neon },
-		{ Color3.fromRGB(255, 60, 110), Enum.Material.Neon },
-	}
-	wood({ Name = "ShopRack", Size = Vector3.new(14, 6, 0.4), Position = Vector3.new(0, 7.6, cz - 4.8), Color = Color3.fromRGB(110, 70, 40) })
-	for k, pk in ipairs(PICKS) do
+	-- витрина с кирками на задней стене: настоящие модели кирок из магазина
+	wood({ Name = "ShopRack", Size = Vector3.new(14.6, 6.4, 0.4), Position = Vector3.new(0, 7.8, cz - 4.8), Color = Color3.fromRGB(110, 70, 40) })
+	deco({ Name = "ShopRackTrim", Size = Vector3.new(15, 0.4, 0.6), Position = Vector3.new(0, 11.1, cz - 4.7), Color = Color3.fromRGB(255, 205, 60), Material = Enum.Material.Foil })
+	deco({ Name = "ShopRackTrim", Size = Vector3.new(15, 0.4, 0.6), Position = Vector3.new(0, 4.5, cz - 4.7), Color = Color3.fromRGB(255, 205, 60), Material = Enum.Material.Foil })
+	for k, pi in ipairs({ 2, 5, 7, 10, 12 }) do
 		local px = -5.6 + (k - 1) * 2.8
-		deco({ Name = "RackPickHandle", Size = Vector3.new(0.35, 4.2, 0.35), Position = Vector3.new(px, 7.4, cz - 4.4), Color = Color3.fromRGB(120, 80, 45), Material = Enum.Material.Wood })
-		deco({ Name = "RackPickHead", Size = Vector3.new(2.4, 0.55, 0.5), Position = Vector3.new(px, 9.3, cz - 4.35), Color = pk[1], Material = pk[2] })
-		for _, sd in ipairs({ -1, 1 }) do
-			deco({ Name = "RackPickTip", Size = Vector3.new(0.6, 0.45, 0.45), CFrame = CFrame.new(px + sd * 1.35, 9.05, cz - 4.35) * CFrame.Angles(0, 0, math.rad(sd * 30)), Color = pk[1], Material = pk[2] })
-		end
-		deco({ Name = "RackPeg", Size = Vector3.new(0.3, 0.3, 0.5), Position = Vector3.new(px, 8.4, cz - 4.5), Color = Color3.fromRGB(60, 40, 25) })
+		local hang = CFrame.new(px, 7.5, cz - 4.2) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.Angles(0, 0, math.pi / 2)
+		buildPickaxe(PICKAXES[pi], hang, 0.72, shopModel, true)
+		deco({ Name = "RackPeg", Size = Vector3.new(0.3, 0.3, 0.5), Position = Vector3.new(px, 8.5, cz - 4.45), Color = Color3.fromRGB(60, 40, 25) })
+		deco({ Name = "RackSpot", Shape = Enum.PartType.Ball, Size = Vector3.new(0.5, 0.5, 0.5), Position = Vector3.new(px, 10.6, cz - 4.45), Color = Color3.fromRGB(255, 240, 190), Material = Enum.Material.Neon })
 	end
-	-- продавец за прилавком (клиент машет ему рукой)
+	-- две огромные скрещённые кирки над вывеской
+	for _, sd in ipairs({ -1, 1 }) do
+		local big = CFrame.new(sd * 1.2, 17.6, cz + 6.2) * CFrame.Angles(0, 0, math.rad(sd * 38)) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.Angles(0, 0, math.pi / 2)
+		buildPickaxe(PICKAXES[sd < 0 and 5 or 7], big, 1.5, shopModel, true)
+	end
+	-- продавец Бо — шахтёр в каске с фонариком (клиент машет ему правой рукой)
 	local keeper = Instance.new("Model")
 	keeper.Name = "Shopkeeper"
-	local function kp(name, size, pos, color, material)
-		return newPart({ Name = name, Size = size, Position = pos, Color = color, Material = material or Enum.Material.SmoothPlastic, CanCollide = false, Parent = keeper })
-	end
 	local kz = cz + 1.5
-	kp("Legs", Vector3.new(2, 2, 1), Vector3.new(0, 2, kz), Color3.fromRGB(60, 70, 120))
-	kp("Torso", Vector3.new(2, 2, 1), Vector3.new(0, 4, kz), Color3.fromRGB(70, 150, 90))
-	kp("Apron", Vector3.new(1.6, 2.2, 0.1), Vector3.new(0, 3.8, kz - 0.55), Color3.fromRGB(245, 240, 225))
-	kp("LeftArm", Vector3.new(1, 2, 1), Vector3.new(-1.5, 4, kz), Color3.fromRGB(255, 205, 150))
-	local arm = kp("RightArm", Vector3.new(1, 2, 1), Vector3.new(1.5, 4, kz), Color3.fromRGB(255, 205, 150))
-	arm:SetAttribute("Wave", true)
-	local head = kp("Head", Vector3.new(2, 1.2, 1.2), Vector3.new(0, 5.6, kz), Color3.fromRGB(255, 205, 150))
+	local kc = CFrame.new(0, 0, kz) * CFrame.Angles(0, math.pi, 0)     -- «вперёд» модели (-Z) смотрит на площадь
+	local SKIN = Color3.fromRGB(255, 205, 150)
+	local function kp(name, size, cf, color, material, shape)
+		return newPart({ Name = name, Size = size, CFrame = kc * cf, Color = color, Material = material or Enum.Material.SmoothPlastic,
+			CanCollide = false, CanQuery = false, Shape = shape, Parent = keeper })
+	end
+	for _, sx in ipairs({ -0.5, 0.5 }) do
+		kp("Boot", Vector3.new(0.95, 0.55, 1.2), CFrame.new(sx, 1.28, -0.1), Color3.fromRGB(85, 55, 35))
+		kp("BootSole", Vector3.new(1, 0.15, 1.25), CFrame.new(sx, 1.05, -0.1), Color3.fromRGB(40, 30, 25))
+		kp("Leg", Vector3.new(0.92, 1.5, 0.92), CFrame.new(sx, 2.3, 0), Color3.fromRGB(60, 95, 160), Enum.Material.Fabric)
+	end
+	kp("Torso", Vector3.new(2, 1.9, 1), CFrame.new(0, 4.1, 0), Color3.fromRGB(205, 60, 50), Enum.Material.Fabric)
+	for _, sy in ipairs({ 3.6, 4.3 }) do
+		kp("ShirtCheck", Vector3.new(2.02, 0.14, 1.02), CFrame.new(0, sy, 0), Color3.fromRGB(150, 35, 30), Enum.Material.Fabric)
+	end
+	kp("Belt", Vector3.new(2.06, 0.32, 1.06), CFrame.new(0, 3.1, 0), Color3.fromRGB(55, 35, 25), Enum.Material.Leather)
+	kp("Buckle", Vector3.new(0.5, 0.34, 0.1), CFrame.new(0, 3.1, -0.56), Color3.fromRGB(255, 205, 60), Enum.Material.Foil)
+	for _, sd in ipairs({ -1, 1 }) do
+		kp("Collar", Vector3.new(0.55, 0.28, 0.1), CFrame.new(sd * 0.36, 4.93, -0.53) * CFrame.Angles(0, 0, math.rad(sd * 22)), Color3.fromRGB(245, 240, 230))
+		kp("ApronStrap", Vector3.new(0.24, 1.1, 0.08), CFrame.new(sd * 0.6, 4.55, -0.56), Color3.fromRGB(140, 90, 55), Enum.Material.Leather)
+	end
+	kp("Apron", Vector3.new(1.55, 2.3, 0.12), CFrame.new(0, 3.05, -0.6), Color3.fromRGB(165, 110, 65), Enum.Material.Leather)
+	kp("ApronPocket", Vector3.new(1, 0.55, 0.06), CFrame.new(0, 2.85, -0.68), Color3.fromRGB(135, 85, 50), Enum.Material.Leather)
+	kp("PocketCoin", Vector3.new(0.1, 0.4, 0.4), CFrame.new(0.25, 3.15, -0.7) * CFrame.Angles(0, math.pi / 2, 0), Color3.fromRGB(255, 205, 50), Enum.Material.Foil, Enum.PartType.Cylinder)
+	-- левая рука опущена
+	kp("Sleeve", Vector3.new(0.96, 1.05, 0.96), CFrame.new(-1.48, 4.5, 0), Color3.fromRGB(205, 60, 50), Enum.Material.Fabric)
+	kp("Forearm", Vector3.new(0.86, 0.75, 0.86), CFrame.new(-1.48, 3.6, 0), SKIN)
+	kp("Glove", Vector3.new(0.92, 0.5, 0.92), CFrame.new(-1.48, 3.0, 0), Color3.fromRGB(230, 175, 60), Enum.Material.Leather)
+	-- правая рука машет: все её детали помечены Wave, «RightArm» — невидимая ось плеча
+	local arm = kp("RightArm", Vector3.new(1, 2, 1), CFrame.new(1.48, 4, 0), SKIN)
+	arm.Transparency = 1
+	for _, w in ipairs({
+		kp("Sleeve", Vector3.new(0.96, 1.05, 0.96), CFrame.new(1.48, 4.5, 0), Color3.fromRGB(205, 60, 50), Enum.Material.Fabric),
+		kp("Forearm", Vector3.new(0.86, 0.75, 0.86), CFrame.new(1.48, 3.6, 0), SKIN),
+		kp("Glove", Vector3.new(0.92, 0.5, 0.92), CFrame.new(1.48, 3.0, 0), Color3.fromRGB(230, 175, 60), Enum.Material.Leather),
+		arm,
+	}) do w:SetAttribute("Wave", true) end
+	local head = kp("Head", Vector3.new(2, 1.2, 1.2), CFrame.new(0, 5.65, 0), SKIN)
 	local hmesh = Instance.new("SpecialMesh")
 	hmesh.MeshType = Enum.MeshType.Head
 	hmesh.Scale = Vector3.new(1.25, 1.25, 1.25)
@@ -643,14 +792,32 @@ do
 	face.Texture = "rbxasset://textures/face.png"
 	face.Face = Enum.NormalId.Front
 	face.Parent = head
-	kp("Mustache", Vector3.new(1, 0.25, 0.2), Vector3.new(0, 5.35, kz - 0.75), Color3.fromRGB(90, 55, 30))
-	kp("HatBrim", Vector3.new(2.6, 0.2, 2.2), Vector3.new(0, 6.45, kz), Color3.fromRGB(150, 100, 50))
-	kp("HatTop", Vector3.new(1.6, 0.9, 1.4), Vector3.new(0, 6.95, kz), Color3.fromRGB(150, 100, 50))
+	kp("Nose", Vector3.new(0.42, 0.42, 0.42), CFrame.new(0, 5.6, -0.72), Color3.fromRGB(245, 170, 130), nil, Enum.PartType.Ball)
+	kp("Mustache", Vector3.new(1.3, 0.3, 0.25), CFrame.new(0, 5.36, -0.72), Color3.fromRGB(110, 65, 35))
+	for _, sd in ipairs({ -1, 1 }) do
+		kp("Mustache", Vector3.new(0.32, 0.5, 0.22), CFrame.new(sd * 0.62, 5.2, -0.68) * CFrame.Angles(0, 0, math.rad(sd * 15)), Color3.fromRGB(110, 65, 35))
+		kp("Brow", Vector3.new(0.45, 0.13, 0.1), CFrame.new(sd * 0.32, 6.0, -0.7) * CFrame.Angles(0, 0, math.rad(-sd * 10)), Color3.fromRGB(110, 65, 35))
+		kp("Sideburn", Vector3.new(0.15, 0.6, 0.5), CFrame.new(sd * 0.92, 5.7, -0.1), Color3.fromRGB(110, 65, 35))
+	end
+	-- шахтёрская каска с фонарём
+	local YEL = Color3.fromRGB(255, 200, 40)
+	kp("Helmet", Vector3.new(2.15, 2.15, 2.15), CFrame.new(0, 6.75, 0), YEL, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	kp("HelmetBrim", Vector3.new(0.22, 2.7, 2.7), CFrame.new(0, 6.25, 0) * CFrame.Angles(0, 0, math.pi / 2), YEL, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	kp("HelmetRidge", Vector3.new(0.35, 0.3, 2.2), CFrame.new(0, 7.8, 0), Color3.fromRGB(235, 170, 20))
+	kp("LampBase", Vector3.new(0.3, 0.7, 0.7), CFrame.new(0, 6.95, -1.0) * CFrame.Angles(0, math.pi / 2, 0), Color3.fromRGB(70, 70, 80), Enum.Material.Metal, Enum.PartType.Cylinder)
+	local lens = kp("Lamp", Vector3.new(0.1, 0.52, 0.52), CFrame.new(0, 6.95, -1.17) * CFrame.Angles(0, math.pi / 2, 0), Color3.fromRGB(255, 250, 200), Enum.Material.Neon, Enum.PartType.Cylinder)
+	local spot = Instance.new("SpotLight")
+	spot.Face = Enum.NormalId.Right
+	spot.Range = 18
+	spot.Angle = 50
+	spot.Brightness = 2
+	spot.Color = Color3.fromRGB(255, 240, 190)
+	spot.Parent = lens
+	-- кирка за спиной
+	buildPickaxe(PICKAXES[4], kc * CFrame.new(-0.35, 4.3, 0.75) * CFrame.Angles(0, 0, math.rad(35)) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.Angles(0, 0, math.pi / 2), 0.45, keeper, true)
 	keeper.PrimaryPart = head
-	-- модель построена лицом к -Z; разворачиваем к площади (+Z)
-	keeper:PivotTo(head.CFrame * CFrame.Angles(0, math.pi, 0))
 	keeper.Parent = shopModel
-	billboard(head, "Продавец Бо", Color3.fromRGB(255, 235, 140), UDim2.new(0, 170, 0, 34), Vector3.new(0, 2.6, 0), 60)
+	billboard(head, "Продавец Бо", Color3.fromRGB(255, 235, 140), UDim2.new(0, 170, 0, 34), Vector3.new(0, 3.2, 0), 60)
 	-- бочки и ящики у входа
 	for _, side in ipairs({ -1, 1 }) do
 		newPart({ Name = "ShopBarrel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3, 2.6, 2.6), CFrame = CFrame.new(side * 9.6, 1.9, cz + 5) * CFrame.Angles(0, 0, math.rad(90)),
@@ -762,15 +929,34 @@ local function lighten(c, k) return c:Lerp(Color3.new(1, 1, 1), k) end
 
 -- уровни личных беговых дорожек: чем дороже, тем больше скорости в секунду
 local MILL_TIERS = {
-	{ name = "Деревянная дорожка", rate = 2, cost = 150, frame = Color3.fromRGB(165, 112, 62), mat = Enum.Material.WoodPlanks, belt = Color3.fromRGB(45, 45, 50), stripe = Color3.fromRGB(90, 90, 95) },
-	{ name = "Спортивная дорожка", rate = 5, cost = 2500, frame = Color3.fromRGB(60, 150, 255), mat = Enum.Material.SmoothPlastic, belt = Color3.fromRGB(30, 32, 40), stripe = Color3.fromRGB(120, 200, 255), glow = Color3.fromRGB(120, 200, 255) },
-	{ name = "Золотая дорожка", rate = 12, cost = 30000, frame = Color3.fromRGB(255, 200, 30), mat = Enum.Material.SmoothPlastic, belt = Color3.fromRGB(25, 25, 28), stripe = Color3.fromRGB(255, 210, 60), glow = Color3.fromRGB(255, 140, 20) },
-	{ name = "Лавовая дорожка", rate = 30, cost = 400000, frame = Color3.fromRGB(60, 35, 35), mat = Enum.Material.Basalt, belt = Color3.fromRGB(35, 15, 10), stripe = Color3.fromRGB(255, 110, 20), glow = Color3.fromRGB(255, 80, 20), fire = true },
-	{ name = "Космическая дорожка", rate = 80, cost = 6000000, frame = Color3.fromRGB(45, 30, 95), mat = Enum.Material.SmoothPlastic, belt = Color3.fromRGB(15, 15, 40), stripe = Color3.fromRGB(120, 240, 255), glow = Color3.fromRGB(120, 230, 255), stars = true },
+	{ name = "Деревянная дорожка", rate = 2, cost = 150, frame = C(165, 112, 62), mat = Enum.Material.WoodPlanks, belt = C(45, 45, 50), stripe = C(90, 90, 95), accent = C(235, 195, 120) },
+	{ name = "Спортивная дорожка", rate = 5, cost = 2500, frame = C(60, 150, 255), mat = Enum.Material.SmoothPlastic, belt = C(30, 32, 40), stripe = C(120, 200, 255), glow = C(120, 200, 255), accent = C(255, 255, 255) },
+	{ name = "Золотая дорожка", rate = 12, cost = 30000, frame = C(255, 200, 30), mat = Enum.Material.Foil, belt = C(25, 25, 28), stripe = C(255, 210, 60), glow = C(255, 140, 20), accent = C(255, 245, 190), gold = true },
+	{ name = "Ледяная дорожка", rate = 20, cost = 150000, frame = C(170, 225, 255), mat = Enum.Material.Ice, belt = C(40, 60, 90), stripe = C(200, 245, 255), glow = C(150, 230, 255), accent = C(255, 255, 255), ice = true },
+	{ name = "Лавовая дорожка", rate = 30, cost = 400000, frame = C(60, 35, 35), mat = Enum.Material.Basalt, belt = C(35, 15, 10), stripe = C(255, 110, 20), glow = C(255, 80, 20), accent = C(255, 150, 30), fire = true },
+	{ name = "Неоновая дорожка", rate = 50, cost = 1500000, frame = C(30, 30, 40), mat = Enum.Material.SmoothPlastic, belt = C(15, 15, 20), stripe = C(60, 255, 240), glow = C(255, 60, 220), accent = C(60, 255, 240), neon = true },
+	{ name = "Космическая дорожка", rate = 80, cost = 6000000, frame = C(45, 30, 95), mat = Enum.Material.SmoothPlastic, belt = C(15, 15, 40), stripe = C(120, 240, 255), glow = C(120, 230, 255), accent = C(200, 150, 255), stars = true },
+	{ name = "Радужная дорожка", rate = 150, cost = 30000000, frame = C(245, 245, 250), mat = Enum.Material.SmoothPlastic, belt = C(30, 30, 40), stripe = C(255, 255, 255), glow = C(255, 120, 220), accent = C(255, 120, 220), rainbow = true },
 }
 local FREE_SLOTS, MAX_SLOTS = 8, 20
 local function slotCost(slots) return math.floor(500 * 2.5 ^ (slots - FREE_SLOTS)) end
 local MILL_LEN, MILL_W = 14, 7
+local MILL_RAINBOW = { C(255, 70, 70), C(255, 160, 40), C(255, 230, 60), C(80, 230, 100), C(60, 170, 255), C(150, 90, 255) }
+
+local function millFx(part, tex, c0, c1, size, rate, dir)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = tex
+	pe.Color = ColorSequence.new(c0, c1)
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new(size, 0)
+	pe.Rate = rate
+	pe.Lifetime = NumberRange.new(0.6, 1.2)
+	pe.Speed = NumberRange.new(1.5, 3.5)
+	pe.SpreadAngle = Vector2.new(25, 25)
+	pe.EmissionDirection = dir or Enum.NormalId.Top
+	pe.Parent = part
+	return pe
+end
 
 -- личная беговая дорожка: cf — центр на полу, бежать нужно в сторону -Z (к пульту)
 local function buildMill(cf, tier, ownerId)
@@ -787,26 +973,56 @@ local function buildMill(cf, tier, ownerId)
 		props.CFrame = cf * props.CFrame
 		return deco(props)
 	end
-	local frameMat = t.mat
-	for _, side in ipairs({ -1, 1 }) do
-		p({ Name = "MillRail", Size = Vector3.new(1.2, 1.9, MILL_LEN), CFrame = CFrame.new(side * 3.1, 1.35, 0), Color = t.frame, Material = frameMat })
-		d({ Name = "MillRailTop", Size = Vector3.new(1.3, 0.25, MILL_LEN + 0.1), CFrame = CFrame.new(side * 3.1, 2.3, 0), Color = t.frame:Lerp(Color3.new(1, 1, 1), 0.35), Material = frameMat })
-		-- поручни
-		p({ Name = "MillPost", Size = Vector3.new(0.5, 4, 0.5), CFrame = CFrame.new(side * 3.1, 4.2, -5.4), Color = Color3.fromRGB(50, 50, 60), Material = Enum.Material.Metal })
-		d({ Name = "MillHandle", Size = Vector3.new(0.45, 0.45, 4), CFrame = CFrame.new(side * 3.1, 6, -3.6), Color = Color3.fromRGB(30, 30, 35), Material = Enum.Material.Fabric })
-	end
-	p({ Name = "MillFront", Size = Vector3.new(7.4, 2.2, 1.4), CFrame = CFrame.new(0, 1.5, -MILL_LEN / 2 - 0.4), Color = t.frame, Material = frameMat })
-	d({ Name = "MillBack", Size = Vector3.new(7.4, 0.8, 0.8), CFrame = CFrame.new(0, 0.8, MILL_LEN / 2 + 0.2), Color = t.frame, Material = frameMat })
+	local frame, mat = t.frame, t.mat
+	local light = frame:Lerp(Color3.new(1, 1, 1), 0.35)
+	local dark = C(38, 38, 46)
+	local half = MILL_LEN / 2
+	-- основание, полотно и валы
+	p({ Name = "MillDeck", Size = Vector3.new(7.2, 0.5, MILL_LEN + 0.6), CFrame = CFrame.new(0, 0.65, 0), Color = dark, Material = Enum.Material.Metal })
 	local belt = p({ Name = "MillBelt", Size = Vector3.new(5, 0.5, MILL_LEN - 0.4), CFrame = CFrame.new(0, 0.95, 0), Color = t.belt, Material = Enum.Material.Fabric })
 	belt.AssemblyLinearVelocity = cf:VectorToWorldSpace(Vector3.new(0, 0, 8 + tier * 3))
-	if t.glow then
-		d({ Name = "MillGlow", Size = Vector3.new(7.8, 0.3, MILL_LEN + 1.2), CFrame = CFrame.new(0, 0.5, 0), Color = t.glow, Material = Enum.Material.Neon })
+	for _, rz in ipairs({ -half - 0.1, half + 0.1 }) do
+		d({ Name = "MillRoller", Shape = Enum.PartType.Cylinder, Size = Vector3.new(5.1, 0.9, 0.9), CFrame = CFrame.new(0, 0.92, rz), Color = C(150, 150, 160), Material = Enum.Material.Metal })
 	end
-	-- пульт с экраном
-	local console = p({ Name = "MillConsole", Size = Vector3.new(6.8, 2, 0.8), CFrame = CFrame.new(0, 6.6, -5.6) * CFrame.Angles(math.rad(25), 0, 0), Color = t.frame, Material = frameMat })
-	local screen = d({ Name = "MillScreen", Size = Vector3.new(5, 1.4, 0.1), CFrame = CFrame.new(0, 6.6, -5.6) * CFrame.Angles(math.rad(25), 0, 0) * CFrame.new(0, 0, -0.42), Color = Color3.fromRGB(12, 16, 30), Material = Enum.Material.Glass })
+	-- боковины с крышкой и цветной полосой
+	for _, side in ipairs({ -1, 1 }) do
+		p({ Name = "MillRail", Size = Vector3.new(1.1, 1.1, MILL_LEN), CFrame = CFrame.new(side * 3.05, 1.2, 0), Color = frame, Material = mat })
+		d({ Name = "MillRailTop", Size = Vector3.new(1.2, 0.18, MILL_LEN + 0.05), CFrame = CFrame.new(side * 3.05, 1.83, 0), Color = light, Material = mat })
+		d({ Name = "MillRailStripe", Size = Vector3.new(0.08, 0.28, MILL_LEN - 1.2), CFrame = CFrame.new(side * 3.62, 1.2, 0), Color = t.accent,
+			Material = t.glow and Enum.Material.Neon or Enum.Material.SmoothPlastic })
+		for _, fz in ipairs({ -half + 0.8, half - 0.8 }) do
+			d({ Name = "MillFoot", Size = Vector3.new(1.3, 0.35, 1.3), CFrame = CFrame.new(side * 3.05, 0.55, fz), Color = C(25, 25, 30), Material = Enum.Material.Rubber })
+		end
+		-- стойки наклонены к бегуну, поручни с мягкой обмоткой
+		p({ Name = "MillPost", Size = Vector3.new(0.5, 4.7, 0.5), CFrame = CFrame.new(side * 3.05, 4.05, -6.3) * CFrame.Angles(math.rad(12), 0, 0), Color = frame, Material = mat })
+		d({ Name = "MillHandle", Size = Vector3.new(0.4, 0.4, 4.2), CFrame = CFrame.new(side * 3.05, 6.1, -4.05), Color = C(150, 150, 160), Material = Enum.Material.Metal })
+		d({ Name = "MillGrip", Size = Vector3.new(0.5, 0.5, 2.2), CFrame = CFrame.new(side * 3.05, 6.1, -3.6), Color = C(30, 30, 35), Material = Enum.Material.Fabric })
+		d({ Name = "MillHandleEnd", Shape = Enum.PartType.Ball, Size = Vector3.new(0.6, 0.6, 0.6), CFrame = CFrame.new(side * 3.05, 6.1, -1.95), Color = t.gold and C(255, 215, 60) or t.accent,
+			Material = t.gold and Enum.Material.Foil or (t.glow and Enum.Material.Neon or Enum.Material.SmoothPlastic) })
+	end
+	d({ Name = "MillCrossBar", Size = Vector3.new(6.6, 0.35, 0.35), CFrame = CFrame.new(0, 6.15, -6.1), Color = C(150, 150, 160), Material = Enum.Material.Metal })
+	-- кожух мотора спереди и ступенька сзади
+	p({ Name = "MillHood", Size = Vector3.new(7.4, 1.7, 2.2), CFrame = CFrame.new(0, 1.3, -half - 1.1), Color = frame, Material = mat })
+	d({ Name = "MillHoodTop", Size = Vector3.new(7.5, 0.3, 2.3), CFrame = CFrame.new(0, 2.25, -half - 1.1), Color = light, Material = mat })
+	for k = -2, 2 do
+		d({ Name = "MillVent", Size = Vector3.new(0.18, 0.06, 1.4), CFrame = CFrame.new(k * 0.9, 2.42, -half - 1.1), Color = dark })
+	end
+	d({ Name = "MillLogo", Size = Vector3.new(2.4, 0.7, 0.08), CFrame = CFrame.new(0, 1.35, -half + 0.02), Color = t.accent, Material = t.glow and Enum.Material.Neon or Enum.Material.SmoothPlastic })
+	p({ Name = "MillStep", Size = Vector3.new(7.2, 0.3, 1.2), CFrame = CFrame.new(0, 0.55, half + 0.9), Color = dark, Material = Enum.Material.DiamondPlate })
+	-- пульт с экраном, кнопками и подстаканником (смотрит на бегуна)
+	local tilt = CFrame.new(0, 6.7, -6.15) * CFrame.Angles(math.rad(-28), 0, 0)
+	local console = p({ Name = "MillConsole", Size = Vector3.new(6.8, 2.1, 0.8), CFrame = tilt, Color = frame, Material = mat })
+	d({ Name = "MillConsoleRim", Size = Vector3.new(7, 2.3, 0.6), CFrame = tilt * CFrame.new(0, 0, -0.15), Color = dark })
+	local screen = d({ Name = "MillScreen", Size = Vector3.new(4.4, 1.3, 0.1), CFrame = tilt * CFrame.new(0, 0.25, 0.42), Color = C(12, 16, 30), Material = Enum.Material.Glass })
+	for k, bc in ipairs({ C(255, 80, 80), C(255, 210, 60), C(90, 230, 110) }) do
+		d({ Name = "MillButton", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, 0.42, 0.42), CFrame = tilt * CFrame.new(-0.7 + (k - 1) * 0.7, -0.68, 0.42) * CFrame.Angles(0, math.pi / 2, 0),
+			Color = bc, Material = Enum.Material.Neon })
+	end
+	d({ Name = "MillDial", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 0.75, 0.75), CFrame = tilt * CFrame.new(2.75, 0, 0.45) * CFrame.Angles(0, math.pi / 2, 0), Color = C(220, 220, 230), Material = Enum.Material.Metal })
+	d({ Name = "MillCup", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.9, 0.8, 0.8), CFrame = CFrame.new(-2.75, 6.1, -5.55) * CFrame.Angles(0, 0, math.pi / 2), Color = dark })
+	d({ Name = "MillBottle", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.1, 0.55, 0.55), CFrame = CFrame.new(-2.75, 6.6, -5.55) * CFrame.Angles(0, 0, math.pi / 2), Color = C(90, 200, 255), Material = Enum.Material.Glass, Transparency = 0.2 })
 	local sg = Instance.new("SurfaceGui")
-	sg.Face = Enum.NormalId.Front
+	sg.Face = Enum.NormalId.Back
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 60
 	sg.LightInfluence = 0
@@ -815,27 +1031,85 @@ local function buildMill(cf, tier, ownerId)
 	tl.BackgroundTransparency = 1
 	tl.Size = UDim2.new(1, 0, 1, 0)
 	tl.Text = "+" .. t.rate .. " СКОРОСТЬ/с"
-	tl.TextColor3 = t.glow or Color3.fromRGB(120, 255, 140)
+	tl.TextColor3 = t.glow or C(120, 255, 140)
 	tl.Font = FONT
 	tl.TextScaled = true
 	tl.Parent = sg
+	if t.glow then
+		d({ Name = "MillGlow", Size = Vector3.new(7.8, 0.15, MILL_LEN + 1.4), CFrame = CFrame.new(0, 0.45, 0), Color = t.glow, Material = Enum.Material.Neon })
+	end
 	addStripes(belt, 10, t.stripe, 8 + tier * 3, t.glow ~= nil, model)
-	if t.fire or t.stars then
+
+	-- украшения по уровням
+	if t.gold then
 		for _, side in ipairs({ -1, 1 }) do
-			local att = d({ Name = "MillFx", Size = Vector3.new(0.2, 0.2, MILL_LEN), CFrame = CFrame.new(side * 3.1, 2.4, 0), Transparency = 1 })
-			local pe = Instance.new("ParticleEmitter")
-			pe.Texture = t.fire and "rbxasset://textures/particles/fire_main.dds" or "rbxasset://textures/particles/sparkles_main.dds"
-			pe.Color = ColorSequence.new(t.glow, t.fire and Color3.fromRGB(255, 220, 80) or Color3.new(1, 1, 1))
-			pe.LightEmission = 1
-			pe.Size = NumberSequence.new(t.fire and 1.2 or 0.5, 0)
-			pe.Rate = t.fire and 40 or 15
-			pe.Lifetime = NumberRange.new(0.5, 1)
-			pe.Speed = NumberRange.new(2, 4)
-			pe.EmissionDirection = Enum.NormalId.Top
-			pe.Parent = att
+			d({ Name = "MillGoldTrim", Size = Vector3.new(1.25, 0.12, MILL_LEN + 0.1), CFrame = CFrame.new(side * 3.05, 0.68, 0), Color = C(255, 230, 120), Material = Enum.Material.Foil })
+			d({ Name = "MillGoldGem", Shape = Enum.PartType.Ball, Size = Vector3.new(0.7, 0.7, 0.7), CFrame = CFrame.new(side * 3.05, 1.2, half + 0.1), Color = C(255, 60, 90), Material = Enum.Material.Neon })
+		end
+		millFx(d({ Name = "MillFx", Size = Vector3.new(7, 0.2, MILL_LEN), CFrame = CFrame.new(0, 2.2, 0), Transparency = 1 }), "rbxasset://textures/particles/sparkles_main.dds", C(255, 230, 120), C(255, 255, 255), 0.4, 8)
+	end
+	if t.ice then
+		for _, corner in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+			for k = 1, 3 do
+				d({ Name = "MillIce", Size = Vector3.new(0.45, 1.2 + k * 0.5, 0.45), CFrame = CFrame.new(corner[1] * 3.6, 1.6 + k * 0.2, corner[2] * (half - 0.4) + (k - 2) * 0.5)
+					* CFrame.Angles(math.rad((k - 2) * 18), 0, math.rad(corner[1] * (10 + k * 8))), Color = C(190, 240, 255), Material = Enum.Material.Glass, Transparency = 0.15 })
+			end
+		end
+		d({ Name = "MillFrost", Size = Vector3.new(7.6, 0.2, 2.4), CFrame = CFrame.new(0, 2.45, -half - 1.1), Color = C(250, 252, 255), Material = Enum.Material.Snow })
+		millFx(d({ Name = "MillFx", Size = Vector3.new(7, 0.2, MILL_LEN), CFrame = CFrame.new(0, 7.5, 0), Transparency = 1 }), "rbxasset://textures/particles/sparkles_main.dds", C(220, 245, 255), C(255, 255, 255), 0.3, 12, Enum.NormalId.Bottom)
+	end
+	if t.fire then
+		for _, side in ipairs({ -1, 1 }) do
+			for k = 0, 4 do
+				d({ Name = "MillLavaCrack", Size = Vector3.new(0.06, 0.12, 1.6), CFrame = CFrame.new(side * 3.62, 1.0 + (k % 2) * 0.3, -5 + k * 2.5) * CFrame.Angles(math.rad((k % 2 == 0) and 20 or -20), 0, 0),
+					Color = C(255, 120, 20), Material = Enum.Material.Neon })
+			end
+			millFx(d({ Name = "MillFx", Size = Vector3.new(0.2, 0.2, MILL_LEN), CFrame = CFrame.new(side * 3.05, 2.0, 0), Transparency = 1 }), "rbxasset://textures/particles/fire_main.dds", C(255, 80, 20), C(255, 220, 80), 1.2, 35)
 		end
 	end
-	local label = billboard(console, t.name .. "\n+" .. t.rate .. " скорости/с", t.glow or Color3.fromRGB(255, 220, 140), UDim2.new(0, 220, 0, 56), Vector3.new(0, 3.2, 0), 80)
+	if t.neon then
+		for _, side in ipairs({ -1, 1 }) do
+			d({ Name = "MillNeonTube", Size = Vector3.new(0.18, 0.18, MILL_LEN + 0.1), CFrame = CFrame.new(side * 3.05, 1.97, 0), Color = side < 0 and t.glow or t.stripe, Material = Enum.Material.Neon })
+			d({ Name = "MillNeonTube", Size = Vector3.new(0.14, 4.6, 0.14), CFrame = CFrame.new(side * 3.05, 4.05, -6.3) * CFrame.Angles(math.rad(12), 0, 0) * CFrame.new(0, 0, 0.3), Color = t.stripe, Material = Enum.Material.Neon })
+		end
+		d({ Name = "MillNeonTube", Size = Vector3.new(7.2, 0.14, 0.14), CFrame = CFrame.new(0, 2.45, -half - 0.05), Color = t.glow, Material = Enum.Material.Neon })
+	end
+	if t.stars then
+		local planet = d({ Name = "MillPlanet", Shape = Enum.PartType.Ball, Size = Vector3.new(1.8, 1.8, 1.8), CFrame = CFrame.new(0, 9.2, -6.4), Color = C(150, 110, 255), Material = Enum.Material.SmoothPlastic })
+		d({ Name = "MillPlanetRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 3.4, 3.4), CFrame = CFrame.new(0, 9.2, -6.4) * CFrame.Angles(0, 0, math.rad(70)) * CFrame.Angles(math.rad(20), 0, 0),
+			Color = C(120, 240, 255), Material = Enum.Material.Neon, Transparency = 0.25 })
+		d({ Name = "MillPlanetStand", Size = Vector3.new(0.2, 1.4, 0.2), CFrame = CFrame.new(0, 7.9, -6.3), Color = C(150, 150, 160), Material = Enum.Material.Metal })
+		for k = 1, 6 do
+			local a = k * math.pi / 3
+			d({ Name = "MillStar", Shape = Enum.PartType.Ball, Size = Vector3.new(0.35, 0.35, 0.35), CFrame = CFrame.new(math.cos(a) * 3.62, 1.2 + math.sin(a * 2) * 0.25, -5 + k * 1.6),
+				Color = C(255, 255, 220), Material = Enum.Material.Neon })
+		end
+		local pl = Instance.new("PointLight")
+		pl.Color = C(150, 110, 255)
+		pl.Range = 12
+		pl.Parent = planet
+		millFx(d({ Name = "MillFx", Size = Vector3.new(7, 0.2, MILL_LEN), CFrame = CFrame.new(0, 2.2, 0), Transparency = 1 }), "rbxasset://textures/particles/sparkles_main.dds", t.glow, C(255, 255, 255), 0.5, 15)
+	end
+	if t.rainbow then
+		-- полосы радуги на боковинах и радужная арка над входом
+		for _, side in ipairs({ -1, 1 }) do
+			for k, rc in ipairs(MILL_RAINBOW) do
+				d({ Name = "MillRainbow", Size = Vector3.new(0.1, 0.16, MILL_LEN - 1.2), CFrame = CFrame.new(side * 3.62, 0.85 + k * 0.12, 0), Color = rc, Material = Enum.Material.Neon })
+			end
+		end
+		for b, rc in ipairs(MILL_RAINBOW) do
+			local r = 4.2 - b * 0.25
+			for s = 0, 9 do
+				local a = (s + 0.5) / 10 * math.pi
+				d({ Name = "MillArch", Size = Vector3.new(r * math.pi / 10 + 0.08, 0.3, 0.4), CFrame = CFrame.new(math.cos(a) * r, 1.9 + math.sin(a) * r, half + 1.2) * CFrame.Angles(0, 0, a + math.pi / 2),
+					Color = rc, Material = Enum.Material.Neon })
+			end
+		end
+		local fx = d({ Name = "MillFx", Size = Vector3.new(7, 0.2, MILL_LEN), CFrame = CFrame.new(0, 2.2, 0), Transparency = 1 })
+		local pe = millFx(fx, "rbxasset://textures/particles/sparkles_main.dds", C(255, 255, 255), C(255, 255, 255), 0.6, 20)
+		pe.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, MILL_RAINBOW[1]), ColorSequenceKeypoint.new(0.5, MILL_RAINBOW[4]), ColorSequenceKeypoint.new(1, MILL_RAINBOW[6]) })
+	end
+	local label = billboard(console, t.name .. "\n+" .. t.rate .. " скорости/с", t.glow or C(255, 220, 140), UDim2.new(0, 220, 0, 56), Vector3.new(0, 3.4, 0), 80)
 	label.Parent.Name = "MillTag"
 	model.Parent = MAP
 	belts[belt] = { rate = t.rate, owner = ownerId }
@@ -1113,74 +1387,173 @@ local function buildPet(def, scale)
 		p.CanTouch = false
 		p.CanQuery = false
 		p.Massless = true
+		p.CastShadow = size.Magnitude > 0.9
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
 		p.CFrame = CFrame.new(cf.Position * scale) * cf.Rotation
 		p.Parent = model
 		return p
 	end
+	local s = def.style
 	local accentMat = def.glow and Enum.Material.Neon or Enum.Material.SmoothPlastic
+	local light = def.body:Lerp(Color3.new(1, 1, 1), 0.55)
+	local dark = def.body:Lerp(Color3.new(0, 0, 0), 0.25)
+	local inner = def.accent:Lerp(Color3.fromRGB(255, 150, 170), 0.5)
+	-- туловище: основной блок + скруглённые «бока» и спинка
 	local body = piece(Vector3.new(2, 1.8, 2.6), CFrame.new(0, 0, 0), def.body)
 	body.Name = "Body"
 	model.PrimaryPart = body
+	piece(Vector3.new(2.12, 1.4, 2.2), CFrame.new(0, -0.05, 0.05), def.body)
+	piece(Vector3.new(1.6, 0.25, 2.2), CFrame.new(0, 0.95, 0.1), dark)
+	piece(Vector3.new(1.3, 0.9, 0.06), CFrame.new(0, -0.35, -1.32), light)
+	-- голова: блок + щёчки по бокам + светлая мордочка
 	piece(Vector3.new(1.8, 1.6, 1.6), CFrame.new(0, 1.2, -1.2), def.body)
-	-- мордочка: большие глаза с бликом, румянец, носик, светлое пузико
+	piece(Vector3.new(1.92, 1.2, 1.3), CFrame.new(0, 1.12, -1.18), def.body)
+	piece(Vector3.new(1.1, 0.62, 0.2), CFrame.new(0, 0.82, -2.02), light)
+	piece(Vector3.new(0.45, 0.35, 1.2), CFrame.new(0, 2.05, -1.1), def.body)      -- хохолок
+	-- глаза: белок, зрачок, два блика; бровки; румянец
 	for _, ex in ipairs({ -0.45, 0.45 }) do
-		piece(Vector3.new(0.52, 0.6, 0.06), CFrame.new(ex, 1.38, -2.02), Color3.new(1, 1, 1))
-		piece(Vector3.new(0.36, 0.48, 0.06), CFrame.new(ex - ex * 0.08, 1.33, -2.05), Color3.fromRGB(25, 20, 30))
-		piece(Vector3.new(0.13, 0.13, 0.05), CFrame.new(ex + 0.07, 1.48, -2.09), Color3.new(1, 1, 1))
-		piece(Vector3.new(0.34, 0.16, 0.05), CFrame.new(ex * 1.6, 1.0, -2.02), Color3.fromRGB(255, 140, 160))
+		local ey = (s == "frog") and 2.12 or 1.38
+		local ez = (s == "frog") and -1.55 or -2.02
+		if s == "frog" then
+			piece(Vector3.new(0.7, 0.7, 0.7), CFrame.new(ex * 1.2, 2.0, -1.45), def.body, nil, Enum.PartType.Ball)
+		end
+		piece(Vector3.new(0.54, 0.62, 0.06), CFrame.new(ex, ey, ez), Color3.new(1, 1, 1))
+		piece(Vector3.new(0.38, 0.5, 0.06), CFrame.new(ex - ex * 0.08, ey - 0.05, ez - 0.03), Color3.fromRGB(25, 20, 30))
+		piece(Vector3.new(0.14, 0.14, 0.05), CFrame.new(ex + 0.08, ey + 0.11, ez - 0.07), Color3.new(1, 1, 1))
+		piece(Vector3.new(0.07, 0.07, 0.05), CFrame.new(ex - 0.08, ey - 0.15, ez - 0.07), Color3.new(1, 1, 1))
+		if s ~= "frog" then
+			piece(Vector3.new(0.4, 0.09, 0.05), CFrame.new(ex, 1.8, -2.02) * CFrame.Angles(0, 0, ex > 0 and -0.2 or 0.2), dark)
+		end
+		piece(Vector3.new(0.34, 0.16, 0.05), CFrame.new(ex * 1.65, 0.98, -2.02), Color3.fromRGB(255, 140, 160))
 	end
-	piece(Vector3.new(0.8, 0.5, 0.3), CFrame.new(0, 0.85, -2.1), def.accent)
-	piece(Vector3.new(0.3, 0.2, 0.08), CFrame.new(0, 1.03, -2.27), Color3.fromRGB(60, 35, 40))
-	piece(Vector3.new(1.3, 0.9, 0.06), CFrame.new(0, -0.35, -1.32), def.body:Lerp(Color3.new(1, 1, 1), 0.55))
+	-- носик и ротик «w»
+	if s == "beak" then
+		piece(Vector3.new(0.5, 0.35, 0.55), CFrame.new(0, 0.95, -2.2), def.accent)
+		piece(Vector3.new(0.38, 0.18, 0.4), CFrame.new(0, 0.72, -2.15), def.accent:Lerp(Color3.new(0, 0, 0), 0.2))
+	else
+		piece(Vector3.new(0.34, 0.22, 0.1), CFrame.new(0, 1.0, -2.14), Color3.fromRGB(60, 35, 40))
+		for _, mx in ipairs({ -0.13, 0.13 }) do
+			piece(Vector3.new(0.2, 0.06, 0.05), CFrame.new(mx, 0.8, -2.14) * CFrame.Angles(0, 0, mx > 0 and 0.5 or -0.5), Color3.fromRGB(60, 35, 40))
+		end
+	end
+	-- лапки (клиент анимирует детали с именем Leg)
 	for _, lx in ipairs({ -0.65, 0.65 }) do
 		for _, lz in ipairs({ -0.85, 0.85 }) do
-			local leg = piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
+			local leg = piece(Vector3.new(0.55, 0.72, 0.55), CFrame.new(lx, -1.15, lz), (s == "beak") and def.accent or def.body)
 			leg.Name = "Leg"
 			leg:SetAttribute("Swing", ((lx < 0) == (lz < 0)) and 1 or -1)
 		end
 	end
 	local tail = piece(Vector3.new(0.5, 0.5, 0.9), CFrame.new(0, 0.4, 1.6), def.accent, accentMat)
 	tail.Name = "Tail"
-	local s = def.style
+	-- узор
+	if def.pattern == "stripes" then
+		for k = -1, 1 do
+			piece(Vector3.new(2.16, 0.22, 0.32), CFrame.new(0, 0.55, k * 0.7 + 0.2), def.accent)
+		end
+		piece(Vector3.new(0.3, 0.2, 1.62), CFrame.new(0, 2.0, -1.1), def.accent)
+	elseif def.pattern == "spots" then
+		for _, o in ipairs({ Vector3.new(1.07, 0.3, -0.5), Vector3.new(-1.07, 0.1, 0.4), Vector3.new(1.07, -0.2, 0.7), Vector3.new(-1.07, 0.45, -0.6), Vector3.new(0.4, 0.92, 0.6), Vector3.new(-0.4, 0.92, -0.2) }) do
+			local sz = (math.abs(o.Y) > 0.9) and Vector3.new(0.42, 0.06, 0.42) or Vector3.new(0.06, 0.42, 0.42)
+			piece(sz, CFrame.new(o), def.accent)
+		end
+	end
+	-- особенности вида
 	if s == "long" then
-		piece(Vector3.new(0.35, 1.5, 0.3), CFrame.new(-0.45, 2.7, -1.1), def.body)
-		piece(Vector3.new(0.35, 1.5, 0.3), CFrame.new(0.45, 2.7, -1.1), def.body)
-	elseif s == "pointy" then
-		piece(Vector3.new(0.5, 0.6, 0.3), CFrame.new(-0.55, 2.2, -1.1) * CFrame.Angles(0, 0, math.rad(15)), def.body)
-		piece(Vector3.new(0.5, 0.6, 0.3), CFrame.new(0.55, 2.2, -1.1) * CFrame.Angles(0, 0, math.rad(-15)), def.body)
+		for _, ex in ipairs({ -0.45, 0.45 }) do
+			piece(Vector3.new(0.4, 1.6, 0.32), CFrame.new(ex, 2.75, -1.1) * CFrame.Angles(0, 0, ex * 0.25), def.body)
+			piece(Vector3.new(0.22, 1.2, 0.05), CFrame.new(ex, 2.7, -1.27) * CFrame.Angles(0, 0, ex * 0.25), inner)
+		end
+	elseif s == "pointy" or s == "cat" or s == "crown" or s == "bat" then
+		local big = (s == "bat") and 1.5 or 1
+		for _, ex in ipairs({ -0.55, 0.55 }) do
+			piece(Vector3.new(0.55, 0.7, 0.3) * big, CFrame.new(ex * (big > 1 and 1.15 or 1), 2.15 + (big - 1) * 0.35, -1.1) * CFrame.Angles(0, 0, -ex * 0.3), def.body)
+			piece(Vector3.new(0.3, 0.42, 0.05) * big, CFrame.new(ex * (big > 1 and 1.15 or 1), 2.12 + (big - 1) * 0.35, -1.27) * CFrame.Angles(0, 0, -ex * 0.3), inner)
+		end
+		if s == "cat" or s == "crown" then
+			for _, ex in ipairs({ -1, 1 }) do
+				for k = 0, 1 do
+					piece(Vector3.new(0.6, 0.05, 0.05), CFrame.new(ex * 0.78, 0.92 + k * 0.14, -2.1) * CFrame.Angles(0, 0, ex * (k == 0 and 0.15 or -0.15)), Color3.new(1, 1, 1))
+				end
+			end
+		end
 	elseif s == "round" then
-		piece(Vector3.new(0.7, 0.7, 0.7), CFrame.new(-0.7, 2.05, -1.1), def.body, nil, Enum.PartType.Ball)
-		piece(Vector3.new(0.7, 0.7, 0.7), CFrame.new(0.7, 2.05, -1.1), def.body, nil, Enum.PartType.Ball)
+		for _, ex in ipairs({ -0.7, 0.7 }) do
+			piece(Vector3.new(0.72, 0.72, 0.72), CFrame.new(ex, 2.05, -1.1), def.body, nil, Enum.PartType.Ball)
+			piece(Vector3.new(0.4, 0.4, 0.4), CFrame.new(ex, 2.05, -1.32), inner, nil, Enum.PartType.Ball)
+		end
 	elseif s == "spikes" then
 		for k = -1, 1 do
-			piece(Vector3.new(0.4, 0.7, 0.4), CFrame.new(k * 0.6, 1.05, 0.3) * CFrame.Angles(math.rad(-25), 0, 0), def.accent)
+			for r = 0, 1 do
+				piece(Vector3.new(0.4, 0.75, 0.4), CFrame.new(k * 0.6, 1.05 - r * 0.25, 0.3 + r * 0.8) * CFrame.Angles(math.rad(-25 - r * 15), 0, k * 0.2), def.accent)
+			end
 		end
 	elseif s == "antlers" then
 		for _, ax in ipairs({ -0.5, 0.5 }) do
-			piece(Vector3.new(0.2, 1.3, 0.2), CFrame.new(ax, 2.6, -1.1), def.accent)
+			piece(Vector3.new(0.22, 1.3, 0.22), CFrame.new(ax, 2.6, -1.1), def.accent)
 			piece(Vector3.new(0.9, 0.2, 0.2), CFrame.new(ax * 1.6, 3.0, -1.1), def.accent)
+			piece(Vector3.new(0.2, 0.6, 0.2), CFrame.new(ax * 2.1, 3.25, -1.1), def.accent)
+			piece(Vector3.new(0.4, 0.5, 0.25), CFrame.new(ax * 1.9, 2.0, -1.0) * CFrame.Angles(0, 0, -ax * 1.2), def.body)
 		end
 	elseif s == "horn" then
-		piece(Vector3.new(0.3, 1.3, 0.3), CFrame.new(0, 2.4, -1.6) * CFrame.Angles(math.rad(-25), 0, 0), def.accent, Enum.Material.Neon)
+		piece(Vector3.new(0.34, 1.4, 0.34), CFrame.new(0, 2.45, -1.6) * CFrame.Angles(math.rad(-25), 0, 0), def.accent, Enum.Material.Neon)
+		piece(Vector3.new(0.6, 1.2, 0.4), CFrame.new(0, 1.7, -0.2), def.accent)      -- грива
+		piece(Vector3.new(0.5, 0.9, 0.35), CFrame.new(0, 1.15, 0.45), def.accent)
 	elseif s == "mane" then
 		piece(Vector3.new(2.6, 2.4, 0.6), CFrame.new(0, 1.2, -0.5), def.accent)
+		for _, ex in ipairs({ -1.25, 1.25 }) do
+			piece(Vector3.new(0.4, 1.8, 0.5), CFrame.new(ex, 1.1, -0.9), def.accent)
+		end
+	elseif s == "frog" then
+		piece(Vector3.new(1.4, 0.12, 0.1), CFrame.new(0, 0.78, -2.06), Color3.fromRGB(60, 35, 40))
+	elseif s == "beak" then
+		for k = -1, 1 do
+			piece(Vector3.new(0.22, 0.6, 0.22), CFrame.new(k * 0.25, 2.25, -1.3) * CFrame.Angles(math.rad(-20), 0, k * 0.4), def.accent)
+		end
+		for _, ex in ipairs({ -1, 1 }) do
+			piece(Vector3.new(0.25, 1.2, 1.9), CFrame.new(ex * 1.12, 0.05, 0.2) * CFrame.Angles(0, 0, -ex * 0.15), dark)
+		end
+	elseif s == "tusk" then
+		for _, ex in ipairs({ -0.35, 0.35 }) do
+			piece(Vector3.new(0.2, 0.8, 0.2), CFrame.new(ex, 0.4, -2.1) * CFrame.Angles(math.rad(-10), 0, 0), def.accent)
+			piece(Vector3.new(0.5, 0.35, 0.35), CFrame.new(ex * 1.8, 2.05, -1.0), dark)
+		end
+	elseif s == "shell" then
+		piece(Vector3.new(2.5, 1.1, 2.9), CFrame.new(0, 0.85, 0.1), def.accent:Lerp(Color3.new(0, 0, 0), 0.35))
+		piece(Vector3.new(1.9, 0.5, 2.3), CFrame.new(0, 1.5, 0.1), def.accent:Lerp(Color3.new(0, 0, 0), 0.2))
+		for _, o in ipairs({ Vector3.new(0, 1.78, 0.1), Vector3.new(0.75, 1.55, -0.6), Vector3.new(-0.75, 1.55, 0.8) }) do
+			piece(Vector3.new(0.5, 0.1, 0.5), CFrame.new(o), def.accent, Enum.Material.Neon)
+		end
 	end
-	if s == "wings" or s == "dragon" then
-		piece(Vector3.new(0.2, 1.4, 2.2), CFrame.new(-1.3, 0.9, 0.2) * CFrame.Angles(0, 0, math.rad(35)), def.accent, accentMat)
-		piece(Vector3.new(0.2, 1.4, 2.2), CFrame.new(1.3, 0.9, 0.2) * CFrame.Angles(0, 0, math.rad(-35)), def.accent, accentMat)
+	if s == "crown" then
+		piece(Vector3.new(1.3, 0.35, 1.1), CFrame.new(0, 2.25, -1.1), Color3.fromRGB(255, 200, 40), Enum.Material.Foil)
+		for _, o in ipairs({ Vector3.new(-0.5, 2.6, -1.55), Vector3.new(0, 2.65, -1.55), Vector3.new(0.5, 2.6, -1.55), Vector3.new(-0.5, 2.6, -0.65), Vector3.new(0.5, 2.6, -0.65) }) do
+			piece(Vector3.new(0.25, 0.45, 0.25), CFrame.new(o), Color3.fromRGB(255, 200, 40), Enum.Material.Foil)
+		end
+		piece(Vector3.new(0.25, 0.25, 0.1), CFrame.new(0, 2.25, -1.68), Color3.fromRGB(255, 60, 90), Enum.Material.Neon)
+	end
+	if s == "wings" or s == "dragon" or s == "bat" then
+		local wl = (s == "bat") and 1.5 or 1
+		for _, ex in ipairs({ -1, 1 }) do
+			piece(Vector3.new(0.2, 1.5 * wl, 2.3 * wl), CFrame.new(ex * (1.3 + (wl - 1) * 0.5), 0.95 + (wl - 1) * 0.3, 0.2) * CFrame.Angles(0, 0, -ex * math.rad(35)), def.accent, accentMat)
+			piece(Vector3.new(0.24, 0.3, 2.4 * wl), CFrame.new(ex * (1.55 + (wl - 1) * 0.75), 1.5 + (wl - 1) * 0.6, 0.2) * CFrame.Angles(0, 0, -ex * math.rad(35)), dark)
+		end
 	end
 	if s == "dragon" then
-		piece(Vector3.new(0.3, 1, 0.3), CFrame.new(-0.5, 2.3, -0.9) * CFrame.Angles(math.rad(30), 0, 0), def.accent, accentMat)
-		piece(Vector3.new(0.3, 1, 0.3), CFrame.new(0.5, 2.3, -0.9) * CFrame.Angles(math.rad(30), 0, 0), def.accent, accentMat)
+		for _, ex in ipairs({ -0.5, 0.5 }) do
+			piece(Vector3.new(0.3, 1, 0.3), CFrame.new(ex, 2.3, -0.9) * CFrame.Angles(math.rad(30), 0, 0), def.accent, accentMat)
+		end
+		for k = 0, 2 do
+			piece(Vector3.new(0.3, 0.45, 0.45), CFrame.new(0, 1.05 - k * 0.1, -0.2 + k * 0.75) * CFrame.Angles(math.rad(45), 0, 0), def.accent, accentMat)
+		end
 	end
 	if def.glow then
-		local light = Instance.new("PointLight")
-		light.Color = def.accent
-		light.Range = 10
-		light.Brightness = 2
-		light.Parent = body
+		local pl = Instance.new("PointLight")
+		pl.Color = def.accent
+		pl.Range = 10
+		pl.Brightness = 2
+		pl.Parent = body
 		local sparkle = Instance.new("ParticleEmitter")
 		sparkle.Color = ColorSequence.new(def.accent)
 		sparkle.LightEmission = 1
@@ -1486,7 +1859,7 @@ guardRoot.CFrame = CFrame.lookAt(GUARD_HOME, GUARD_HOME + guardian.facing)
 local state = {}
 local store
 do
-	local ok, result = pcall(function() return DataStoreService:GetDataStore("EggGame_v6") end)
+	local ok, result = pcall(function() return DataStoreService:GetDataStore("EggGame_v7") end)
 	if ok then store = result end
 end
 
@@ -1825,16 +2198,13 @@ local function picksCSV(st)
 end
 
 local function styleTool(tool, pick)
-	local head = tool and tool:FindFirstChild("Head")
-	if not head then return end
-	head.Color = pick.color
-	head.Material = pick.mat
-	for _, tip in ipairs(head:GetChildren()) do
-		if tip:IsA("BasePart") then
-			tip.Color = pick.color
-			tip.Material = pick.mat
-		end
+	local handle = tool and tool:FindFirstChild("Handle")
+	if not handle then return end
+	-- перестраиваем головку и отделку под выбранную кирку
+	for _, c in ipairs(tool:GetChildren()) do
+		if c:GetAttribute("PickPart") then c:Destroy() end
 	end
+	buildPickaxe(pick, nil, 1, tool, false, handle)
 	tool.ToolTip = pick.name .. " • сила " .. fmt(pick.power)
 end
 
@@ -1902,24 +2272,10 @@ local function makePickaxe()
 	tool.Grip = CFrame.new(0, 0, 1.3)
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.4, 0.4, 4)
-	handle.Color = Color3.fromRGB(130, 85, 50)
-	handle.Material = Enum.Material.Wood
+	handle.Size = Vector3.new(0.38, 0.38, 4)
 	handle.CanCollide = false
 	handle.Parent = tool
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 3, 0.6)
-	head.Color = Color3.fromRGB(170, 220, 255)
-	head.Material = Enum.Material.Neon
-	head.CanCollide = false
-	head.Massless = true
-	head.CFrame = handle.CFrame * CFrame.new(0, 0, -1.8)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = handle
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = tool
+	buildPickaxe(PICKAXES[1], nil, 1, tool, false, handle)
 	return tool
 end
 
@@ -2216,4 +2572,4 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
-print("Яйцелом v6 запущен: яиц " .. #eggs .. ", баз " .. #plots)
+print("Яйцелом v7 запущен: яиц " .. #eggs .. ", баз " .. #plots)

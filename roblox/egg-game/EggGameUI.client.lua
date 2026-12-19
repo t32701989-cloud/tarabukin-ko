@@ -961,6 +961,112 @@ end)
 ---------------------------------------------------------------------
 -- РАСКРЫТИЕ ПИТОМЦА
 ---------------------------------------------------------------------
+-- та же 3D-модель кирки, что и на сервере (для витрины в меню магазина)
+local buildPickaxe
+do
+	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
+	-- 3D-модель кирки: ручка с обмоткой и навершием, металлическое кольцо, изогнутая головка
+	-- с острыми концами, у дорогих — драгоценный камень и частицы. Ручка вдоль Z, головка на -Z.
+	local RAINBOW = { C(255, 70, 70), C(255, 160, 40), C(255, 230, 60), C(80, 230, 100), C(60, 170, 255), C(150, 90, 255) }
+	local PICK_LAYOUT = {
+		{ "Handle", Vector3.new(0.38, 0.38, 4), CFrame.new(), "handle" },
+		{ "Grip", Vector3.new(0.46, 0.46, 0.2), CFrame.new(0, 0, 0.65), "grip" },
+		{ "Grip", Vector3.new(0.46, 0.46, 0.2), CFrame.new(0, 0, 1.0), "grip" },
+		{ "Grip", Vector3.new(0.46, 0.46, 0.2), CFrame.new(0, 0, 1.35), "grip" },
+		{ "Pommel", Vector3.new(0.52, 0.52, 0.52), CFrame.new(0, 0, 2.05), "metal", Enum.PartType.Ball },
+		{ "Collar", Vector3.new(0.58, 0.58, 0.36), CFrame.new(0, 0, -1.5), "metal" },
+		{ "Collar", Vector3.new(0.5, 0.5, 0.14), CFrame.new(0, 0, -1.22), "metal" },
+		{ "PickHead", Vector3.new(0.62, 0.8, 0.8), CFrame.new(0, 0, -1.95), "head" },
+		{ "PickArm", Vector3.new(0.5, 1.5, 0.58), CFrame.new(0, 1.07, -1.76) * CFrame.Angles(math.rad(15), 0, 0), "head" },
+		{ "PickArm", Vector3.new(0.5, 1.5, 0.58), CFrame.new(0, -1.07, -1.76) * CFrame.Angles(math.rad(-15), 0, 0), "head" },
+		{ "PickEdge", Vector3.new(0.52, 1.3, 0.12), CFrame.new(0, 1.05, -2.06) * CFrame.Angles(math.rad(15), 0, 0), "tip" },
+		{ "PickEdge", Vector3.new(0.52, 1.3, 0.12), CFrame.new(0, -1.05, -2.06) * CFrame.Angles(math.rad(-15), 0, 0), "tip" },
+		{ "PickTip", Vector3.new(0.38, 0.8, 0.42), CFrame.new(0, 2.07, -1.33) * CFrame.Angles(math.rad(40), 0, 0), "tip" },
+		{ "PickTip", Vector3.new(0.38, 0.8, 0.42), CFrame.new(0, -2.07, -1.33) * CFrame.Angles(math.rad(-40), 0, 0), "tip" },
+		{ "Gem", Vector3.new(0.38, 0.38, 0.38), CFrame.new(0, 0, -2.36), "gem", Enum.PartType.Ball },
+		{ "Gem", Vector3.new(0.12, 0.32, 0.32), CFrame.new(0.33, 0, -1.95) * CFrame.Angles(math.rad(45), 0, 0), "gem" },
+		{ "Gem", Vector3.new(0.12, 0.32, 0.32), CFrame.new(-0.33, 0, -1.95) * CFrame.Angles(math.rad(45), 0, 0), "gem" },
+	}
+	local function pickLook(pick, role, k)
+		if role == "handle" then
+			if pick.gem then return C(55, 50, 70), Enum.Material.Metal end
+			return C(135, 88, 52), Enum.Material.Wood
+		elseif role == "grip" then
+			return pick.gem and pick.color:Lerp(C(20, 15, 30), 0.6) or C(75, 42, 28), Enum.Material.Fabric
+		elseif role == "metal" then
+			if pick.gem then return C(255, 205, 70), Enum.Material.Foil end
+			return C(160, 160, 170), Enum.Material.Metal
+		elseif role == "gem" then
+			return pick.color:Lerp(Color3.new(1, 1, 1), 0.45), Enum.Material.Neon
+		end
+		if pick.rainbow then return RAINBOW[(k - 1) % #RAINBOW + 1], Enum.Material.Neon end
+		if role == "tip" then return pick.color:Lerp(Color3.new(1, 1, 1), 0.35), pick.mat end
+		return pick.color, pick.mat
+	end
+	-- cf — где ручка; anchored = декор (магазин), иначе всё приваривается к ручке (инструмент)
+	buildPickaxe = function(pick, cf, scale, parent, anchored, handle)
+		if handle then cf = handle.CFrame end
+		local center
+		for k, item in ipairs(PICK_LAYOUT) do
+			local role = item[4]
+			if role ~= "gem" or pick.gem then
+				local p
+				if role == "handle" and handle then
+					p = handle
+				else
+					p = Instance.new("Part")
+					if item[5] then p.Shape = item[5] end
+					p.Name = item[1]
+					p.Size = item[2] * scale
+					p.CFrame = cf * CFrame.new(item[3].Position * scale) * item[3].Rotation
+					p.CanCollide = false
+					p.CanTouch = false
+					p.CanQuery = false
+					p.Massless = true
+					p.Anchored = anchored == true
+					p.TopSurface = Enum.SurfaceType.Smooth
+					p.BottomSurface = Enum.SurfaceType.Smooth
+					p:SetAttribute("PickPart", true)
+				end
+				p.Color, p.Material = pickLook(pick, role, k)
+				if role == "handle" then
+					handle = p
+					if not p.Parent then p.Parent = parent end
+				else
+					if not anchored then
+						local w = Instance.new("WeldConstraint")
+						w.Part0 = handle
+						w.Part1 = p
+						w.Parent = p
+					end
+					p.Parent = parent
+				end
+				if item[1] == "PickHead" then center = p end
+			end
+		end
+		if center and (pick.fire or pick.stars or pick.rainbow or pick.mat == Enum.Material.Neon) then
+			local pe = Instance.new("ParticleEmitter")
+			pe.Texture = pick.fire and "rbxasset://textures/particles/fire_main.dds" or "rbxasset://textures/particles/sparkles_main.dds"
+			pe.Color = pick.rainbow and ColorSequence.new({ ColorSequenceKeypoint.new(0, RAINBOW[1]), ColorSequenceKeypoint.new(0.5, RAINBOW[4]), ColorSequenceKeypoint.new(1, RAINBOW[6]) })
+				or ColorSequence.new(pick.color, Color3.new(1, 1, 1))
+			pe.LightEmission = 1
+			pe.Size = NumberSequence.new((pick.fire and 0.7 or 0.35) * scale, 0)
+			pe.Rate = pick.fire and 30 or 14
+			pe.Lifetime = NumberRange.new(0.4, 0.9)
+			pe.Speed = NumberRange.new(1, 3)
+			pe.SpreadAngle = Vector2.new(180, 180)
+			pe.Parent = center
+			local pl = Instance.new("PointLight")
+			pl.Color = pick.color
+			pl.Range = 8
+			pl.Brightness = 1.5
+			pl.Parent = center
+		end
+		return handle
+	end
+
+end
+
 local function buildPet(def, scale)
 	scale = scale or 1
 	local model = Instance.new("Model")
@@ -973,66 +1079,185 @@ local function buildPet(def, scale)
 		p.Material = material or Enum.Material.SmoothPlastic
 		p.Anchored = true
 		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.Massless = true
+		p.CastShadow = size.Magnitude > 0.9
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
 		p.CFrame = CFrame.new(cf.Position * scale) * cf.Rotation
 		p.Parent = model
 		return p
 	end
+	local s = def.style
 	local accentMat = def.glow and Enum.Material.Neon or Enum.Material.SmoothPlastic
+	local light = def.body:Lerp(Color3.new(1, 1, 1), 0.55)
+	local dark = def.body:Lerp(Color3.new(0, 0, 0), 0.25)
+	local inner = def.accent:Lerp(Color3.fromRGB(255, 150, 170), 0.5)
+	-- туловище: основной блок + скруглённые «бока» и спинка
 	local body = piece(Vector3.new(2, 1.8, 2.6), CFrame.new(0, 0, 0), def.body)
+	body.Name = "Body"
 	model.PrimaryPart = body
+	piece(Vector3.new(2.12, 1.4, 2.2), CFrame.new(0, -0.05, 0.05), def.body)
+	piece(Vector3.new(1.6, 0.25, 2.2), CFrame.new(0, 0.95, 0.1), dark)
+	piece(Vector3.new(1.3, 0.9, 0.06), CFrame.new(0, -0.35, -1.32), light)
+	-- голова: блок + щёчки по бокам + светлая мордочка
 	piece(Vector3.new(1.8, 1.6, 1.6), CFrame.new(0, 1.2, -1.2), def.body)
-	-- мордочка: большие глаза с бликом, румянец, носик, светлое пузико
+	piece(Vector3.new(1.92, 1.2, 1.3), CFrame.new(0, 1.12, -1.18), def.body)
+	piece(Vector3.new(1.1, 0.62, 0.2), CFrame.new(0, 0.82, -2.02), light)
+	piece(Vector3.new(0.45, 0.35, 1.2), CFrame.new(0, 2.05, -1.1), def.body)      -- хохолок
+	-- глаза: белок, зрачок, два блика; бровки; румянец
 	for _, ex in ipairs({ -0.45, 0.45 }) do
-		piece(Vector3.new(0.52, 0.6, 0.06), CFrame.new(ex, 1.38, -2.02), Color3.new(1, 1, 1))
-		piece(Vector3.new(0.36, 0.48, 0.06), CFrame.new(ex - ex * 0.08, 1.33, -2.05), Color3.fromRGB(25, 20, 30))
-		piece(Vector3.new(0.13, 0.13, 0.05), CFrame.new(ex + 0.07, 1.48, -2.09), Color3.new(1, 1, 1))
-		piece(Vector3.new(0.34, 0.16, 0.05), CFrame.new(ex * 1.6, 1.0, -2.02), Color3.fromRGB(255, 140, 160))
+		local ey = (s == "frog") and 2.12 or 1.38
+		local ez = (s == "frog") and -1.55 or -2.02
+		if s == "frog" then
+			piece(Vector3.new(0.7, 0.7, 0.7), CFrame.new(ex * 1.2, 2.0, -1.45), def.body, nil, Enum.PartType.Ball)
+		end
+		piece(Vector3.new(0.54, 0.62, 0.06), CFrame.new(ex, ey, ez), Color3.new(1, 1, 1))
+		piece(Vector3.new(0.38, 0.5, 0.06), CFrame.new(ex - ex * 0.08, ey - 0.05, ez - 0.03), Color3.fromRGB(25, 20, 30))
+		piece(Vector3.new(0.14, 0.14, 0.05), CFrame.new(ex + 0.08, ey + 0.11, ez - 0.07), Color3.new(1, 1, 1))
+		piece(Vector3.new(0.07, 0.07, 0.05), CFrame.new(ex - 0.08, ey - 0.15, ez - 0.07), Color3.new(1, 1, 1))
+		if s ~= "frog" then
+			piece(Vector3.new(0.4, 0.09, 0.05), CFrame.new(ex, 1.8, -2.02) * CFrame.Angles(0, 0, ex > 0 and -0.2 or 0.2), dark)
+		end
+		piece(Vector3.new(0.34, 0.16, 0.05), CFrame.new(ex * 1.65, 0.98, -2.02), Color3.fromRGB(255, 140, 160))
 	end
-	piece(Vector3.new(0.8, 0.5, 0.3), CFrame.new(0, 0.85, -2.1), def.accent)
-	piece(Vector3.new(0.3, 0.2, 0.08), CFrame.new(0, 1.03, -2.27), Color3.fromRGB(60, 35, 40))
-	piece(Vector3.new(1.3, 0.9, 0.06), CFrame.new(0, -0.35, -1.32), def.body:Lerp(Color3.new(1, 1, 1), 0.55))
+	-- носик и ротик «w»
+	if s == "beak" then
+		piece(Vector3.new(0.5, 0.35, 0.55), CFrame.new(0, 0.95, -2.2), def.accent)
+		piece(Vector3.new(0.38, 0.18, 0.4), CFrame.new(0, 0.72, -2.15), def.accent:Lerp(Color3.new(0, 0, 0), 0.2))
+	else
+		piece(Vector3.new(0.34, 0.22, 0.1), CFrame.new(0, 1.0, -2.14), Color3.fromRGB(60, 35, 40))
+		for _, mx in ipairs({ -0.13, 0.13 }) do
+			piece(Vector3.new(0.2, 0.06, 0.05), CFrame.new(mx, 0.8, -2.14) * CFrame.Angles(0, 0, mx > 0 and 0.5 or -0.5), Color3.fromRGB(60, 35, 40))
+		end
+	end
+	-- лапки (клиент анимирует детали с именем Leg)
 	for _, lx in ipairs({ -0.65, 0.65 }) do
 		for _, lz in ipairs({ -0.85, 0.85 }) do
-			local leg = piece(Vector3.new(0.5, 0.7, 0.5), CFrame.new(lx, -1.15, lz), def.body)
+			local leg = piece(Vector3.new(0.55, 0.72, 0.55), CFrame.new(lx, -1.15, lz), (s == "beak") and def.accent or def.body)
 			leg.Name = "Leg"
 			leg:SetAttribute("Swing", ((lx < 0) == (lz < 0)) and 1 or -1)
 		end
 	end
 	local tail = piece(Vector3.new(0.5, 0.5, 0.9), CFrame.new(0, 0.4, 1.6), def.accent, accentMat)
 	tail.Name = "Tail"
-	local s = def.style
+	-- узор
+	if def.pattern == "stripes" then
+		for k = -1, 1 do
+			piece(Vector3.new(2.16, 0.22, 0.32), CFrame.new(0, 0.55, k * 0.7 + 0.2), def.accent)
+		end
+		piece(Vector3.new(0.3, 0.2, 1.62), CFrame.new(0, 2.0, -1.1), def.accent)
+	elseif def.pattern == "spots" then
+		for _, o in ipairs({ Vector3.new(1.07, 0.3, -0.5), Vector3.new(-1.07, 0.1, 0.4), Vector3.new(1.07, -0.2, 0.7), Vector3.new(-1.07, 0.45, -0.6), Vector3.new(0.4, 0.92, 0.6), Vector3.new(-0.4, 0.92, -0.2) }) do
+			local sz = (math.abs(o.Y) > 0.9) and Vector3.new(0.42, 0.06, 0.42) or Vector3.new(0.06, 0.42, 0.42)
+			piece(sz, CFrame.new(o), def.accent)
+		end
+	end
+	-- особенности вида
 	if s == "long" then
-		piece(Vector3.new(0.35, 1.5, 0.3), CFrame.new(-0.45, 2.7, -1.1), def.body)
-		piece(Vector3.new(0.35, 1.5, 0.3), CFrame.new(0.45, 2.7, -1.1), def.body)
-	elseif s == "pointy" then
-		piece(Vector3.new(0.5, 0.6, 0.3), CFrame.new(-0.55, 2.2, -1.1) * CFrame.Angles(0, 0, math.rad(15)), def.body)
-		piece(Vector3.new(0.5, 0.6, 0.3), CFrame.new(0.55, 2.2, -1.1) * CFrame.Angles(0, 0, math.rad(-15)), def.body)
+		for _, ex in ipairs({ -0.45, 0.45 }) do
+			piece(Vector3.new(0.4, 1.6, 0.32), CFrame.new(ex, 2.75, -1.1) * CFrame.Angles(0, 0, ex * 0.25), def.body)
+			piece(Vector3.new(0.22, 1.2, 0.05), CFrame.new(ex, 2.7, -1.27) * CFrame.Angles(0, 0, ex * 0.25), inner)
+		end
+	elseif s == "pointy" or s == "cat" or s == "crown" or s == "bat" then
+		local big = (s == "bat") and 1.5 or 1
+		for _, ex in ipairs({ -0.55, 0.55 }) do
+			piece(Vector3.new(0.55, 0.7, 0.3) * big, CFrame.new(ex * (big > 1 and 1.15 or 1), 2.15 + (big - 1) * 0.35, -1.1) * CFrame.Angles(0, 0, -ex * 0.3), def.body)
+			piece(Vector3.new(0.3, 0.42, 0.05) * big, CFrame.new(ex * (big > 1 and 1.15 or 1), 2.12 + (big - 1) * 0.35, -1.27) * CFrame.Angles(0, 0, -ex * 0.3), inner)
+		end
+		if s == "cat" or s == "crown" then
+			for _, ex in ipairs({ -1, 1 }) do
+				for k = 0, 1 do
+					piece(Vector3.new(0.6, 0.05, 0.05), CFrame.new(ex * 0.78, 0.92 + k * 0.14, -2.1) * CFrame.Angles(0, 0, ex * (k == 0 and 0.15 or -0.15)), Color3.new(1, 1, 1))
+				end
+			end
+		end
 	elseif s == "round" then
-		piece(Vector3.new(0.7, 0.7, 0.7), CFrame.new(-0.7, 2.05, -1.1), def.body, nil, Enum.PartType.Ball)
-		piece(Vector3.new(0.7, 0.7, 0.7), CFrame.new(0.7, 2.05, -1.1), def.body, nil, Enum.PartType.Ball)
+		for _, ex in ipairs({ -0.7, 0.7 }) do
+			piece(Vector3.new(0.72, 0.72, 0.72), CFrame.new(ex, 2.05, -1.1), def.body, nil, Enum.PartType.Ball)
+			piece(Vector3.new(0.4, 0.4, 0.4), CFrame.new(ex, 2.05, -1.32), inner, nil, Enum.PartType.Ball)
+		end
 	elseif s == "spikes" then
 		for k = -1, 1 do
-			piece(Vector3.new(0.4, 0.7, 0.4), CFrame.new(k * 0.6, 1.05, 0.3) * CFrame.Angles(math.rad(-25), 0, 0), def.accent)
+			for r = 0, 1 do
+				piece(Vector3.new(0.4, 0.75, 0.4), CFrame.new(k * 0.6, 1.05 - r * 0.25, 0.3 + r * 0.8) * CFrame.Angles(math.rad(-25 - r * 15), 0, k * 0.2), def.accent)
+			end
 		end
 	elseif s == "antlers" then
 		for _, ax in ipairs({ -0.5, 0.5 }) do
-			piece(Vector3.new(0.2, 1.3, 0.2), CFrame.new(ax, 2.6, -1.1), def.accent)
+			piece(Vector3.new(0.22, 1.3, 0.22), CFrame.new(ax, 2.6, -1.1), def.accent)
 			piece(Vector3.new(0.9, 0.2, 0.2), CFrame.new(ax * 1.6, 3.0, -1.1), def.accent)
+			piece(Vector3.new(0.2, 0.6, 0.2), CFrame.new(ax * 2.1, 3.25, -1.1), def.accent)
+			piece(Vector3.new(0.4, 0.5, 0.25), CFrame.new(ax * 1.9, 2.0, -1.0) * CFrame.Angles(0, 0, -ax * 1.2), def.body)
 		end
 	elseif s == "horn" then
-		piece(Vector3.new(0.3, 1.3, 0.3), CFrame.new(0, 2.4, -1.6) * CFrame.Angles(math.rad(-25), 0, 0), def.accent, Enum.Material.Neon)
+		piece(Vector3.new(0.34, 1.4, 0.34), CFrame.new(0, 2.45, -1.6) * CFrame.Angles(math.rad(-25), 0, 0), def.accent, Enum.Material.Neon)
+		piece(Vector3.new(0.6, 1.2, 0.4), CFrame.new(0, 1.7, -0.2), def.accent)      -- грива
+		piece(Vector3.new(0.5, 0.9, 0.35), CFrame.new(0, 1.15, 0.45), def.accent)
 	elseif s == "mane" then
 		piece(Vector3.new(2.6, 2.4, 0.6), CFrame.new(0, 1.2, -0.5), def.accent)
+		for _, ex in ipairs({ -1.25, 1.25 }) do
+			piece(Vector3.new(0.4, 1.8, 0.5), CFrame.new(ex, 1.1, -0.9), def.accent)
+		end
+	elseif s == "frog" then
+		piece(Vector3.new(1.4, 0.12, 0.1), CFrame.new(0, 0.78, -2.06), Color3.fromRGB(60, 35, 40))
+	elseif s == "beak" then
+		for k = -1, 1 do
+			piece(Vector3.new(0.22, 0.6, 0.22), CFrame.new(k * 0.25, 2.25, -1.3) * CFrame.Angles(math.rad(-20), 0, k * 0.4), def.accent)
+		end
+		for _, ex in ipairs({ -1, 1 }) do
+			piece(Vector3.new(0.25, 1.2, 1.9), CFrame.new(ex * 1.12, 0.05, 0.2) * CFrame.Angles(0, 0, -ex * 0.15), dark)
+		end
+	elseif s == "tusk" then
+		for _, ex in ipairs({ -0.35, 0.35 }) do
+			piece(Vector3.new(0.2, 0.8, 0.2), CFrame.new(ex, 0.4, -2.1) * CFrame.Angles(math.rad(-10), 0, 0), def.accent)
+			piece(Vector3.new(0.5, 0.35, 0.35), CFrame.new(ex * 1.8, 2.05, -1.0), dark)
+		end
+	elseif s == "shell" then
+		piece(Vector3.new(2.5, 1.1, 2.9), CFrame.new(0, 0.85, 0.1), def.accent:Lerp(Color3.new(0, 0, 0), 0.35))
+		piece(Vector3.new(1.9, 0.5, 2.3), CFrame.new(0, 1.5, 0.1), def.accent:Lerp(Color3.new(0, 0, 0), 0.2))
+		for _, o in ipairs({ Vector3.new(0, 1.78, 0.1), Vector3.new(0.75, 1.55, -0.6), Vector3.new(-0.75, 1.55, 0.8) }) do
+			piece(Vector3.new(0.5, 0.1, 0.5), CFrame.new(o), def.accent, Enum.Material.Neon)
+		end
 	end
-	if s == "wings" or s == "dragon" then
-		piece(Vector3.new(0.2, 1.4, 2.2), CFrame.new(-1.3, 0.9, 0.2) * CFrame.Angles(0, 0, math.rad(35)), def.accent, accentMat)
-		piece(Vector3.new(0.2, 1.4, 2.2), CFrame.new(1.3, 0.9, 0.2) * CFrame.Angles(0, 0, math.rad(-35)), def.accent, accentMat)
+	if s == "crown" then
+		piece(Vector3.new(1.3, 0.35, 1.1), CFrame.new(0, 2.25, -1.1), Color3.fromRGB(255, 200, 40), Enum.Material.Foil)
+		for _, o in ipairs({ Vector3.new(-0.5, 2.6, -1.55), Vector3.new(0, 2.65, -1.55), Vector3.new(0.5, 2.6, -1.55), Vector3.new(-0.5, 2.6, -0.65), Vector3.new(0.5, 2.6, -0.65) }) do
+			piece(Vector3.new(0.25, 0.45, 0.25), CFrame.new(o), Color3.fromRGB(255, 200, 40), Enum.Material.Foil)
+		end
+		piece(Vector3.new(0.25, 0.25, 0.1), CFrame.new(0, 2.25, -1.68), Color3.fromRGB(255, 60, 90), Enum.Material.Neon)
+	end
+	if s == "wings" or s == "dragon" or s == "bat" then
+		local wl = (s == "bat") and 1.5 or 1
+		for _, ex in ipairs({ -1, 1 }) do
+			piece(Vector3.new(0.2, 1.5 * wl, 2.3 * wl), CFrame.new(ex * (1.3 + (wl - 1) * 0.5), 0.95 + (wl - 1) * 0.3, 0.2) * CFrame.Angles(0, 0, -ex * math.rad(35)), def.accent, accentMat)
+			piece(Vector3.new(0.24, 0.3, 2.4 * wl), CFrame.new(ex * (1.55 + (wl - 1) * 0.75), 1.5 + (wl - 1) * 0.6, 0.2) * CFrame.Angles(0, 0, -ex * math.rad(35)), dark)
+		end
 	end
 	if s == "dragon" then
-		piece(Vector3.new(0.3, 1, 0.3), CFrame.new(-0.5, 2.3, -0.9) * CFrame.Angles(math.rad(30), 0, 0), def.accent, accentMat)
-		piece(Vector3.new(0.3, 1, 0.3), CFrame.new(0.5, 2.3, -0.9) * CFrame.Angles(math.rad(30), 0, 0), def.accent, accentMat)
+		for _, ex in ipairs({ -0.5, 0.5 }) do
+			piece(Vector3.new(0.3, 1, 0.3), CFrame.new(ex, 2.3, -0.9) * CFrame.Angles(math.rad(30), 0, 0), def.accent, accentMat)
+		end
+		for k = 0, 2 do
+			piece(Vector3.new(0.3, 0.45, 0.45), CFrame.new(0, 1.05 - k * 0.1, -0.2 + k * 0.75) * CFrame.Angles(math.rad(45), 0, 0), def.accent, accentMat)
+		end
+	end
+	if def.glow then
+		local pl = Instance.new("PointLight")
+		pl.Color = def.accent
+		pl.Range = 10
+		pl.Brightness = 2
+		pl.Parent = body
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Color = ColorSequence.new(def.accent)
+		sparkle.LightEmission = 1
+		sparkle.Size = NumberSequence.new(0.3 * scale, 0)
+		sparkle.Rate = 12
+		sparkle.Lifetime = NumberRange.new(0.8, 1.4)
+		sparkle.Speed = NumberRange.new(1, 3)
+		sparkle.SpreadAngle = Vector2.new(180, 180)
+		sparkle.Parent = body
 	end
 	return model
 end
@@ -1253,7 +1478,11 @@ do
 			pet.accent = c3(pet.accent)
 		end
 	end
-	for _, pick in ipairs(catalog.picks) do pick.color = c3(pick.color) end
+	for _, pick in ipairs(catalog.picks) do
+		pick.color = c3(pick.color)
+		local ok, m = pcall(function() return Enum.Material[pick.mat] end)
+		pick.mat = ok and m or Enum.Material.SmoothPlastic
+	end
 	for _, b in ipairs(catalog.biomes) do
 		b.color = c3(b.color)
 		b.top = c3(b.top)
@@ -1458,43 +1687,33 @@ do
 		return g
 	end
 
-	-- рисунок кирки из рамок (ручка + головка)
-	local function pickIcon(parent, color, neon)
-		local holder = Instance.new("Frame")
-		holder.BackgroundTransparency = 1
-		holder.AnchorPoint = Vector2.new(0.5, 0.5)
-		holder.SizeConstraint = Enum.SizeConstraint.RelativeYY
-		holder.ZIndex = 24
-		holder.Parent = parent
-		local handle = Instance.new("Frame")
-		handle.AnchorPoint = Vector2.new(0.5, 0.5)
-		handle.Position = UDim2.new(0.5, 0, 0.55, 0)
-		handle.Size = UDim2.new(0.12, 0, 0.85, 0)
-		handle.Rotation = 40
-		handle.BackgroundColor3 = Color3.fromRGB(140, 90, 50)
-		handle.ZIndex = 24
-		corner(handle, UDim.new(0.4, 0))
-		outline(handle, 2)
-		handle.Parent = holder
-		local headP = Instance.new("Frame")
-		headP.AnchorPoint = Vector2.new(0.5, 0.5)
-		headP.Position = UDim2.new(0.66, 0, 0.32, 0)
-		headP.Size = UDim2.new(0.95, 0, 0.2, 0)
-		headP.Rotation = -50
-		headP.BackgroundColor3 = color
-		headP.ZIndex = 25
-		corner(headP, UDim.new(0.5, 0))
-		outline(headP, 3)
-		vgrad(headP, Color3.new(1, 1, 1), Color3.fromRGB(170, 170, 170))
-		headP.Parent = holder
-		if neon then
-			local glow = Instance.new("UIStroke")
-			glow.Color = color
-			glow.Thickness = 2
-			glow.Transparency = 0.2
-			glow.Parent = handle
+	-- вьюпорт с 3D-моделью кирки (та же модель, что в руках и на витрине)
+	local function pickIcon(parent, pick, locked)
+		local vp = Instance.new("ViewportFrame")
+		vp.BackgroundTransparency = 1
+		vp.AnchorPoint = Vector2.new(0.5, 0.5)
+		vp.ZIndex = 24
+		vp.Ambient = Color3.fromRGB(190, 190, 205)
+		vp.LightColor = Color3.new(1, 1, 1)
+		vp.LightDirection = Vector3.new(-0.5, -1, -0.4)
+		vp.Parent = parent
+		local m = Instance.new("Model")
+		buildPickaxe(pick, CFrame.Angles(math.rad(-42), 0, 0), 1, m, true)
+		if locked then
+			for _, p in ipairs(m:GetDescendants()) do
+				if p:IsA("BasePart") then
+					p.Color = Color3.fromRGB(20, 18, 32)
+					p.Material = Enum.Material.SmoothPlastic
+				end
+			end
 		end
-		return holder
+		m.Parent = vp
+		local cam = Instance.new("Camera")
+		cam.FieldOfView = 42
+		cam.CFrame = CFrame.lookAt(Vector3.new(9, 0.6, -0.3), Vector3.new(0, 0.3, -0.3))
+		cam.Parent = vp
+		vp.CurrentCamera = cam
+		return vp
 	end
 
 	-- вьюпорт с моделью питомца (для индекса и списка животных)
@@ -1533,14 +1752,14 @@ do
 		clearBody()
 		local owned = csvSet("PicksOwned")
 		local equipped = player:GetAttribute("PickEquipped") or 1
-		grid(body, UDim2.new(0.235, 0, 0.47, 0), UDim2.new(0.015, 0, 0.04, 0), 4)
+		grid(body, UDim2.new(0.155, 0, 0.47, 0), UDim2.new(0.012, 0, 0.04, 0), 6)
 		for i, pick in ipairs(catalog.picks) do
 			local has = owned[tostring(i)] == true
 			local unlocked = i == 1 or owned[tostring(i - 1)] == true
 			local card = panel(body, { LayoutOrder = i }, has and Color3.fromRGB(70, 110, 80) or Color3.fromRGB(60, 54, 95))
-			local ic = pickIcon(card, pick.color, pick.neon)
-			ic.Position = UDim2.new(0.5, 0, 0.27, 0)
-			ic.Size = UDim2.new(0.36, 0, 0.36, 0)
+			local ic = pickIcon(card, pick, not has and not unlocked)
+			ic.Position = UDim2.new(0.5, 0, 0.25, 0)
+			ic.Size = UDim2.new(0.95, 0, 0.44, 0)
 			label(card, { Text = pick.name, Size = UDim2.new(0.92, 0, 0.12, 0), Position = UDim2.new(0.04, 0, 0.47, 0), ZIndex = 24, TextColor3 = pick.color:Lerp(Color3.new(1, 1, 1), 0.45) })
 			label(card, { Text = "⛏ Сила " .. fmt(pick.power), Size = UDim2.new(0.9, 0, 0.11, 0), Position = UDim2.new(0.05, 0, 0.6, 0), ZIndex = 24, TextColor3 = Color3.fromRGB(170, 220, 255) })
 			local btn
@@ -1613,7 +1832,7 @@ do
 		area.Size = UDim2.new(1, 0, 0.83, 0)
 		area.ZIndex = 23
 		area.Parent = body
-		grid(area, UDim2.new(0.31, 0, 0.47, 0), UDim2.new(0.02, 0, 0.05, 0), 3)
+		grid(area, UDim2.new(0.185, 0, 0.47, 0), UDim2.new(0.012, 0, 0.05, 0), 5)
 		local egg = catalog.eggs[indexEgg]
 		for p, pet in ipairs(egg.pets) do
 			local seen = found[indexEgg .. ":" .. p] == true
@@ -1944,12 +2163,18 @@ end
 ---------------------------------------------------------------------
 -- ПРОДАВЕЦ, ОРЕОЛ ЯИЦ, НОВАЯ КИРКА
 ---------------------------------------------------------------------
-local keeperArm, keeperArmBase
+local keeperArm, keeperArmBase, keeperWave
 task.spawn(function()
 	local shop = world:WaitForChild("PickaxeShop", 30)
 	local keeper = shop and shop:WaitForChild("Shopkeeper", 30)
 	local arm = keeper and keeper:WaitForChild("RightArm", 10)
-	if arm then keeperArm, keeperArmBase = arm, arm.CFrame end
+	if not arm then return end
+	task.wait(1)
+	local list = {}
+	for _, p in ipairs(keeper:GetDescendants()) do
+		if p:IsA("BasePart") and p:GetAttribute("Wave") then table.insert(list, { part = p, base = p.CFrame }) end
+	end
+	keeperArm, keeperArmBase, keeperWave = arm, arm.CFrame, list
 end)
 
 -- вокруг каждого яйца кружатся светящиеся кристаллики
@@ -2017,7 +2242,10 @@ RunService.RenderStepped:Connect(function(dt)
 	-- продавец машет рукой каждые 4 секунды
 	if keeperArm then
 		local w = (t % 4) < 1.6 and (2.6 + math.sin(t * 9) * 0.35) or 0
-		keeperArm.CFrame = keeperArmBase * CFrame.new(0, 1, 0) * CFrame.Angles(0, 0, w) * CFrame.new(0, -1, 0)
+		-- все детали правой руки поворачиваются вокруг плеча
+		local shoulder = keeperArmBase * CFrame.new(0, 1, 0)
+		local move = shoulder * CFrame.Angles(0, 0, w) * shoulder:Inverse()
+		for _, item in ipairs(keeperWave) do item.part.CFrame = move * item.base end
 	end
 
 	-- кристаллики вокруг яиц
