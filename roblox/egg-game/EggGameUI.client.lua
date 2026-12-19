@@ -232,7 +232,8 @@ local function button(parent, text, color, pos, size)
 	local sc = withScale(b)
 	b.MouseButton1Down:Connect(function() sc.Scale = 0.9 end)
 	b.MouseButton1Up:Connect(function() bounce(sc, 0.9) end)
-	b.MouseLeave:Connect(function() sc.Scale = 1 end)
+	b.MouseEnter:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12, Enum.EasingStyle.Back), { Scale = 1.07 }):Play() end)
+	b.MouseLeave:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1 }):Play() end)
 	b.Parent = parent
 	return b
 end
@@ -1540,6 +1541,14 @@ do
 		b.MouseLeave:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1 }):Play() end)
 		b.MouseButton1Down:Connect(function() sc.Scale = 0.9 end)
 		b.MouseButton1Up:Connect(function() bounce(sc, 0.9) end)
+		-- значок покачивается и подпрыгивает, по стеклу пробегает блик
+		local phase = pos.Y.Scale * 9 + anchorX * 2
+		game:GetService("RunService").RenderStepped:Connect(function()
+			local t = os.clock() + phase
+			ic.Rotation = math.sin(t * 2.2) * 7
+			ic.Position = UDim2.new(0.12, 0, 0.06 - math.abs(math.sin(t * 2.2)) * 0.05, 0)
+			gloss.BackgroundTransparency = 0.7 + math.sin(t * 1.3) * 0.12
+		end)
 		b.Parent = gui
 		return b, sc
 	end
@@ -1640,13 +1649,24 @@ do
 
 	local current = nil
 	local refreshers = {}
+	local popIndex, menuToken = 0, 0
 	local function clearBody()
+		popIndex = 0
 		for _, c in ipairs(body:GetChildren()) do c:Destroy() end
 	end
+	-- закрытие: окно сжимается, фон гаснет
 	local function closeMenu()
 		current = nil
-		dim.Visible = false
-		clearBody()
+		menuToken = menuToken + 1
+		local token = menuToken
+		TweenService:Create(winScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0.6 }):Play()
+		TweenService:Create(dim, TweenInfo.new(0.16), { BackgroundTransparency = 1 }):Play()
+		task.delay(0.17, function()
+			if token == menuToken then
+				dim.Visible = false
+				clearBody()
+			end
+		end)
 	end
 	closeBtn.MouseButton1Click:Connect(closeMenu)
 	local function openMenu(kind, title, color, subtitle)
@@ -1655,8 +1675,19 @@ do
 		headTitle.Text = title
 		head.BackgroundColor3 = color
 		sub.Text = subtitle or ""
+		menuToken = menuToken + 1
+		-- открытие: фон темнеет, окно выпрыгивает снизу с «пружинкой»
+		if not dim.Visible then
+			dim.BackgroundTransparency = 1
+			win.Position = UDim2.new(0.5, 0, 0.62, 0)
+		end
 		dim.Visible = true
-		bounce(winScale, 0.6)
+		TweenService:Create(dim, TweenInfo.new(0.2), { BackgroundTransparency = 0.55 }):Play()
+		TweenService:Create(win, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0.52, 0) }):Play()
+		winScale.Scale = 0.6
+		TweenService:Create(winScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		head.Rotation = -3
+		TweenService:Create(head, TweenInfo.new(0.5, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Rotation = 0 }):Play()
 		playSound(SND_TICK, 0.6, 1.2)
 	end
 
@@ -1668,6 +1699,12 @@ do
 		corner(f, UDim.new(0.08, 0))
 		outline(f, 3)
 		vgrad(f, Color3.new(1, 1, 1), Color3.fromRGB(180, 180, 200))
+		-- карточки появляются по очереди
+		local ps = Instance.new("UIScale")
+		ps.Scale = 0
+		ps.Parent = f
+		TweenService:Create(ps, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, math.min(popIndex, 14) * 0.03), { Scale = 1 }):Play()
+		popIndex = popIndex + 1
 		f.Parent = parent
 		return f
 	end
@@ -1809,16 +1846,12 @@ do
 		sub.Text = "Найдено " .. have .. " / " .. total
 		local tabs = Instance.new("Frame")
 		tabs.BackgroundTransparency = 1
-		tabs.Size = UDim2.new(1, 0, 0.13, 0)
+		tabs.Size = UDim2.new(1, 0, 0.2, 0)
 		tabs.ZIndex = 23
 		tabs.Parent = body
-		local tl = Instance.new("UIListLayout")
-		tl.FillDirection = Enum.FillDirection.Horizontal
-		tl.HorizontalAlignment = Enum.HorizontalAlignment.Center
-		tl.Padding = UDim.new(0.01, 0)
-		tl.Parent = tabs
+		grid(tabs, UDim2.new(0.158, 0, 0.44, 0), UDim2.new(0.008, 0, 0.1, 0), 6)
 		for e, egg in ipairs(catalog.eggs) do
-			local tb = smallButton(tabs, egg.name, egg.color, UDim2.new(), UDim2.new(0.155, 0, 1, 0))
+			local tb = smallButton(tabs, egg.name, egg.color, UDim2.new(), UDim2.new())
 			tb.LayoutOrder = e
 			if e ~= indexEgg then tb.BackgroundColor3 = egg.color:Lerp(Color3.fromRGB(40, 36, 60), 0.6) end
 			tb.MouseButton1Click:Connect(function()
@@ -1828,8 +1861,8 @@ do
 		end
 		local area = Instance.new("Frame")
 		area.BackgroundTransparency = 1
-		area.Position = UDim2.new(0, 0, 0.17, 0)
-		area.Size = UDim2.new(1, 0, 0.83, 0)
+		area.Position = UDim2.new(0, 0, 0.23, 0)
+		area.Size = UDim2.new(1, 0, 0.77, 0)
 		area.ZIndex = 23
 		area.Parent = body
 		grid(area, UDim2.new(0.185, 0, 0.47, 0), UDim2.new(0.012, 0, 0.05, 0), 5)
@@ -1913,18 +1946,18 @@ do
 		local bi = workspace:GetAttribute("Biome") or 1
 		local b = catalog.biomes[bi]
 		local egg = catalog.eggs[b.egg]
-		local big = panel(body, { Size = UDim2.new(1, 0, 0.46, 0) }, b.color)
+		local big = panel(body, { Size = UDim2.new(1, 0, 0.36, 0) }, b.color)
 		label(big, { Text = b.icon .. " " .. b.name, Size = UDim2.new(0.5, 0, 0.32, 0), Position = UDim2.new(0.04, 0, 0.08, 0), ZIndex = 24, TextXAlignment = Enum.TextXAlignment.Left })
 		eventTimer = label(big, { Text = "", Size = UDim2.new(0.4, 0, 0.3, 0), Position = UDim2.new(0.56, 0, 0.09, 0), ZIndex = 24, TextColor3 = Color3.fromRGB(255, 235, 120), TextXAlignment = Enum.TextXAlignment.Right })
 		label(big, { Text = "Яйцо локации: " .. egg.name .. "  •  прочность " .. fmt(egg.hp), Size = UDim2.new(0.92, 0, 0.2, 0), Position = UDim2.new(0.04, 0, 0.47, 0), ZIndex = 24, TextXAlignment = Enum.TextXAlignment.Left })
 		label(big, { Text = "Страж бегает со скоростью " .. egg.guardianSpeed .. " • Золотое яйцо есть всегда", Size = UDim2.new(0.92, 0, 0.17, 0), Position = UDim2.new(0.04, 0, 0.73, 0), ZIndex = 24, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(255, 225, 140) })
 		local row = Instance.new("Frame")
 		row.BackgroundTransparency = 1
-		row.Position = UDim2.new(0, 0, 0.53, 0)
-		row.Size = UDim2.new(1, 0, 0.45, 0)
+		row.Position = UDim2.new(0, 0, 0.4, 0)
+		row.Size = UDim2.new(1, 0, 0.6, 0)
 		row.ZIndex = 23
 		row.Parent = body
-		grid(row, UDim2.new(0.185, 0, 0.95, 0), UDim2.new(0.015, 0, 0, 0), 5)
+		grid(row, UDim2.new(0.185, 0, 0.47, 0), UDim2.new(0.015, 0, 0.05, 0), 5)
 		for i, bb in ipairs(catalog.biomes) do
 			local nextIndex = bi % #catalog.biomes + 1
 			local card = panel(row, { LayoutOrder = i }, bb.color)
@@ -2096,6 +2129,70 @@ do
 	end
 
 	-------------------------------------------------------------------
+	-- БАННЕР «НОВАЯ ЛОКАЦИЯ»: выезжает сверху, значок крутится, конфетти цветов локации
+	-------------------------------------------------------------------
+	do
+		local bn = Instance.new("Frame")
+		bn.AnchorPoint = Vector2.new(0.5, 0.5)
+		bn.Position = UDim2.new(0.5, 0, -0.2, 0)
+		bn.Size = UDim2.new(0.46, 0, 0.16, 0)
+		bn.BackgroundColor3 = Color3.fromRGB(150, 90, 255)
+		bn.Visible = false
+		bn.ZIndex = 40
+		corner(bn, UDim.new(0.25, 0))
+		outline(bn, 4)
+		vgrad(bn, Color3.new(1, 1, 1), Color3.fromRGB(160, 160, 190))
+		bn.Parent = gui
+		local shine = Instance.new("Frame")
+		shine.Size = UDim2.new(0.12, 0, 1.4, 0)
+		shine.Position = UDim2.new(-0.2, 0, -0.2, 0)
+		shine.Rotation = 20
+		shine.BackgroundColor3 = Color3.new(1, 1, 1)
+		shine.BackgroundTransparency = 0.6
+		shine.ZIndex = 41
+		shine.Parent = bn
+		bn.ClipsDescendants = true
+		local icon = label(bn, { Text = "", Size = UDim2.new(0.18, 0, 0.8, 0), Position = UDim2.new(0.02, 0, 0.1, 0), ZIndex = 42 })
+		local top = label(bn, { Text = "НОВАЯ ЛОКАЦИЯ!", Size = UDim2.new(0.76, 0, 0.3, 0), Position = UDim2.new(0.21, 0, 0.1, 0), ZIndex = 42, TextColor3 = Color3.fromRGB(255, 240, 150) })
+		local name = label(bn, { Text = "", Size = UDim2.new(0.76, 0, 0.36, 0), Position = UDim2.new(0.21, 0, 0.38, 0), ZIndex = 42 })
+		local eggLine = label(bn, { Text = "", Size = UDim2.new(0.76, 0, 0.18, 0), Position = UDim2.new(0.21, 0, 0.76, 0), ZIndex = 42, TextColor3 = Color3.fromRGB(220, 255, 220) })
+		local bsc = withScale(bn)
+		local lastBiome = workspace:GetAttribute("Biome")
+		local token = 0
+		workspace:GetAttributeChangedSignal("Biome"):Connect(function()
+			local bi = workspace:GetAttribute("Biome")
+			if not bi or bi == lastBiome then return end
+			lastBiome = bi
+			local b = catalog.biomes[bi]
+			if not b then return end
+			token = token + 1
+			local my = token
+			bn.BackgroundColor3 = b.color
+			icon.Text = b.icon
+			name.Text = b.name
+			eggLine.Text = "Новое яйцо: " .. catalog.eggs[b.egg].name
+			top.Text = "НОВАЯ ЛОКАЦИЯ!"
+			bn.Visible = true
+			bn.Position = UDim2.new(0.5, 0, -0.2, 0)
+			bn.Rotation = -4
+			TweenService:Create(bn, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0.2, 0), Rotation = 0 }):Play()
+			bounce(bsc, 0.7)
+			icon.Rotation = -180
+			TweenService:Create(icon, TweenInfo.new(0.7, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 0 }):Play()
+			shine.Position = UDim2.new(-0.2, 0, -0.2, 0)
+			TweenService:Create(shine, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 2, false, 0.3), { Position = UDim2.new(1.1, 0, -0.2, 0) }):Play()
+			screenFlash(b.color, 0.55, 0.6)
+			confetti(40, 39)
+			playSound(SND_TICK, 0.8, 0.8)
+			task.delay(4, function()
+				if my ~= token then return end
+				TweenService:Create(bn, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, -0.2, 0) }):Play()
+				task.delay(0.45, function() if my == token then bn.Visible = false end end)
+			end)
+		end)
+	end
+
+	-------------------------------------------------------------------
 	-- ОТТЕНОК ЛОКАЦИИ, СТРЕЛКА, ПОДСКАЗКИ, ТАЙМЕР
 	-------------------------------------------------------------------
 	do
@@ -2104,11 +2201,16 @@ do
 	tint.Name = "BiomeTint"
 	tint.Parent = game:GetService("Lighting")
 	local TINTS = {
-		{ c = Color3.new(1, 1, 1), b = 0, s = 0.05 },
-		{ c = Color3.fromRGB(230, 242, 255), b = 0.05, s = -0.05 },
-		{ c = Color3.fromRGB(232, 255, 222), b = 0, s = 0.12 },
-		{ c = Color3.fromRGB(255, 212, 195), b = -0.02, s = 0.15 },
-		{ c = Color3.fromRGB(212, 200, 255), b = -0.06, s = 0.1 },
+		{ c = Color3.new(1, 1, 1), b = 0, s = 0.05 },                       -- Лето
+		{ c = Color3.fromRGB(230, 242, 255), b = 0.05, s = -0.05 },         -- Зима
+		{ c = Color3.fromRGB(232, 255, 222), b = 0, s = 0.12 },             -- Джунгли
+		{ c = Color3.fromRGB(255, 238, 205), b = 0.03, s = 0.08 },          -- Пустыня
+		{ c = Color3.fromRGB(200, 235, 255), b = 0, s = 0.1 },              -- Океан
+		{ c = Color3.fromRGB(255, 212, 195), b = -0.02, s = 0.15 },         -- Лава
+		{ c = Color3.fromRGB(255, 228, 245), b = 0.04, s = 0.15 },          -- Конфетная страна
+		{ c = Color3.fromRGB(205, 190, 235), b = -0.1, s = -0.05 },         -- Жуткий лес
+		{ c = Color3.fromRGB(245, 248, 255), b = 0.08, s = 0 },             -- Небесные острова
+		{ c = Color3.fromRGB(212, 200, 255), b = -0.06, s = 0.1 },          -- Космос
 	}
 	local arrow, arrowBase
 	task.spawn(function()
