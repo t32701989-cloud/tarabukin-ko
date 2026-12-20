@@ -2280,7 +2280,7 @@ do
 		training = UI.training
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local inZone = root and root.Position.Z > 46
+		local inZone = root and root.Position.Z > (workspace:GetAttribute("GateZ") or 66)
 		local bi = workspace:GetAttribute("Biome") or 1
 		local tt = TINTS[bi] or TINTS[1]
 		local target = inZone and tt or TINTS[1]
