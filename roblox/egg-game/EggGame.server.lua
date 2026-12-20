@@ -1,5 +1,5 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 9 (сервер)
+	«ЯЙЦЕЛОМ» — версия 10 (сервер)
 	Куда положить: ServerScriptService → Script.
 	Вторая часть: EggGameUI.client.lua → StarterPlayer → StarterPlayerScripts → LocalScript.
 
@@ -497,29 +497,6 @@ local DIRT_DARK = Color3.fromRGB(125, 82, 50)
 local BRICK = Color3.fromRGB(170, 95, 70)
 local WOOD = Color3.fromRGB(150, 100, 60)
 
--- Земля вокруг (для вида снаружи)
-newPart({ Name = "OuterGround", Size = Vector3.new(260, 2, 420), Position = Vector3.new(0, -1.05, 120), Color = Color3.fromRGB(235, 215, 160), Material = Enum.Material.Sand })
-
--- Клетчатый пол
-local function checker(x0, z0, nx, nz, tile, c1, c2, name)
-	for i = 0, nx - 1 do
-		for j = 0, nz - 1 do
-			studs({ Name = name, Size = Vector3.new(tile, 0.4, tile),
-				Position = Vector3.new(x0 + tile * (i + 0.5), 0.2, z0 + tile * (j + 0.5)),
-				Color = ((i + j) % 2 == 0) and c1 or c2 })
-		end
-	end
-end
-
--- СПАВН: светлый клетчатый пол со студами по всей базе (как на скриншоте)
-local PLAZA_A = Color3.fromRGB(246, 248, 252)
-local PLAZA_B = Color3.fromRGB(222, 227, 236)
-local plazaRows = math.floor((GATE_Z - BASE_BACK_Z) / 8)
-checker(-BASE_HALF_X - 2, BASE_BACK_Z, (BASE_HALF_X * 2 + 4) / 8, plazaRows, 8, PLAZA_A, PLAZA_B, "PlazaTile")
-local plazaEnd = BASE_BACK_Z + plazaRows * 8
-if GATE_Z - plazaEnd > 0.1 then
-	studs({ Name = "PlazaApron", Size = Vector3.new(BASE_HALF_X * 2 + 4, 0.4, GATE_Z - plazaEnd), Position = Vector3.new(0, 0.2, (GATE_Z + plazaEnd) / 2), Color = PLAZA_B })
-end
 
 -- детали, которые перекрашиваются при смене локации
 local biomeParts = {}
@@ -528,42 +505,115 @@ local function reg(role, part, k)
 	return part
 end
 
--- Стены базы: ступенчатые земляные обрывы с травой, которая свисает с краёв (как на скриншоте)
-local CLIFF_DIRT = { Color3.fromRGB(176, 108, 58), Color3.fromRGB(160, 96, 50), Color3.fromRGB(145, 86, 45) }
-local CLIFF_GRASS = Color3.fromRGB(80, 210, 40)
-local CLIFF_GRASS_D = Color3.fromRGB(60, 185, 30)
--- facePos: середина нижнего края внутренней стороны стены; n — направление внутрь базы; len — длина
-local function cliffWall(facePos, n, len)
-	local u = Vector3.new(-n.Z, 0, n.X)          -- вдоль стены
-	local function sz(along, h, depth)
-		if math.abs(u.X) > 0.5 then return Vector3.new(along, h, depth) end
-		return Vector3.new(depth, h, along)
+-- СПАВН: яркая клетчатая трава со студами; в каждой локации своя (снег зимой, песок в пустыне…)
+local plazaRows = math.floor((GATE_Z - BASE_BACK_Z) / 8)
+for i = 0, (BASE_HALF_X * 2 + 4) / 8 - 1 do
+	for j = 0, plazaRows - 1 do
+		local k = ((i + j) % 2 == 0) and 1 or 2
+		reg("floor", studs({ Name = "PlazaTile", Size = Vector3.new(8, 0.4, 8), Position = Vector3.new(-BASE_HALF_X - 2 + 8 * (i + 0.5), 0.2, BASE_BACK_Z + 8 * (j + 0.5)),
+			Color = (k == 1) and GRASS_A or GRASS_B }), k)
 	end
-	for tier = 1, 3 do
-		local h = 9 + (tier - 1) * 6
-		local back = (tier - 1) * 4
-		local center = facePos - n * (back + 2) + Vector3.new(0, h / 2, 0)
-		-- обрывы спавна тоже меняют вид вместе с локацией: снег зимой, песок в пустыне, глазурь в Конфетной стране…
-		reg("dirt", newPart({ Name = "Cliff", Size = sz(len, h, 4), Position = center, Color = CLIFF_DIRT[tier], Material = Enum.Material.Sand }), (tier == 2) and 2 or 1)
-		reg("top", deco({ Name = "CliffTop", Size = sz(len + 0.2, 1.2, 4.3), Position = facePos - n * (back + 2) + Vector3.new(0, h + 0.6, 0), Color = CLIFF_GRASS, Material = Enum.Material.Grass }), 1)
-		-- свисающая трава «зубчиками»
-		local d = -len / 2 + 1
-		while d < len / 2 - 1 do
-			local w = rng:NextNumber(1.2, 2.6)
-			local hang = rng:NextNumber(0.8, 3.2)
-			reg("top", deco({ Name = "CliffDrip", Size = sz(w, hang, 0.5), Position = facePos - n * (back - 0.2) + u * (d + w / 2) + Vector3.new(0, h - hang / 2 + 0.1, 0),
-				Color = (rng:NextNumber() < 0.5) and CLIFF_GRASS or CLIFF_GRASS_D, Material = Enum.Material.Grass }), (rng:NextNumber() < 0.5) and 1 or 2)
-			d = d + w + rng:NextNumber(0.2, 1.2)
-		end
-	end
-	barrier(sz(len, 200, 1), facePos + Vector3.new(0, 100, 0) - n * 0.5)
 end
-cliffWall(Vector3.new(0, 0.4, BASE_BACK_Z), Vector3.new(0, 0, 1), BASE_HALF_X * 2 + 24)
-cliffWall(Vector3.new(-BASE_HALF_X, 0.4, (GATE_Z + BASE_BACK_Z) / 2), Vector3.new(1, 0, 0), GATE_Z - BASE_BACK_Z + 24)
-cliffWall(Vector3.new(BASE_HALF_X, 0.4, (GATE_Z + BASE_BACK_Z) / 2), Vector3.new(-1, 0, 0), GATE_Z - BASE_BACK_Z + 24)
-local frontLen = BASE_HALF_X - FOREST_HALF + 12
-cliffWall(Vector3.new(-(FOREST_HALF + frontLen / 2), 0.4, GATE_Z), Vector3.new(0, 0, -1), frontLen)
-cliffWall(Vector3.new(FOREST_HALF + frontLen / 2, 0.4, GATE_Z), Vector3.new(0, 0, -1), frontLen)
+local plazaEnd = BASE_BACK_Z + plazaRows * 8
+if GATE_Z - plazaEnd > 0.1 then
+	reg("floor", studs({ Name = "PlazaApron", Size = Vector3.new(BASE_HALF_X * 2 + 4, 0.4, GATE_Z - plazaEnd), Position = Vector3.new(0, 0.2, (GATE_Z + plazaEnd) / 2), Color = GRASS_B }), 2)
+end
+
+-- ПАРЯЩИЙ ОСТРОВ: вся карта висит в небе. Вокруг площади — полоса травы с деревьями,
+-- дальше край острова, под ним земляное «дно» уступами и облака
+local ISLAND_X = BASE_HALF_X + 14
+local ISLAND_BACK = BASE_BACK_Z - 14
+local ISLAND_FRONT = FOREST_END + 12
+local islandLen = ISLAND_FRONT - ISLAND_BACK
+local islandMid = (ISLAND_FRONT + ISLAND_BACK) / 2
+reg("top", newPart({ Name = "RimGrass", Size = Vector3.new(ISLAND_X * 2, 0.4, BASE_BACK_Z - ISLAND_BACK), Position = Vector3.new(0, 0.2, (BASE_BACK_Z + ISLAND_BACK) / 2), Color = GRASS_A, Material = Enum.Material.Grass }), 1)
+for _, side in ipairs({ -1, 1 }) do
+	reg("top", newPart({ Name = "RimGrass", Size = Vector3.new(ISLAND_X - BASE_HALF_X - 2, 0.4, GATE_Z - BASE_BACK_Z), Position = Vector3.new(side * (ISLAND_X + BASE_HALF_X + 2) / 2, 0.2, (GATE_Z + BASE_BACK_Z) / 2), Color = GRASS_A, Material = Enum.Material.Grass }), 1)
+end
+for layer, info in ipairs({ { inset = 0, h = 14 }, { inset = 12, h = 14 }, { inset = 30, h = 16 }, { inset = 56, h = 14 } }) do
+	local top = 0
+	for l = 1, layer - 1 do top = top - ({ 14, 14, 16 })[l] end
+	reg("dirt", newPart({ Name = "IslandBase", Size = Vector3.new(ISLAND_X * 2 - info.inset * 2, info.h, islandLen - info.inset * 2), Position = Vector3.new(0, top - info.h / 2, islandMid),
+		Color = DIRT, Material = Enum.Material.Ground, CanCollide = (layer == 1) }), (layer % 2 == 1) and 1 or 2)
+end
+-- свисающие камни и корни под островом
+for _ = 1, 40 do
+	local x = rng:NextNumber(-ISLAND_X + 20, ISLAND_X - 20)
+	local z = rng:NextNumber(ISLAND_BACK + 20, ISLAND_FRONT - 20)
+	local w = rng:NextNumber(6, 16)
+	local h = rng:NextNumber(5, 14)
+	reg("dirt", deco({ Name = "IslandRock", Size = Vector3.new(w, h, w * rng:NextNumber(0.7, 1.3)), Position = Vector3.new(x, -44 - h / 2 + 2, z), Color = DIRT_DARK, Material = Enum.Material.Ground }), 2)
+end
+-- край острова: трава свисает с обрыва зубчиками
+local function edgeDrips(a, b, out)
+	local len = (b - a).Magnitude
+	local u = (b - a).Unit
+	local d = 0
+	while d < len do
+		local w = rng:NextNumber(1.5, 3.5)
+		local hang = rng:NextNumber(1, 3.5)
+		local pos = a + u * (d + w / 2) + out * 0.3 + Vector3.new(0, -hang / 2 + 0.3, 0)
+		local size = (math.abs(u.X) > 0.5) and Vector3.new(w, hang, 0.6) or Vector3.new(0.6, hang, w)
+		reg("top", deco({ Name = "EdgeDrip", Size = size, Position = pos, Color = (rng:NextNumber() < 0.5) and GRASS_A or GRASS_B, Material = Enum.Material.Grass }), (rng:NextNumber() < 0.5) and 1 or 2)
+		d = d + w + rng:NextNumber(0.3, 2)
+	end
+end
+edgeDrips(Vector3.new(-ISLAND_X, 0, ISLAND_BACK), Vector3.new(ISLAND_X, 0, ISLAND_BACK), Vector3.new(0, 0, -1))
+for _, side in ipairs({ -1, 1 }) do
+	edgeDrips(Vector3.new(side * ISLAND_X, 0, ISLAND_BACK), Vector3.new(side * ISLAND_X, 0, ISLAND_FRONT), Vector3.new(side, 0, 0))
+end
+edgeDrips(Vector3.new(-ISLAND_X, 16, ISLAND_FRONT), Vector3.new(ISLAND_X, 16, ISLAND_FRONT), Vector3.new(0, 0, 1))
+-- облака: ниже острова и вдали по кругу
+local function cloud(pos, size)
+	for _ = 1, 5 do
+		local r = size * rng:NextNumber(0.5, 1)
+		local part = deco({ Name = "Cloud", Shape = Enum.PartType.Ball, Size = Vector3.new(r, r * 0.7, r), Position = pos + Vector3.new(rng:NextNumber(-size, size), rng:NextNumber(-size * 0.15, size * 0.15), rng:NextNumber(-size * 0.6, size * 0.6)),
+			Color = Color3.new(1, 1, 1), Material = Enum.Material.SmoothPlastic, Transparency = 0.12 })
+		part.CastShadow = false
+	end
+end
+for _ = 1, 26 do
+	cloud(Vector3.new(rng:NextNumber(-320, 320), rng:NextNumber(-75, -45), rng:NextNumber(-250, 480)), rng:NextNumber(26, 48))
+end
+for a = 0, 330, 30 do
+	local ang = math.rad(a + rng:NextNumber(-8, 8))
+	cloud(Vector3.new(math.cos(ang) * 420, rng:NextNumber(-20, 25), islandMid + math.sin(ang) * 420), rng:NextNumber(34, 60))
+end
+
+-- ПЛАТО по бокам прохода в локацию: высокие земляные стены «каньона», сверху лес
+local PLATEAU_TOP = 15.9
+local plateauIn = FOREST_HALF + 18
+for _, side in ipairs({ -1, 1 }) do
+	local w = ISLAND_X - plateauIn
+	reg("dirt", newPart({ Name = "Plateau", Size = Vector3.new(w, PLATEAU_TOP, ISLAND_FRONT - GATE_Z), Position = Vector3.new(side * (plateauIn + w / 2), PLATEAU_TOP / 2, (ISLAND_FRONT + GATE_Z) / 2),
+		Color = DIRT, Material = Enum.Material.Ground }), 1)
+	reg("top", newPart({ Name = "PlateauGrass", Size = Vector3.new(w + 0.2, 0.6, ISLAND_FRONT - GATE_Z + 0.2), Position = Vector3.new(side * (plateauIn + w / 2), PLATEAU_TOP + 0.3, (ISLAND_FRONT + GATE_Z) / 2),
+		Color = GRASS_A, Material = Enum.Material.Grass }), 1)
+	-- полоски земли потемнее на передней стене (слои грунта)
+	for band = 1, 3 do
+		reg("dirt", deco({ Name = "PlateauBand", Size = Vector3.new(w + 0.1, 1.2, 0.3), Position = Vector3.new(side * (plateauIn + w / 2), band * 4, GATE_Z - 0.1), Color = DIRT_DARK, Material = Enum.Material.Ground }), 2)
+	end
+	edgeDrips(Vector3.new(side * (FOREST_HALF + 0.5), PLATEAU_TOP + 0.6, GATE_Z), Vector3.new(side * ISLAND_X, PLATEAU_TOP + 0.6, GATE_Z), Vector3.new(0, 0, -1))
+	barrier(Vector3.new(ISLAND_X - FOREST_HALF, 200, 1), Vector3.new(side * (FOREST_HALF + (ISLAND_X - FOREST_HALF) / 2), 100, GATE_Z - 0.5))
+end
+
+-- ограда спавна: белый заборчик по краю площади (дальше — трава и обрыв в облака)
+local function spawnFence(a, b)
+	local len = (b - a).Magnitude
+	local n = math.max(1, math.floor(len / 6 + 0.5))
+	for k = 0, n do
+		local p = a:Lerp(b, k / n)
+		newPart({ Name = "FencePost", Size = Vector3.new(0.9, 4, 0.9), Position = p + Vector3.new(0, 2.4, 0), Color = Color3.fromRGB(250, 248, 240), Material = Enum.Material.WoodPlanks })
+		deco({ Name = "FenceCap", Size = Vector3.new(1.2, 0.4, 1.2), Position = p + Vector3.new(0, 4.6, 0), Color = Color3.fromRGB(230, 225, 215) })
+	end
+	for _, y in ipairs({ 1.8, 3.6 }) do
+		deco({ Name = "FenceRail", Size = Vector3.new(0.4, 0.6, len), CFrame = CFrame.lookAt((a + b) / 2 + Vector3.new(0, y, 0), b + Vector3.new(0, y, 0)), Color = Color3.fromRGB(250, 248, 240), Material = Enum.Material.WoodPlanks })
+	end
+	barrier(Vector3.new(1, 200, len), Vector3.new(0, 0, 0)).CFrame = CFrame.lookAt((a + b) / 2 + Vector3.new(0, 100, 0), b + Vector3.new(0, 100, 0))
+end
+spawnFence(Vector3.new(-BASE_HALF_X - 2, 0.4, BASE_BACK_Z - 0.6), Vector3.new(BASE_HALF_X + 2, 0.4, BASE_BACK_Z - 0.6))
+spawnFence(Vector3.new(-BASE_HALF_X - 2.6, 0.4, BASE_BACK_Z), Vector3.new(-BASE_HALF_X - 2.6, 0.4, GATE_Z))
+spawnFence(Vector3.new(BASE_HALF_X + 2.6, 0.4, BASE_BACK_Z), Vector3.new(BASE_HALF_X + 2.6, 0.4, GATE_Z))
 
 -- Деревья на верхних уступах (создают «лес вокруг»)
 local CROWNS = { Color3.fromRGB(255, 150, 200), Color3.fromRGB(110, 200, 90), Color3.fromRGB(255, 200, 230), Color3.fromRGB(90, 180, 80), Color3.fromRGB(255, 180, 90) }
@@ -587,17 +637,37 @@ local function tree(pos, scale, themed)
 		for _, p in ipairs(parts) do table.insert(biomeParts, { role = "leaf", part = p, k = k }) end
 	end
 end
-for x = -BASE_HALF_X - 10, BASE_HALF_X + 10, 13 do
-	tree(Vector3.new(x + rng:NextNumber(-2, 2), 21.4, BASE_BACK_Z - 10), rng:NextNumber(1.1, 1.5), true)
+for x = -ISLAND_X + 6, ISLAND_X - 6, 13 do
+	if math.abs(math.abs(x) - 30) > 6 then
+		tree(Vector3.new(x + rng:NextNumber(-2, 2), 0.4, ISLAND_BACK + 4), rng:NextNumber(1.1, 1.5), true)
+	end
 end
-for z = BASE_BACK_Z, GATE_Z, 13 do
-	tree(Vector3.new(-BASE_HALF_X - 10, 21.4, z), rng:NextNumber(1.1, 1.5), true)
-	tree(Vector3.new(BASE_HALF_X + 10, 21.4, z), rng:NextNumber(1.1, 1.5), true)
+for z = BASE_BACK_Z - 6, GATE_Z - 4, 13 do
+	tree(Vector3.new(-ISLAND_X + 3.5, 0.4, z), rng:NextNumber(1, 1.4), true)
+	tree(Vector3.new(ISLAND_X - 3.5, 0.4, z), rng:NextNumber(1, 1.4), true)
+end
+-- лес на плато вдоль прохода: деревья, камни и кусты
+for _, side in ipairs({ -1, 1 }) do
+	for z = GATE_Z + 8, ISLAND_FRONT - 6, 15 do
+		for _, x in ipairs({ plateauIn + 9, plateauIn + 25, plateauIn + 42 }) do
+			if rng:NextNumber() < 0.8 then
+				tree(Vector3.new(side * (x + rng:NextNumber(-4, 4)), PLATEAU_TOP + 0.6, z + rng:NextNumber(-5, 5)), rng:NextNumber(1.1, 1.7), true)
+			else
+				local r = rng:NextNumber(2.5, 4.5)
+				reg("edge", deco({ Name = "PlateauRock", Size = Vector3.new(r * 1.4, r, r), CFrame = CFrame.new(side * x, PLATEAU_TOP + r / 2, z) * CFrame.Angles(0, rng:NextNumber(0, 3), 0), Color = Color3.fromRGB(140, 140, 150), Material = Enum.Material.Slate }))
+			end
+		end
+	end
 end
 
 -- ГИРЛЯНДЫ на двух нижних уступах: провисают между точками крепления, цвета лампочек берутся из локации
 local function garland(p0, p1)
 	local spans = math.max(1, math.floor((p1 - p0).Magnitude / 12 + 0.5))
+	for s = 0, spans do          -- столбики с фонариком, между ними провисает гирлянда
+		local pp = p0:Lerp(p1, s / spans)
+		reg("trunk", newPart({ Name = "GarlandPost", Size = Vector3.new(0.7, pp.Y - 0.4, 0.7), Position = Vector3.new(pp.X, (pp.Y + 0.4) / 2, pp.Z), Color = Color3.fromRGB(110, 75, 45), Material = Enum.Material.Wood }))
+		reg("bulb", deco({ Name = "GarlandBulb", Shape = Enum.PartType.Ball, Size = Vector3.new(1.1, 1.1, 1.1), Position = pp + Vector3.new(0, 0.5, 0), Material = Enum.Material.Neon, Color = Color3.new(1, 1, 1) }), s)
+	end
 	for s = 0, spans - 1 do
 		local a, b = p0:Lerp(p1, s / spans), p0:Lerp(p1, (s + 1) / spans)
 		local prev
@@ -616,35 +686,30 @@ local function garland(p0, p1)
 		end
 	end
 end
-for _, row in ipairs({ { y = 9.1, inset = -0.4 }, { y = 15.1, inset = 3.6 } }) do
-	local bz = BASE_BACK_Z - row.inset
-	local sx = BASE_HALF_X + row.inset
-	garland(Vector3.new(-sx, row.y, bz), Vector3.new(sx, row.y, bz))
-	garland(Vector3.new(-sx, row.y, bz), Vector3.new(-sx, row.y, GATE_Z))
-	garland(Vector3.new(sx, row.y, bz), Vector3.new(sx, row.y, GATE_Z))
+do
+	local bz, sx, gy = BASE_BACK_Z - 2.2, BASE_HALF_X + 4.2, 8
+	garland(Vector3.new(-sx, gy, bz), Vector3.new(sx, gy, bz))
+	garland(Vector3.new(-sx, gy, bz), Vector3.new(-sx, gy, GATE_Z - 2))
+	garland(Vector3.new(sx, gy, bz), Vector3.new(sx, gy, GATE_Z - 2))
 end
 
--- водопады на задней стене (цвет воды тоже меняется с локацией)
+-- водопады: пруд у забора, ручей бежит к краю острова и срывается вниз, в облака
 for _, wx in ipairs({ -30, 30 }) do
-	for tier = 1, 3 do
-		local h = 9 + (tier - 1) * 6
-		local fz = BASE_BACK_Z - (tier - 1) * 4 + 0.35
-		local fall = reg("water", deco({ Name = "SpawnFall", Size = Vector3.new(5, 6.2, 0.5), Position = Vector3.new(wx, 0.4 + h - 3, fz), Color = Color3.fromRGB(120, 200, 255), Material = Enum.Material.Neon, Transparency = 0.2 }))
-		if tier == 1 then
-			fall.Size = Vector3.new(5, 9.2, 0.5)
-			fall.Position = Vector3.new(wx, 0.4 + 4.6, fz)
-			local mist = Instance.new("ParticleEmitter")
-			mist.Color = ColorSequence.new(Color3.fromRGB(230, 245, 255))
-			mist.Size = NumberSequence.new(1, 2.6)
-			mist.Transparency = NumberSequence.new(0.3, 1)
-			mist.Rate = 18
-			mist.Lifetime = NumberRange.new(0.8, 1.3)
-			mist.Speed = NumberRange.new(2, 4)
-			mist.EmissionDirection = Enum.NormalId.Bottom
-			mist.Parent = fall
-		end
-	end
 	reg("water", deco({ Name = "SpawnFallPool", Size = Vector3.new(7, 0.3, 2.4), Position = Vector3.new(wx, 0.5, BASE_BACK_Z + 1.3), Color = Color3.fromRGB(90, 180, 255), Material = Enum.Material.Glass, Transparency = 0.2 }))
+	reg("water", deco({ Name = "SpawnStream", Size = Vector3.new(5, 0.3, BASE_BACK_Z - ISLAND_BACK + 0.6), Position = Vector3.new(wx, 0.5, (BASE_BACK_Z + ISLAND_BACK) / 2 - 0.3), Color = Color3.fromRGB(110, 195, 255), Material = Enum.Material.Glass, Transparency = 0.15 }))
+	for _, sx in ipairs({ -3, 3 }) do
+		reg("edge", deco({ Name = "StreamStone", Size = Vector3.new(1.2, 0.8, BASE_BACK_Z - ISLAND_BACK), Position = Vector3.new(wx + sx, 0.6, (BASE_BACK_Z + ISLAND_BACK) / 2), Color = Color3.fromRGB(150, 145, 140), Material = Enum.Material.Cobblestone }))
+	end
+	local fall = reg("water", deco({ Name = "SpawnFall", Size = Vector3.new(5, 48, 0.6), Position = Vector3.new(wx, 0.6 - 24, ISLAND_BACK - 0.4), Color = Color3.fromRGB(120, 200, 255), Material = Enum.Material.Neon, Transparency = 0.25 }))
+	local mist = Instance.new("ParticleEmitter")
+	mist.Color = ColorSequence.new(Color3.fromRGB(230, 245, 255))
+	mist.Size = NumberSequence.new(2, 5)
+	mist.Transparency = NumberSequence.new(0.3, 1)
+	mist.Rate = 18
+	mist.Lifetime = NumberRange.new(1, 1.8)
+	mist.Speed = NumberRange.new(3, 6)
+	mist.EmissionDirection = Enum.NormalId.Bottom
+	mist.Parent = fall
 end
 
 -- ПЬЕДЕСТАЛ ТОП-3 перед таблицами лидеров (имена обновляются вместе с таблицами)
@@ -671,20 +736,20 @@ for place, info in ipairs({ { x = 0, h = 4, c = Color3.fromRGB(255, 205, 50) }, 
 	podium[place] = billboard(star, place .. " место", Color3.new(1, 1, 1), UDim2.new(0, 200, 0, 40), Vector3.new(0, 2, 0), 90)
 end
 
--- МОРЕ вокруг острова и далёкие острова с деревьями, мельницей и водопадом (видно с уступов и сверху)
-newPart({ Name = "Sea", Size = Vector3.new(2048, 1, 2048), Position = Vector3.new(0, -2.2, 90), Color = Color3.fromRGB(40, 130, 205), Material = Enum.Material.Glass, Transparency = 0.1, CanCollide = false })
-for _, isl in ipairs({ { -230, -120, 40 }, { 210, -60, 34 }, { -150, 320, 46 }, { 240, 300, 30 }, { 0, -260, 52 } }) do
+-- ДАЛЁКИЕ ПАРЯЩИЕ ОСТРОВКИ с деревьями и мельницей (видно со спавна и сверху)
+for _, isl in ipairs({ { -230, -120, 40 }, { 210, -60, 34 }, { -170, 330, 46 }, { 250, 300, 30 }, { 0, -260, 52 } }) do
 	local x, z, r = isl[1], isl[2], isl[3]
 	for k = 0, 2 do
-		local w = r * (1 - k * 0.28)
-		newPart({ Name = "FarIsland", Size = Vector3.new(w, 10, w), Position = Vector3.new(x, -2 + 5 + k * 9, z), Color = (k == 2) and Color3.fromRGB(95, 200, 60) or Color3.fromRGB(165 - k * 15, 110 - k * 8, 60), Material = (k == 2) and Enum.Material.Grass or Enum.Material.Ground, CanCollide = false })
+		local w = r * (1 - k * 0.3)
+		newPart({ Name = "FarIsland", Size = Vector3.new(w, 9, w), Position = Vector3.new(x, 10.5 - k * 9, z), Color = Color3.fromRGB(165 - k * 15, 110 - k * 8, 60), Material = Enum.Material.Ground, CanCollide = false })
 	end
+	newPart({ Name = "FarIsland", Size = Vector3.new(r + 0.4, 1.2, r + 0.4), Position = Vector3.new(x, 15.6, z), Color = Color3.fromRGB(95, 200, 60), Material = Enum.Material.Grass, CanCollide = false })
 	for t = 1, 4 do
-		tree(Vector3.new(x + rng:NextNumber(-r * 0.3, r * 0.3), 26, z + rng:NextNumber(-r * 0.3, r * 0.3)), rng:NextNumber(1.3, 2))
+		tree(Vector3.new(x + rng:NextNumber(-r * 0.3, r * 0.3), 16.2, z + rng:NextNumber(-r * 0.3, r * 0.3)), rng:NextNumber(1.3, 2))
 	end
 end
 do -- мельница на ближнем острове
-	local mx, mz, top = 210, -60, 26
+	local mx, mz, top = 210, -60, 16.2
 	newPart({ Name = "Windmill", Size = Vector3.new(7, 16, 7), Position = Vector3.new(mx, top + 8, mz), Color = Color3.fromRGB(240, 235, 225), Material = Enum.Material.SmoothPlastic, CanCollide = false })
 	newPart({ Name = "WindmillRoof", Size = Vector3.new(8, 4, 8), CFrame = CFrame.new(mx, top + 18, mz) * CFrame.Angles(0, math.rad(45), 0), Color = Color3.fromRGB(200, 60, 50), Material = Enum.Material.Slate, CanCollide = false })
 	local hub = CFrame.new(mx - 4, top + 13, mz) * CFrame.Angles(0, math.pi / 2, 0)
@@ -702,6 +767,9 @@ for i, title in ipairs({ "Самые богатые", "Самые редкие �
 	local bx = (i == 1) and -16 or 16
 	local board = newPart({ Name = "Leaderboard", Size = Vector3.new(20, 10, 0.6), Position = Vector3.new(bx, 6.4, BASE_BACK_Z + 0.4), Color = Color3.fromRGB(150, 100, 55), Material = Enum.Material.WoodPlanks })
 	deco({ Name = "LeaderboardFrame", Size = Vector3.new(21, 11, 0.4), Position = board.Position - Vector3.new(0, 0, 0.2), Color = Color3.fromRGB(90, 60, 35), Material = Enum.Material.Wood })
+	for _, lx in ipairs({ -9.5, 9.5 }) do        -- щит стоит на двух столбах
+		newPart({ Name = "LeaderboardLeg", Size = Vector3.new(0.9, 11.6, 0.9), Position = Vector3.new(bx + lx, 0.4 + 5.8, BASE_BACK_Z - 0.3), Color = Color3.fromRGB(90, 60, 35), Material = Enum.Material.Wood })
+	end
 	local g = Instance.new("SurfaceGui")
 	g.Face = Enum.NormalId.Back
 	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -1429,7 +1497,41 @@ for r, w in ipairs({ 8, 6.6, 5.2, 3.8, 2.4, 1 }) do
 end
 deco({ Name = "ArrowEdge", Size = Vector3.new(8.6, 0.6, 0.8), Position = Vector3.new(0, 15.3, GATE_Z + 2), Color = Color3.fromRGB(20, 18, 30), Parent = arrow })
 arrow.Parent = MAP
-local zoneLabel = billboard(arrow.PrimaryPart, "", Color3.new(1, 1, 1), UDim2.new(0, 420, 0, 90), Vector3.new(0, 5, 0), 300)
+-- БОЛЬШАЯ ВЫВЕСКА над входом: балка между плато, на ней щит с названием локации, таймером и яйцом
+local signY = 19.2
+newPart({ Name = "SignBeam", Size = Vector3.new(FOREST_HALF * 2 + 34, 1.6, 1.8), Position = Vector3.new(0, signY - 0.8, GATE_Z + 1), Color = Color3.fromRGB(120, 80, 45), Material = Enum.Material.WoodPlanks })
+local signBoard = newPart({ Name = "EntranceSign", Size = Vector3.new(36, 8, 1), Position = Vector3.new(0, signY + 4, GATE_Z + 1), Color = Color3.fromRGB(150, 100, 58), Material = Enum.Material.WoodPlanks })
+deco({ Name = "EntranceSignFrame", Size = Vector3.new(37.4, 9.4, 0.8), Position = signBoard.Position + Vector3.new(0, 0, 0.3), Color = Color3.fromRGB(85, 55, 32), Material = Enum.Material.Wood })
+for _, lx in ipairs({ -14, 14 }) do
+	deco({ Name = "SignLamp", Shape = Enum.PartType.Ball, Size = Vector3.new(1.4, 1.4, 1.4), Position = Vector3.new(lx, signY + 9, GATE_Z + 1), Color = Color3.fromRGB(255, 220, 90), Material = Enum.Material.Neon })
+end
+local zoneLabel, signSub
+do
+	local g = Instance.new("SurfaceGui")
+	g.Face = Enum.NormalId.Front          -- лицом к спавну (-Z)
+	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	g.PixelsPerStud = 25
+	g.LightInfluence = 0
+	g.Parent = signBoard
+	local function signText(y, h, color)
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Position = UDim2.new(0.04, 0, y, 0)
+		t.Size = UDim2.new(0.92, 0, h, 0)
+		t.Font = FONT
+		t.TextScaled = true
+		t.TextColor3 = color
+		t.Text = ""
+		local st = Instance.new("UIStroke")
+		st.Thickness = 4
+		st.Color = Color3.fromRGB(30, 20, 15)
+		st.Parent = t
+		t.Parent = g
+		return t
+	end
+	zoneLabel = signText(0.08, 0.5, Color3.fromRGB(255, 235, 120))
+	signSub = signText(0.6, 0.32, Color3.new(1, 1, 1))
+end
 local safe = deco({ Name = "SafeLine", Size = Vector3.new(FOREST_HALF * 2, 0.5, 0.6), Position = Vector3.new(0, 0.48, GATE_Z), Color = Color3.fromRGB(255, 255, 255), Material = Enum.Material.Neon })
 billboard(safe, "БЕЗОПАСНАЯ ЗОНА", Color3.fromRGB(150, 255, 160), UDim2.new(0, 260, 0, 30), Vector3.new(0, 2.5, -4), 70)
 
@@ -2057,18 +2159,18 @@ local BIOME_DECOR = {
 	{ {"crystal", -10.7, 0, 57.4, 100, 1.51}, {"rocket", 10.2, 0, 63.0, 204, 1.57}, {"dish", -9.9, 0, 70.4, 76, 1.22}, {"crystal", 16.7, 0, 80.3, 21, 1.54}, {"crystal", -18.1, 0, 85.6, 341, 1.52}, {"rocket", 9.4, 0, 91.8, 281, 1.52}, {"dish", -17.3, 0, 98.8, 157, 1.39}, {"crystal", 13.1, 0, 105.5, 228, 1.35}, {"crystal", -10.1, 0, 108.2, 250, 1.33}, {"rocket", 13.4, 0, 118.5, 234, 1.52}, {"dish", -17.7, 0, 123.8, 34, 1.16}, {"crystal", 13.2, 0, 128.6, 226, 1.35}, {"crystal", -15.9, 0, 135.0, 66, 1.14}, {"rocket", 16.8, 0, 146.0, 261, 1.14}, {"dish", -17.0, 0, 153.4, 334, 1.58}, {"crystal", 9.6, 0, 159.8, 314, 1.47}, {"crystal", -17.8, 0, 162.4, 251, 1.24}, {"rocket", 17.7, 0, 172.7, 351, 1.49}, {"dish", -19.2, 0, 175.0, 179, 1.41}, {"crystal", 11.0, 0, 183.2, 314, 1.24}, {"crystal", -17.8, 0, 188.7, 257, 1.58}, {"rocket", 13.8, 0, 198.1, 315, 1.35}, {"dish", -11.8, 0, 201.4, 93, 1.3}, {"crystal", 15.6, 0, 209.5, 167, 1.55}, {"crystal", -10.0, 0, 219.1, 58, 1.48}, {"rocket", 8.6, 0, 226.2, 231, 1.38}, {"dish", -15.0, 0, 233.0, 53, 1.23}, {"crystal", 14.4, 0, 239.5, 190, 1.23}, {"dish", -17, 0, 256, 295, 1.17}, {"dish", 17, 0, 262, 41, 1.32}, {"rocket", -19, 0, 286, 315, 1.47}, {"crystal", 18, 0, 292, 151, 1.51}, {"dish", -15, 0, 300, 158, 1.42}, {"dish", 14, 0, 250, 0, 1.47}, {"planet", -28, 40, 140, 0, 1}, {"planet", 30, 48, 240, 0, 1} },
 	{ {"cloud", -10.7, 0, 56.7, 320, 1.6}, {"harp", 14.2, 0, 67.0, 67, 1.64}, {"cloud", -15.4, 0, 68.6, 27, 1.3}, {"cloud", 12.3, 0, 75.6, 182, 1.67}, {"harp", -13.0, 0, 83.4, 68, 1.44}, {"cloud", 15.5, 0, 91.1, 68, 1.31}, {"cloud", -17.6, 0, 99.1, 230, 1.37}, {"harp", 15.7, 0, 106.7, 138, 1.58}, {"cloud", -11.2, 0, 108.2, 330, 1.87}, {"cloud", 18.7, 0, 118.4, 296, 1.61}, {"harp", -19.2, 0, 125.8, 127, 1.42}, {"cloud", 8.0, 0, 128.4, 12, 1.58}, {"cloud", -10.9, 0, 135.1, 53, 1.31}, {"harp", 14.6, 0, 147.0, 72, 1.59}, {"cloud", -14.2, 0, 151.9, 331, 1.75}, {"cloud", 17.8, 0, 155.7, 158, 1.34}, {"harp", -15.5, 0, 167.3, 244, 1.8}, {"cloud", 8.1, 0, 173.0, 238, 1.36}, {"cloud", -15.9, 0, 175.6, 53, 1.48}, {"harp", 15.7, 0, 182.0, 355, 1.96}, {"cloud", -11.2, 0, 188.2, 325, 1.69}, {"cloud", 13.2, 0, 199.2, 267, 1.98}, {"harp", -11.5, 0, 206.7, 111, 1.36}, {"cloud", 14.1, 0, 208.8, 120, 1.89}, {"cloud", -10.4, 0, 215.4, 167, 1.43}, {"harp", 12.7, 0, 224.7, 194, 1.94}, {"cloud", -15.6, 0, 231.9, 340, 1.89}, {"cloud", 14.4, 0, 237.2, 271, 1.79}, {"cloud", -17, 0, 256, 223, 1.97}, {"cloud", 17, 0, 262, 292, 1.92}, {"cloud", -19, 0, 286, 200, 1.74}, {"cloud", 18, 0, 292, 289, 1.94}, {"cloud", -15, 0, 300, 16, 1.32}, {"cloud", 14, 0, 250, 318, 1.95}, {"island", -18, 26, 120, 0, 1.5}, {"island", 20, 30, 180, 0, 1.5}, {"island", -16, 34, 250, 0, 1.5}, {"rainbow", 0, 16, 200, 0, 1.6} },
 }
--- то же для спавна: уступы обрывов вокруг площади
+-- то же для спавна: полоса травы за забором и верх плато у входа
 local SPAWN_DECOR = {
-	{ {"sunflower", -84, 16.2, -75.5, 176, 1.79}, {"bush", -70, 16.2, -75.5, 358, 1.31}, {"balloon", -56, 16.2, -75.5, 21, 1.37}, {"sunflower", -42, 16.2, -75.5, 329, 1.62}, {"bush", -14, 16.2, -75.5, 356, 1.33}, {"balloon", 0, 16.2, -75.5, 23, 1.33}, {"sunflower", 14, 16.2, -75.5, 302, 1.68}, {"bush", 42, 16.2, -75.5, 102, 1.71}, {"balloon", 56, 16.2, -75.5, 273, 1.75}, {"sunflower", 70, 16.2, -75.5, 33, 1.74}, {"bush", 84, 16.2, -75.5, 196, 1.35}, {"balloon", -88, 16.2, -62, 105, 1.4}, {"sunflower", -88, 16.2, -48, 17, 1.32}, {"bush", -88, 16.2, -34, 324, 1.34}, {"balloon", -88, 16.2, -20, 323, 1.62}, {"sunflower", -88, 16.2, -6, 244, 1.35}, {"bush", -88, 16.2, 8, 50, 1.7}, {"balloon", -88, 16.2, 22, 330, 1.4}, {"sunflower", -88, 16.2, 36, 163, 1.47}, {"bush", -30, 16.2, 52, 133, 1.31}, {"balloon", -44, 16.2, 52, 131, 1.77}, {"sunflower", -58, 16.2, 52, 24, 1.66}, {"bush", -72, 16.2, 52, 188, 1.76}, {"balloon", 88, 16.2, -62, 308, 1.55}, {"sunflower", 88, 16.2, -48, 147, 1.61}, {"bush", 88, 16.2, -34, 15, 1.69}, {"balloon", 88, 16.2, -20, 15, 1.52}, {"sunflower", 88, 16.2, -6, 50, 1.47}, {"bush", 88, 16.2, 8, 24, 1.57}, {"balloon", 88, 16.2, 22, 110, 1.66}, {"sunflower", 88, 16.2, 36, 46, 1.59}, {"bush", 30, 16.2, 52, 147, 1.39}, {"balloon", 44, 16.2, 52, 0, 1.56}, {"sunflower", 58, 16.2, 52, 147, 1.68}, {"bush", 72, 16.2, 52, 27, 1.3}, {"stone", -36, 0, -64, 251, 0.94}, {"stone", 36, 0, -64, 355, 1.22}, {"stone", -36, 0, 38, 94, 1.29}, {"stone", 36, 0, 38, 303, 1.04}, {"stone", -20, 0, 40, 263, 1.0}, {"stone", 20, 0, 40, 81, 1.01} },
-	{ {"snowman", -84, 16.2, -75.5, 109, 1.77}, {"pine", -70, 16.2, -75.5, 118, 1.55}, {"present", -56, 16.2, -75.5, 56, 1.77}, {"snowman", -42, 16.2, -75.5, 41, 1.55}, {"pine", -14, 16.2, -75.5, 356, 1.58}, {"present", 0, 16.2, -75.5, 53, 1.61}, {"snowman", 14, 16.2, -75.5, 182, 1.35}, {"pine", 42, 16.2, -75.5, 202, 1.75}, {"present", 56, 16.2, -75.5, 44, 1.51}, {"snowman", 70, 16.2, -75.5, 330, 1.31}, {"pine", 84, 16.2, -75.5, 105, 1.45}, {"present", -88, 16.2, -62, 219, 1.75}, {"snowman", -88, 16.2, -48, 256, 1.39}, {"pine", -88, 16.2, -34, 322, 1.42}, {"present", -88, 16.2, -20, 235, 1.36}, {"snowman", -88, 16.2, -6, 304, 1.68}, {"pine", -88, 16.2, 8, 309, 1.62}, {"present", -88, 16.2, 22, 178, 1.59}, {"snowman", -88, 16.2, 36, 267, 1.38}, {"pine", -30, 16.2, 52, 230, 1.63}, {"present", -44, 16.2, 52, 165, 1.38}, {"snowman", -58, 16.2, 52, 224, 1.64}, {"pine", -72, 16.2, 52, 131, 1.59}, {"present", 88, 16.2, -62, 64, 1.47}, {"snowman", 88, 16.2, -48, 329, 1.74}, {"pine", 88, 16.2, -34, 121, 1.55}, {"present", 88, 16.2, -20, 136, 1.45}, {"snowman", 88, 16.2, -6, 316, 1.38}, {"pine", 88, 16.2, 8, 79, 1.79}, {"present", 88, 16.2, 22, 167, 1.6}, {"snowman", 88, 16.2, 36, 178, 1.38}, {"pine", 30, 16.2, 52, 167, 1.78}, {"present", 44, 16.2, 52, 132, 1.79}, {"snowman", 58, 16.2, 52, 52, 1.38}, {"pine", 72, 16.2, 52, 336, 1.35}, {"stone", -36, 0, -64, 196, 0.96}, {"stone", 36, 0, -64, 75, 1.22}, {"stone", -36, 0, 38, 152, 1.07}, {"stone", 36, 0, 38, 100, 0.94}, {"stone", -20, 0, 40, 54, 1.01}, {"stone", 20, 0, 40, 198, 1.09} },
-	{ {"palm", -84, 16.2, -75.5, 6, 1.5}, {"totem", -70, 16.2, -75.5, 223, 1.65}, {"fern", -56, 16.2, -75.5, 256, 1.79}, {"palm", -42, 16.2, -75.5, 151, 1.53}, {"totem", -14, 16.2, -75.5, 72, 1.43}, {"fern", 0, 16.2, -75.5, 207, 1.3}, {"palm", 14, 16.2, -75.5, 124, 1.75}, {"totem", 42, 16.2, -75.5, 220, 1.65}, {"fern", 56, 16.2, -75.5, 300, 1.67}, {"palm", 70, 16.2, -75.5, 215, 1.72}, {"totem", 84, 16.2, -75.5, 341, 1.66}, {"fern", -88, 16.2, -62, 328, 1.65}, {"palm", -88, 16.2, -48, 117, 1.64}, {"totem", -88, 16.2, -34, 328, 1.36}, {"fern", -88, 16.2, -20, 221, 1.46}, {"palm", -88, 16.2, -6, 321, 1.65}, {"totem", -88, 16.2, 8, 214, 1.42}, {"fern", -88, 16.2, 22, 204, 1.66}, {"palm", -88, 16.2, 36, 322, 1.38}, {"totem", -30, 16.2, 52, 216, 1.54}, {"fern", -44, 16.2, 52, 10, 1.61}, {"palm", -58, 16.2, 52, 209, 1.56}, {"totem", -72, 16.2, 52, 338, 1.77}, {"fern", 88, 16.2, -62, 93, 1.75}, {"palm", 88, 16.2, -48, 167, 1.69}, {"totem", 88, 16.2, -34, 199, 1.72}, {"fern", 88, 16.2, -20, 54, 1.32}, {"palm", 88, 16.2, -6, 278, 1.41}, {"totem", 88, 16.2, 8, 102, 1.56}, {"fern", 88, 16.2, 22, 51, 1.72}, {"palm", 88, 16.2, 36, 233, 1.57}, {"totem", 30, 16.2, 52, 243, 1.56}, {"fern", 44, 16.2, 52, 327, 1.7}, {"palm", 58, 16.2, 52, 189, 1.56}, {"totem", 72, 16.2, 52, 210, 1.67}, {"stone", -36, 0, -64, 233, 0.98}, {"stone", 36, 0, -64, 350, 0.97}, {"stone", -36, 0, 38, 263, 1.21}, {"stone", 36, 0, 38, 62, 1.19}, {"stone", -20, 0, 40, 314, 1.04}, {"stone", 20, 0, 40, 28, 1.0} },
-	{ {"cactus", -84, 16.2, -75.5, 195, 1.5}, {"rock", -70, 16.2, -75.5, 6, 1.34}, {"skull", -56, 16.2, -75.5, 215, 1.61}, {"cactus", -42, 16.2, -75.5, 345, 1.48}, {"rock", -14, 16.2, -75.5, 135, 1.35}, {"skull", 0, 16.2, -75.5, 155, 1.67}, {"cactus", 14, 16.2, -75.5, 269, 1.79}, {"rock", 42, 16.2, -75.5, 200, 1.53}, {"skull", 56, 16.2, -75.5, 84, 1.36}, {"cactus", 70, 16.2, -75.5, 35, 1.7}, {"rock", 84, 16.2, -75.5, 324, 1.4}, {"skull", -88, 16.2, -62, 328, 1.58}, {"cactus", -88, 16.2, -48, 115, 1.71}, {"rock", -88, 16.2, -34, 74, 1.48}, {"skull", -88, 16.2, -20, 327, 1.72}, {"cactus", -88, 16.2, -6, 211, 1.53}, {"rock", -88, 16.2, 8, 150, 1.68}, {"skull", -88, 16.2, 22, 332, 1.36}, {"cactus", -88, 16.2, 36, 240, 1.48}, {"rock", -30, 16.2, 52, 117, 1.43}, {"skull", -44, 16.2, 52, 192, 1.64}, {"cactus", -58, 16.2, 52, 218, 1.64}, {"rock", -72, 16.2, 52, 246, 1.3}, {"skull", 88, 16.2, -62, 143, 1.48}, {"cactus", 88, 16.2, -48, 335, 1.45}, {"rock", 88, 16.2, -34, 245, 1.54}, {"skull", 88, 16.2, -20, 319, 1.62}, {"cactus", 88, 16.2, -6, 337, 1.75}, {"rock", 88, 16.2, 8, 78, 1.76}, {"skull", 88, 16.2, 22, 197, 1.33}, {"cactus", 88, 16.2, 36, 289, 1.75}, {"rock", 30, 16.2, 52, 71, 1.57}, {"skull", 44, 16.2, 52, 176, 1.62}, {"cactus", 58, 16.2, 52, 7, 1.63}, {"rock", 72, 16.2, 52, 107, 1.78}, {"stone", -36, 0, -64, 335, 1.02}, {"stone", 36, 0, -64, 311, 0.94}, {"stone", -36, 0, 38, 73, 1.24}, {"stone", 36, 0, 38, 95, 1.21}, {"stone", -20, 0, 40, 177, 1.21}, {"stone", 20, 0, 40, 106, 1.26} },
-	{ {"coral", -84, 16.2, -75.5, 273, 1.38}, {"seaweed", -70, 16.2, -75.5, 352, 1.6}, {"chest", -56, 16.2, -75.5, 46, 1.63}, {"coral", -42, 16.2, -75.5, 280, 1.69}, {"seaweed", -14, 16.2, -75.5, 152, 1.4}, {"chest", 0, 16.2, -75.5, 354, 1.41}, {"coral", 14, 16.2, -75.5, 40, 1.67}, {"seaweed", 42, 16.2, -75.5, 224, 1.64}, {"chest", 56, 16.2, -75.5, 59, 1.58}, {"coral", 70, 16.2, -75.5, 135, 1.51}, {"seaweed", 84, 16.2, -75.5, 71, 1.54}, {"chest", -88, 16.2, -62, 285, 1.33}, {"coral", -88, 16.2, -48, 239, 1.75}, {"seaweed", -88, 16.2, -34, 358, 1.55}, {"chest", -88, 16.2, -20, 255, 1.38}, {"coral", -88, 16.2, -6, 306, 1.73}, {"seaweed", -88, 16.2, 8, 3, 1.38}, {"chest", -88, 16.2, 22, 164, 1.53}, {"coral", -88, 16.2, 36, 288, 1.55}, {"seaweed", -30, 16.2, 52, 151, 1.72}, {"chest", -44, 16.2, 52, 191, 1.51}, {"coral", -58, 16.2, 52, 346, 1.34}, {"seaweed", -72, 16.2, 52, 326, 1.48}, {"chest", 88, 16.2, -62, 331, 1.31}, {"coral", 88, 16.2, -48, 312, 1.32}, {"seaweed", 88, 16.2, -34, 169, 1.7}, {"chest", 88, 16.2, -20, 48, 1.56}, {"coral", 88, 16.2, -6, 248, 1.68}, {"seaweed", 88, 16.2, 8, 73, 1.32}, {"chest", 88, 16.2, 22, 212, 1.61}, {"coral", 88, 16.2, 36, 173, 1.35}, {"seaweed", 30, 16.2, 52, 337, 1.48}, {"chest", 44, 16.2, 52, 242, 1.69}, {"coral", 58, 16.2, 52, 283, 1.69}, {"seaweed", 72, 16.2, 52, 107, 1.44}, {"stone", -36, 0, -64, 175, 1.07}, {"stone", 36, 0, -64, 283, 0.92}, {"stone", -36, 0, 38, 148, 1.02}, {"stone", 36, 0, 38, 252, 1.06}, {"stone", -20, 0, 40, 257, 1.29}, {"stone", 20, 0, 40, 259, 1.04} },
-	{ {"obsidian", -84, 16.2, -75.5, 104, 1.63}, {"ventrock", -70, 16.2, -75.5, 60, 1.47}, {"lavapool", -56, 16.2, -75.5, 162, 1.66}, {"obsidian", -42, 16.2, -75.5, 65, 1.59}, {"ventrock", -14, 16.2, -75.5, 325, 1.34}, {"lavapool", 0, 16.2, -75.5, 20, 1.5}, {"obsidian", 14, 16.2, -75.5, 283, 1.74}, {"ventrock", 42, 16.2, -75.5, 279, 1.59}, {"lavapool", 56, 16.2, -75.5, 204, 1.45}, {"obsidian", 70, 16.2, -75.5, 3, 1.32}, {"ventrock", 84, 16.2, -75.5, 243, 1.6}, {"lavapool", -88, 16.2, -62, 336, 1.33}, {"obsidian", -88, 16.2, -48, 256, 1.75}, {"ventrock", -88, 16.2, -34, 313, 1.49}, {"lavapool", -88, 16.2, -20, 75, 1.61}, {"obsidian", -88, 16.2, -6, 356, 1.64}, {"ventrock", -88, 16.2, 8, 348, 1.34}, {"lavapool", -88, 16.2, 22, 20, 1.63}, {"obsidian", -88, 16.2, 36, 234, 1.61}, {"ventrock", -30, 16.2, 52, 89, 1.35}, {"lavapool", -44, 16.2, 52, 92, 1.73}, {"obsidian", -58, 16.2, 52, 215, 1.69}, {"ventrock", -72, 16.2, 52, 335, 1.31}, {"lavapool", 88, 16.2, -62, 71, 1.69}, {"obsidian", 88, 16.2, -48, 287, 1.66}, {"ventrock", 88, 16.2, -34, 154, 1.39}, {"lavapool", 88, 16.2, -20, 17, 1.46}, {"obsidian", 88, 16.2, -6, 220, 1.58}, {"ventrock", 88, 16.2, 8, 296, 1.77}, {"lavapool", 88, 16.2, 22, 27, 1.55}, {"obsidian", 88, 16.2, 36, 267, 1.32}, {"ventrock", 30, 16.2, 52, 60, 1.69}, {"lavapool", 44, 16.2, 52, 215, 1.59}, {"obsidian", 58, 16.2, 52, 207, 1.52}, {"ventrock", 72, 16.2, 52, 7, 1.64}, {"stone", -36, 0, -64, 304, 1.14}, {"stone", 36, 0, -64, 337, 1.29}, {"stone", -36, 0, 38, 243, 1.21}, {"stone", 36, 0, 38, 280, 0.94}, {"stone", -20, 0, 40, 329, 1.09}, {"stone", 20, 0, 40, 77, 1.15} },
-	{ {"cane", -84, 16.2, -75.5, 218, 1.3}, {"lolly", -70, 16.2, -75.5, 350, 1.63}, {"cupcake", -56, 16.2, -75.5, 45, 1.41}, {"cane", -42, 16.2, -75.5, 62, 1.36}, {"lolly", -14, 16.2, -75.5, 9, 1.44}, {"cupcake", 0, 16.2, -75.5, 291, 1.42}, {"cane", 14, 16.2, -75.5, 95, 1.76}, {"lolly", 42, 16.2, -75.5, 187, 1.69}, {"cupcake", 56, 16.2, -75.5, 355, 1.73}, {"cane", 70, 16.2, -75.5, 43, 1.45}, {"lolly", 84, 16.2, -75.5, 285, 1.65}, {"cupcake", -88, 16.2, -62, 235, 1.63}, {"cane", -88, 16.2, -48, 130, 1.76}, {"lolly", -88, 16.2, -34, 26, 1.66}, {"cupcake", -88, 16.2, -20, 5, 1.33}, {"cane", -88, 16.2, -6, 333, 1.64}, {"lolly", -88, 16.2, 8, 316, 1.34}, {"cupcake", -88, 16.2, 22, 159, 1.46}, {"cane", -88, 16.2, 36, 307, 1.38}, {"lolly", -30, 16.2, 52, 249, 1.6}, {"cupcake", -44, 16.2, 52, 161, 1.48}, {"cane", -58, 16.2, 52, 294, 1.66}, {"lolly", -72, 16.2, 52, 240, 1.64}, {"cupcake", 88, 16.2, -62, 74, 1.78}, {"cane", 88, 16.2, -48, 59, 1.48}, {"lolly", 88, 16.2, -34, 330, 1.38}, {"cupcake", 88, 16.2, -20, 213, 1.54}, {"cane", 88, 16.2, -6, 231, 1.77}, {"lolly", 88, 16.2, 8, 290, 1.47}, {"cupcake", 88, 16.2, 22, 143, 1.33}, {"cane", 88, 16.2, 36, 333, 1.65}, {"lolly", 30, 16.2, 52, 307, 1.47}, {"cupcake", 44, 16.2, 52, 310, 1.66}, {"cane", 58, 16.2, 52, 7, 1.72}, {"lolly", 72, 16.2, 52, 307, 1.72}, {"stone", -36, 0, -64, 299, 1.07}, {"stone", 36, 0, -64, 126, 1.05}, {"stone", -36, 0, 38, 350, 1.05}, {"stone", 36, 0, 38, 119, 1.22}, {"stone", -20, 0, 40, 145, 1.18}, {"stone", 20, 0, 40, 164, 1.01} },
-	{ {"pumpkin", -84, 16.2, -75.5, 216, 1.38}, {"tomb", -70, 16.2, -75.5, 21, 1.44}, {"deadtree", -56, 16.2, -75.5, 72, 1.71}, {"pumpkin", -42, 16.2, -75.5, 292, 1.37}, {"tomb", -14, 16.2, -75.5, 280, 1.64}, {"deadtree", 0, 16.2, -75.5, 255, 1.47}, {"pumpkin", 14, 16.2, -75.5, 43, 1.57}, {"tomb", 42, 16.2, -75.5, 248, 1.7}, {"deadtree", 56, 16.2, -75.5, 102, 1.69}, {"pumpkin", 70, 16.2, -75.5, 119, 1.45}, {"tomb", 84, 16.2, -75.5, 29, 1.64}, {"deadtree", -88, 16.2, -62, 238, 1.65}, {"pumpkin", -88, 16.2, -48, 130, 1.59}, {"tomb", -88, 16.2, -34, 4, 1.7}, {"deadtree", -88, 16.2, -20, 235, 1.57}, {"pumpkin", -88, 16.2, -6, 274, 1.7}, {"tomb", -88, 16.2, 8, 32, 1.42}, {"deadtree", -88, 16.2, 22, 296, 1.56}, {"pumpkin", -88, 16.2, 36, 132, 1.74}, {"tomb", -30, 16.2, 52, 267, 1.46}, {"deadtree", -44, 16.2, 52, 259, 1.59}, {"pumpkin", -58, 16.2, 52, 96, 1.41}, {"tomb", -72, 16.2, 52, 47, 1.39}, {"deadtree", 88, 16.2, -62, 358, 1.44}, {"pumpkin", 88, 16.2, -48, 295, 1.58}, {"tomb", 88, 16.2, -34, 206, 1.69}, {"deadtree", 88, 16.2, -20, 76, 1.42}, {"pumpkin", 88, 16.2, -6, 252, 1.49}, {"tomb", 88, 16.2, 8, 54, 1.49}, {"deadtree", 88, 16.2, 22, 237, 1.69}, {"pumpkin", 88, 16.2, 36, 79, 1.46}, {"tomb", 30, 16.2, 52, 15, 1.47}, {"deadtree", 44, 16.2, 52, 265, 1.6}, {"pumpkin", 58, 16.2, 52, 48, 1.32}, {"tomb", 72, 16.2, 52, 289, 1.54}, {"stone", -36, 0, -64, 290, 0.99}, {"stone", 36, 0, -64, 143, 1.07}, {"stone", -36, 0, 38, 228, 1.21}, {"stone", 36, 0, 38, 311, 1.29}, {"stone", -20, 0, 40, 130, 1.24}, {"stone", 20, 0, 40, 173, 0.98} },
-	{ {"crystal", -84, 16.2, -75.5, 173, 1.46}, {"rocket", -70, 16.2, -75.5, 119, 1.54}, {"dish", -56, 16.2, -75.5, 321, 1.48}, {"crystal", -42, 16.2, -75.5, 169, 1.41}, {"rocket", -14, 16.2, -75.5, 29, 1.39}, {"dish", 0, 16.2, -75.5, 231, 1.58}, {"crystal", 14, 16.2, -75.5, 74, 1.52}, {"rocket", 42, 16.2, -75.5, 76, 1.43}, {"dish", 56, 16.2, -75.5, 210, 1.42}, {"crystal", 70, 16.2, -75.5, 13, 1.44}, {"rocket", 84, 16.2, -75.5, 151, 1.47}, {"dish", -88, 16.2, -62, 85, 1.43}, {"crystal", -88, 16.2, -48, 55, 1.46}, {"rocket", -88, 16.2, -34, 247, 1.36}, {"dish", -88, 16.2, -20, 262, 1.33}, {"crystal", -88, 16.2, -6, 342, 1.76}, {"rocket", -88, 16.2, 8, 286, 1.54}, {"dish", -88, 16.2, 22, 146, 1.36}, {"crystal", -88, 16.2, 36, 103, 1.79}, {"rocket", -30, 16.2, 52, 221, 1.8}, {"dish", -44, 16.2, 52, 122, 1.76}, {"crystal", -58, 16.2, 52, 49, 1.5}, {"rocket", -72, 16.2, 52, 212, 1.75}, {"dish", 88, 16.2, -62, 29, 1.72}, {"crystal", 88, 16.2, -48, 150, 1.37}, {"rocket", 88, 16.2, -34, 327, 1.31}, {"dish", 88, 16.2, -20, 259, 1.47}, {"crystal", 88, 16.2, -6, 71, 1.52}, {"rocket", 88, 16.2, 8, 269, 1.44}, {"dish", 88, 16.2, 22, 184, 1.52}, {"crystal", 88, 16.2, 36, 209, 1.41}, {"rocket", 30, 16.2, 52, 292, 1.39}, {"dish", 44, 16.2, 52, 92, 1.56}, {"crystal", 58, 16.2, 52, 117, 1.66}, {"rocket", 72, 16.2, 52, 100, 1.6}, {"stone", -36, 0, -64, 44, 1.26}, {"stone", 36, 0, -64, 253, 1.2}, {"stone", -36, 0, 38, 89, 0.98}, {"stone", 36, 0, 38, 313, 1.17}, {"stone", -20, 0, 40, 321, 1.22}, {"stone", 20, 0, 40, 298, 1.02} },
-	{ {"cloud", -84, 16.2, -75.5, 92, 1.49}, {"harp", -70, 16.2, -75.5, 14, 1.33}, {"island", -56, 16.2, -75.5, 285, 1.48}, {"cloud", -42, 16.2, -75.5, 234, 1.54}, {"harp", -14, 16.2, -75.5, 32, 1.73}, {"island", 0, 16.2, -75.5, 327, 1.5}, {"cloud", 14, 16.2, -75.5, 61, 1.65}, {"harp", 42, 16.2, -75.5, 46, 1.43}, {"island", 56, 16.2, -75.5, 289, 1.42}, {"cloud", 70, 16.2, -75.5, 45, 1.78}, {"harp", 84, 16.2, -75.5, 342, 1.55}, {"island", -88, 16.2, -62, 93, 1.52}, {"cloud", -88, 16.2, -48, 81, 1.49}, {"harp", -88, 16.2, -34, 120, 1.8}, {"island", -88, 16.2, -20, 113, 1.39}, {"cloud", -88, 16.2, -6, 131, 1.77}, {"harp", -88, 16.2, 8, 30, 1.75}, {"island", -88, 16.2, 22, 14, 1.72}, {"cloud", -88, 16.2, 36, 24, 1.43}, {"harp", -30, 16.2, 52, 262, 1.65}, {"island", -44, 16.2, 52, 331, 1.68}, {"cloud", -58, 16.2, 52, 247, 1.33}, {"harp", -72, 16.2, 52, 74, 1.46}, {"island", 88, 16.2, -62, 2, 1.77}, {"cloud", 88, 16.2, -48, 346, 1.67}, {"harp", 88, 16.2, -34, 301, 1.6}, {"island", 88, 16.2, -20, 334, 1.35}, {"cloud", 88, 16.2, -6, 165, 1.49}, {"harp", 88, 16.2, 8, 199, 1.36}, {"island", 88, 16.2, 22, 246, 1.49}, {"cloud", 88, 16.2, 36, 225, 1.42}, {"harp", 30, 16.2, 52, 73, 1.76}, {"island", 44, 16.2, 52, 6, 1.53}, {"cloud", 58, 16.2, 52, 99, 1.7}, {"harp", 72, 16.2, 52, 80, 1.76}, {"stone", -36, 0, -64, 112, 0.93}, {"stone", 36, 0, -64, 316, 1.25}, {"stone", -36, 0, 38, 71, 1.21}, {"stone", 36, 0, 38, 49, 1.27}, {"stone", -20, 0, 40, 197, 1.24}, {"stone", 20, 0, 40, 321, 0.93} },
+	{ {"sunflower", -84, 0, -75.5, 176, 1.59}, {"bush", -70, 0, -75.5, 358, 1.21}, {"balloon", -56, 0, -75.5, 21, 1.26}, {"sunflower", -42, 0, -75.5, 329, 1.45}, {"bush", -14, 0, -75.5, 356, 1.23}, {"balloon", 0, 0, -75.5, 23, 1.23}, {"sunflower", 14, 0, -75.5, 302, 1.5}, {"bush", 42, 0, -75.5, 102, 1.53}, {"balloon", 56, 0, -75.5, 273, 1.56}, {"sunflower", 70, 0, -75.5, 33, 1.55}, {"bush", 84, 0, -75.5, 196, 1.24}, {"balloon", -88.8, 0, -62, 105, 1.18}, {"sunflower", -88.8, 0, -48, 17, 1.11}, {"bush", -88.8, 0, -34, 324, 1.13}, {"balloon", -88.8, 0, -20, 323, 1.35}, {"sunflower", -88.8, 0, -6, 244, 1.14}, {"bush", -88.8, 0, 8, 50, 1.42}, {"balloon", -88.8, 0, 22, 330, 1.18}, {"sunflower", -88.8, 0, 36, 163, 1.23}, {"bush", -48, 16.1, 53, 133, 1.31}, {"balloon", -62, 16.1, 53, 131, 1.77}, {"sunflower", -76, 16.1, 53, 24, 1.66}, {"bush", -90, 16.1, 53, 188, 1.76}, {"balloon", 88.8, 0, -62, 308, 1.3}, {"sunflower", 88.8, 0, -48, 147, 1.35}, {"bush", 88.8, 0, -34, 15, 1.42}, {"balloon", 88.8, 0, -20, 15, 1.27}, {"sunflower", 88.8, 0, -6, 50, 1.24}, {"bush", 88.8, 0, 8, 24, 1.32}, {"balloon", 88.8, 0, 22, 110, 1.39}, {"sunflower", 88.8, 0, 36, 46, 1.33}, {"bush", 48, 16.1, 53, 147, 1.39}, {"balloon", 62, 16.1, 53, 0, 1.56}, {"sunflower", 76, 16.1, 53, 147, 1.68}, {"bush", 90, 16.1, 53, 27, 1.3}, {"stone", -36, 0, -64, 251, 0.94}, {"stone", 36, 0, -64, 355, 1.22}, {"stone", -36, 0, 38, 94, 1.29}, {"stone", 36, 0, 38, 303, 1.04}, {"stone", -20, 0, 40, 263, 1.0}, {"stone", 20, 0, 40, 81, 1.01} },
+	{ {"snowman", -84, 0, -75.5, 109, 1.58}, {"pine", -70, 0, -75.5, 118, 1.4}, {"present", -56, 0, -75.5, 56, 1.58}, {"snowman", -42, 0, -75.5, 41, 1.4}, {"pine", -14, 0, -75.5, 356, 1.42}, {"present", 0, 0, -75.5, 53, 1.45}, {"snowman", 14, 0, -75.5, 182, 1.24}, {"pine", 42, 0, -75.5, 202, 1.56}, {"present", 56, 0, -75.5, 44, 1.37}, {"snowman", 70, 0, -75.5, 330, 1.21}, {"pine", 84, 0, -75.5, 105, 1.32}, {"present", -88.8, 0, -62, 219, 1.46}, {"snowman", -88.8, 0, -48, 256, 1.17}, {"pine", -88.8, 0, -34, 322, 1.19}, {"present", -88.8, 0, -20, 235, 1.15}, {"snowman", -88.8, 0, -6, 304, 1.4}, {"pine", -88.8, 0, 8, 309, 1.36}, {"present", -88.8, 0, 22, 178, 1.33}, {"snowman", -88.8, 0, 36, 267, 1.16}, {"pine", -48, 16.1, 53, 230, 1.63}, {"present", -62, 16.1, 53, 165, 1.38}, {"snowman", -76, 16.1, 53, 224, 1.64}, {"pine", -90, 16.1, 53, 131, 1.59}, {"present", 88.8, 0, -62, 64, 1.23}, {"snowman", 88.8, 0, -48, 329, 1.45}, {"pine", 88.8, 0, -34, 121, 1.3}, {"present", 88.8, 0, -20, 136, 1.22}, {"snowman", 88.8, 0, -6, 316, 1.16}, {"pine", 88.8, 0, 8, 79, 1.49}, {"present", 88.8, 0, 22, 167, 1.34}, {"snowman", 88.8, 0, 36, 178, 1.16}, {"pine", 48, 16.1, 53, 167, 1.78}, {"present", 62, 16.1, 53, 132, 1.79}, {"snowman", 76, 16.1, 53, 52, 1.38}, {"pine", 90, 16.1, 53, 336, 1.35}, {"stone", -36, 0, -64, 196, 0.96}, {"stone", 36, 0, -64, 75, 1.22}, {"stone", -36, 0, 38, 152, 1.07}, {"stone", 36, 0, 38, 100, 0.94}, {"stone", -20, 0, 40, 54, 1.01}, {"stone", 20, 0, 40, 198, 1.09} },
+	{ {"palm", -84, 0, -75.5, 6, 1.36}, {"totem", -70, 0, -75.5, 223, 1.48}, {"fern", -56, 0, -75.5, 256, 1.59}, {"palm", -42, 0, -75.5, 151, 1.39}, {"totem", -14, 0, -75.5, 72, 1.3}, {"fern", 0, 0, -75.5, 207, 1.2}, {"palm", 14, 0, -75.5, 124, 1.56}, {"totem", 42, 0, -75.5, 220, 1.48}, {"fern", 56, 0, -75.5, 300, 1.5}, {"palm", 70, 0, -75.5, 215, 1.54}, {"totem", 84, 0, -75.5, 341, 1.49}, {"fern", -88.8, 0, -62, 328, 1.38}, {"palm", -88.8, 0, -48, 117, 1.37}, {"totem", -88.8, 0, -34, 328, 1.15}, {"fern", -88.8, 0, -20, 221, 1.23}, {"palm", -88.8, 0, -6, 321, 1.38}, {"totem", -88.8, 0, 8, 214, 1.2}, {"fern", -88.8, 0, 22, 204, 1.39}, {"palm", -88.8, 0, 36, 322, 1.16}, {"totem", -48, 16.1, 53, 216, 1.54}, {"fern", -62, 16.1, 53, 10, 1.61}, {"palm", -76, 16.1, 53, 209, 1.56}, {"totem", -90, 16.1, 53, 338, 1.77}, {"fern", 88.8, 0, -62, 93, 1.46}, {"palm", 88.8, 0, -48, 167, 1.41}, {"totem", 88.8, 0, -34, 199, 1.43}, {"fern", 88.8, 0, -20, 54, 1.12}, {"palm", 88.8, 0, -6, 278, 1.19}, {"totem", 88.8, 0, 8, 102, 1.31}, {"fern", 88.8, 0, 22, 51, 1.44}, {"palm", 88.8, 0, 36, 233, 1.32}, {"totem", 48, 16.1, 53, 243, 1.56}, {"fern", 62, 16.1, 53, 327, 1.7}, {"palm", 76, 16.1, 53, 189, 1.56}, {"totem", 90, 16.1, 53, 210, 1.67}, {"stone", -36, 0, -64, 233, 0.98}, {"stone", 36, 0, -64, 350, 0.97}, {"stone", -36, 0, 38, 263, 1.21}, {"stone", 36, 0, 38, 62, 1.19}, {"stone", -20, 0, 40, 314, 1.04}, {"stone", 20, 0, 40, 28, 1.0} },
+	{ {"cactus", -84, 0, -75.5, 195, 1.36}, {"rock", -70, 0, -75.5, 6, 1.23}, {"skull", -56, 0, -75.5, 215, 1.45}, {"cactus", -42, 0, -75.5, 345, 1.34}, {"rock", -14, 0, -75.5, 135, 1.24}, {"skull", 0, 0, -75.5, 155, 1.5}, {"cactus", 14, 0, -75.5, 269, 1.59}, {"rock", 42, 0, -75.5, 200, 1.38}, {"skull", 56, 0, -75.5, 84, 1.25}, {"cactus", 70, 0, -75.5, 35, 1.52}, {"rock", 84, 0, -75.5, 324, 1.28}, {"skull", -88.8, 0, -62, 328, 1.32}, {"cactus", -88.8, 0, -48, 115, 1.43}, {"rock", -88.8, 0, -34, 74, 1.24}, {"skull", -88.8, 0, -20, 327, 1.43}, {"cactus", -88.8, 0, -6, 211, 1.29}, {"rock", -88.8, 0, 8, 150, 1.4}, {"skull", -88.8, 0, 22, 332, 1.15}, {"cactus", -88.8, 0, 36, 240, 1.24}, {"rock", -48, 16.1, 53, 117, 1.43}, {"skull", -62, 16.1, 53, 192, 1.64}, {"cactus", -76, 16.1, 53, 218, 1.64}, {"rock", -90, 16.1, 53, 246, 1.3}, {"skull", 88.8, 0, -62, 143, 1.24}, {"cactus", 88.8, 0, -48, 335, 1.22}, {"rock", 88.8, 0, -34, 245, 1.29}, {"skull", 88.8, 0, -20, 319, 1.35}, {"cactus", 88.8, 0, -6, 337, 1.46}, {"rock", 88.8, 0, 8, 78, 1.47}, {"skull", 88.8, 0, 22, 197, 1.12}, {"cactus", 88.8, 0, 36, 289, 1.46}, {"rock", 48, 16.1, 53, 71, 1.57}, {"skull", 62, 16.1, 53, 176, 1.62}, {"cactus", 76, 16.1, 53, 7, 1.63}, {"rock", 90, 16.1, 53, 107, 1.78}, {"stone", -36, 0, -64, 335, 1.02}, {"stone", 36, 0, -64, 311, 0.94}, {"stone", -36, 0, 38, 73, 1.24}, {"stone", 36, 0, 38, 95, 1.21}, {"stone", -20, 0, 40, 177, 1.21}, {"stone", 20, 0, 40, 106, 1.26} },
+	{ {"coral", -84, 0, -75.5, 273, 1.27}, {"seaweed", -70, 0, -75.5, 352, 1.44}, {"chest", -56, 0, -75.5, 46, 1.47}, {"coral", -42, 0, -75.5, 280, 1.52}, {"seaweed", -14, 0, -75.5, 152, 1.28}, {"chest", 0, 0, -75.5, 354, 1.29}, {"coral", 14, 0, -75.5, 40, 1.5}, {"seaweed", 42, 0, -75.5, 224, 1.47}, {"chest", 56, 0, -75.5, 59, 1.42}, {"coral", 70, 0, -75.5, 135, 1.37}, {"seaweed", 84, 0, -75.5, 71, 1.39}, {"chest", -88.8, 0, -62, 285, 1.12}, {"coral", -88.8, 0, -48, 239, 1.46}, {"seaweed", -88.8, 0, -34, 358, 1.3}, {"chest", -88.8, 0, -20, 255, 1.17}, {"coral", -88.8, 0, -6, 306, 1.45}, {"seaweed", -88.8, 0, 8, 3, 1.16}, {"chest", -88.8, 0, 22, 164, 1.29}, {"coral", -88.8, 0, 36, 288, 1.3}, {"seaweed", -48, 16.1, 53, 151, 1.72}, {"chest", -62, 16.1, 53, 191, 1.51}, {"coral", -76, 16.1, 53, 346, 1.34}, {"seaweed", -90, 16.1, 53, 326, 1.48}, {"chest", 88.8, 0, -62, 331, 1.11}, {"coral", 88.8, 0, -48, 312, 1.12}, {"seaweed", 88.8, 0, -34, 169, 1.42}, {"chest", 88.8, 0, -20, 48, 1.3}, {"coral", 88.8, 0, -6, 248, 1.4}, {"seaweed", 88.8, 0, 8, 73, 1.11}, {"chest", 88.8, 0, 22, 212, 1.35}, {"coral", 88.8, 0, 36, 173, 1.14}, {"seaweed", 48, 16.1, 53, 337, 1.48}, {"chest", 62, 16.1, 53, 242, 1.69}, {"coral", 76, 16.1, 53, 283, 1.69}, {"seaweed", 90, 16.1, 53, 107, 1.44}, {"stone", -36, 0, -64, 175, 1.07}, {"stone", 36, 0, -64, 283, 0.92}, {"stone", -36, 0, 38, 148, 1.02}, {"stone", 36, 0, 38, 252, 1.06}, {"stone", -20, 0, 40, 257, 1.29}, {"stone", 20, 0, 40, 259, 1.04} },
+	{ {"obsidian", -84, 0, -75.5, 104, 1.46}, {"ventrock", -70, 0, -75.5, 60, 1.33}, {"lavapool", -56, 0, -75.5, 162, 1.49}, {"obsidian", -42, 0, -75.5, 65, 1.43}, {"ventrock", -14, 0, -75.5, 325, 1.24}, {"lavapool", 0, 0, -75.5, 20, 1.36}, {"obsidian", 14, 0, -75.5, 283, 1.55}, {"ventrock", 42, 0, -75.5, 279, 1.43}, {"lavapool", 56, 0, -75.5, 204, 1.32}, {"obsidian", 70, 0, -75.5, 3, 1.22}, {"ventrock", 84, 0, -75.5, 243, 1.44}, {"lavapool", -88.8, 0, -62, 336, 1.12}, {"obsidian", -88.8, 0, -48, 256, 1.46}, {"ventrock", -88.8, 0, -34, 313, 1.25}, {"lavapool", -88.8, 0, -20, 75, 1.35}, {"obsidian", -88.8, 0, -6, 356, 1.38}, {"ventrock", -88.8, 0, 8, 348, 1.13}, {"lavapool", -88.8, 0, 22, 20, 1.37}, {"obsidian", -88.8, 0, 36, 234, 1.35}, {"ventrock", -48, 16.1, 53, 89, 1.35}, {"lavapool", -62, 16.1, 53, 92, 1.73}, {"obsidian", -76, 16.1, 53, 215, 1.69}, {"ventrock", -90, 16.1, 53, 335, 1.31}, {"lavapool", 88.8, 0, -62, 71, 1.41}, {"obsidian", 88.8, 0, -48, 287, 1.38}, {"ventrock", 88.8, 0, -34, 154, 1.17}, {"lavapool", 88.8, 0, -20, 17, 1.23}, {"obsidian", 88.8, 0, -6, 220, 1.33}, {"ventrock", 88.8, 0, 8, 296, 1.47}, {"lavapool", 88.8, 0, 22, 27, 1.3}, {"obsidian", 88.8, 0, 36, 267, 1.12}, {"ventrock", 48, 16.1, 53, 60, 1.69}, {"lavapool", 62, 16.1, 53, 215, 1.59}, {"obsidian", 76, 16.1, 53, 207, 1.52}, {"ventrock", 90, 16.1, 53, 7, 1.64}, {"stone", -36, 0, -64, 304, 1.14}, {"stone", 36, 0, -64, 337, 1.29}, {"stone", -36, 0, 38, 243, 1.21}, {"stone", 36, 0, 38, 280, 0.94}, {"stone", -20, 0, 40, 329, 1.09}, {"stone", 20, 0, 40, 77, 1.15} },
+	{ {"cane", -84, 0, -75.5, 218, 1.2}, {"lolly", -70, 0, -75.5, 350, 1.47}, {"cupcake", -56, 0, -75.5, 45, 1.29}, {"cane", -42, 0, -75.5, 62, 1.25}, {"lolly", -14, 0, -75.5, 9, 1.31}, {"cupcake", 0, 0, -75.5, 291, 1.3}, {"cane", 14, 0, -75.5, 95, 1.57}, {"lolly", 42, 0, -75.5, 187, 1.51}, {"cupcake", 56, 0, -75.5, 355, 1.54}, {"cane", 70, 0, -75.5, 43, 1.32}, {"lolly", 84, 0, -75.5, 285, 1.48}, {"cupcake", -88.8, 0, -62, 235, 1.37}, {"cane", -88.8, 0, -48, 130, 1.47}, {"lolly", -88.8, 0, -34, 26, 1.39}, {"cupcake", -88.8, 0, -20, 5, 1.12}, {"cane", -88.8, 0, -6, 333, 1.37}, {"lolly", -88.8, 0, 8, 316, 1.13}, {"cupcake", -88.8, 0, 22, 159, 1.22}, {"cane", -88.8, 0, 36, 307, 1.17}, {"lolly", -48, 16.1, 53, 249, 1.6}, {"cupcake", -62, 16.1, 53, 161, 1.48}, {"cane", -76, 16.1, 53, 294, 1.66}, {"lolly", -90, 16.1, 53, 240, 1.64}, {"cupcake", 88.8, 0, -62, 74, 1.49}, {"cane", 88.8, 0, -48, 59, 1.25}, {"lolly", 88.8, 0, -34, 330, 1.17}, {"cupcake", 88.8, 0, -20, 213, 1.29}, {"cane", 88.8, 0, -6, 231, 1.48}, {"lolly", 88.8, 0, 8, 290, 1.23}, {"cupcake", 88.8, 0, 22, 143, 1.12}, {"cane", 88.8, 0, 36, 333, 1.38}, {"lolly", 48, 16.1, 53, 307, 1.47}, {"cupcake", 62, 16.1, 53, 310, 1.66}, {"cane", 76, 16.1, 53, 7, 1.72}, {"lolly", 90, 16.1, 53, 307, 1.72}, {"stone", -36, 0, -64, 299, 1.07}, {"stone", 36, 0, -64, 126, 1.05}, {"stone", -36, 0, 38, 350, 1.05}, {"stone", 36, 0, 38, 119, 1.22}, {"stone", -20, 0, 40, 145, 1.18}, {"stone", 20, 0, 40, 164, 1.01} },
+	{ {"pumpkin", -84, 0, -75.5, 216, 1.26}, {"tomb", -70, 0, -75.5, 21, 1.32}, {"deadtree", -56, 0, -75.5, 72, 1.52}, {"pumpkin", -42, 0, -75.5, 292, 1.26}, {"tomb", -14, 0, -75.5, 280, 1.47}, {"deadtree", 0, 0, -75.5, 255, 1.34}, {"pumpkin", 14, 0, -75.5, 43, 1.42}, {"tomb", 42, 0, -75.5, 248, 1.52}, {"deadtree", 56, 0, -75.5, 102, 1.52}, {"pumpkin", 70, 0, -75.5, 119, 1.32}, {"tomb", 84, 0, -75.5, 29, 1.47}, {"deadtree", -88.8, 0, -62, 238, 1.38}, {"pumpkin", -88.8, 0, -48, 130, 1.33}, {"tomb", -88.8, 0, -34, 4, 1.42}, {"deadtree", -88.8, 0, -20, 235, 1.32}, {"pumpkin", -88.8, 0, -6, 274, 1.42}, {"tomb", -88.8, 0, 8, 32, 1.19}, {"deadtree", -88.8, 0, 22, 296, 1.31}, {"pumpkin", -88.8, 0, 36, 132, 1.45}, {"tomb", -48, 16.1, 53, 267, 1.46}, {"deadtree", -62, 16.1, 53, 259, 1.59}, {"pumpkin", -76, 16.1, 53, 96, 1.41}, {"tomb", -90, 16.1, 53, 47, 1.39}, {"deadtree", 88.8, 0, -62, 358, 1.22}, {"pumpkin", 88.8, 0, -48, 295, 1.33}, {"tomb", 88.8, 0, -34, 206, 1.41}, {"deadtree", 88.8, 0, -20, 76, 1.2}, {"pumpkin", 88.8, 0, -6, 252, 1.25}, {"tomb", 88.8, 0, 8, 54, 1.25}, {"deadtree", 88.8, 0, 22, 237, 1.41}, {"pumpkin", 88.8, 0, 36, 79, 1.23}, {"tomb", 48, 16.1, 53, 15, 1.47}, {"deadtree", 62, 16.1, 53, 265, 1.6}, {"pumpkin", 76, 16.1, 53, 48, 1.32}, {"tomb", 90, 16.1, 53, 289, 1.54}, {"stone", -36, 0, -64, 290, 0.99}, {"stone", 36, 0, -64, 143, 1.07}, {"stone", -36, 0, 38, 228, 1.21}, {"stone", 36, 0, 38, 311, 1.29}, {"stone", -20, 0, 40, 130, 1.24}, {"stone", 20, 0, 40, 173, 0.98} },
+	{ {"crystal", -84, 0, -75.5, 173, 1.33}, {"rocket", -70, 0, -75.5, 119, 1.39}, {"dish", -56, 0, -75.5, 321, 1.35}, {"crystal", -42, 0, -75.5, 169, 1.29}, {"rocket", -14, 0, -75.5, 29, 1.27}, {"dish", 0, 0, -75.5, 231, 1.42}, {"crystal", 14, 0, -75.5, 74, 1.38}, {"rocket", 42, 0, -75.5, 76, 1.31}, {"dish", 56, 0, -75.5, 210, 1.3}, {"crystal", 70, 0, -75.5, 13, 1.31}, {"rocket", 84, 0, -75.5, 151, 1.33}, {"dish", -88.8, 0, -62, 85, 1.2}, {"crystal", -88.8, 0, -48, 55, 1.23}, {"rocket", -88.8, 0, -34, 247, 1.15}, {"dish", -88.8, 0, -20, 262, 1.12}, {"crystal", -88.8, 0, -6, 342, 1.47}, {"rocket", -88.8, 0, 8, 286, 1.29}, {"dish", -88.8, 0, 22, 146, 1.15}, {"crystal", -88.8, 0, 36, 103, 1.49}, {"rocket", -48, 16.1, 53, 221, 1.8}, {"dish", -62, 16.1, 53, 122, 1.76}, {"crystal", -76, 16.1, 53, 49, 1.5}, {"rocket", -90, 16.1, 53, 212, 1.75}, {"dish", 88.8, 0, -62, 29, 1.43}, {"crystal", 88.8, 0, -48, 150, 1.16}, {"rocket", 88.8, 0, -34, 327, 1.11}, {"dish", 88.8, 0, -20, 259, 1.24}, {"crystal", 88.8, 0, -6, 71, 1.28}, {"rocket", 88.8, 0, 8, 269, 1.21}, {"dish", 88.8, 0, 22, 184, 1.27}, {"crystal", 88.8, 0, 36, 209, 1.19}, {"rocket", 48, 16.1, 53, 292, 1.39}, {"dish", 62, 16.1, 53, 92, 1.56}, {"crystal", 76, 16.1, 53, 117, 1.66}, {"rocket", 90, 16.1, 53, 100, 1.6}, {"stone", -36, 0, -64, 44, 1.26}, {"stone", 36, 0, -64, 253, 1.2}, {"stone", -36, 0, 38, 89, 0.98}, {"stone", 36, 0, 38, 313, 1.17}, {"stone", -20, 0, 40, 321, 1.22}, {"stone", 20, 0, 40, 298, 1.02} },
+	{ {"cloud", -84, 0, -75.5, 92, 1.35}, {"harp", -70, 0, -75.5, 14, 1.22}, {"island", -56, 0, -75.5, 285, 1.35}, {"cloud", -42, 0, -75.5, 234, 1.39}, {"harp", -14, 0, -75.5, 32, 1.55}, {"island", 0, 0, -75.5, 327, 1.36}, {"cloud", 14, 0, -75.5, 61, 1.48}, {"harp", 42, 0, -75.5, 46, 1.3}, {"island", 56, 0, -75.5, 289, 1.29}, {"cloud", 70, 0, -75.5, 45, 1.58}, {"harp", 84, 0, -75.5, 342, 1.4}, {"island", -88.8, 0, -62, 93, 1.28}, {"cloud", -88.8, 0, -48, 81, 1.25}, {"harp", -88.8, 0, -34, 120, 1.5}, {"island", -88.8, 0, -20, 113, 1.17}, {"cloud", -88.8, 0, -6, 131, 1.48}, {"harp", -88.8, 0, 8, 30, 1.46}, {"island", -88.8, 0, 22, 14, 1.43}, {"cloud", -88.8, 0, 36, 24, 1.2}, {"harp", -48, 16.1, 53, 262, 1.65}, {"island", -62, 16.1, 53, 331, 1.68}, {"cloud", -76, 16.1, 53, 247, 1.33}, {"harp", -90, 16.1, 53, 74, 1.46}, {"island", 88.8, 0, -62, 2, 1.48}, {"cloud", 88.8, 0, -48, 346, 1.4}, {"harp", 88.8, 0, -34, 301, 1.34}, {"island", 88.8, 0, -20, 334, 1.14}, {"cloud", 88.8, 0, -6, 165, 1.25}, {"harp", 88.8, 0, 8, 199, 1.15}, {"island", 88.8, 0, 22, 246, 1.25}, {"cloud", 88.8, 0, 36, 225, 1.2}, {"harp", 48, 16.1, 53, 73, 1.76}, {"island", 62, 16.1, 53, 6, 1.53}, {"cloud", 76, 16.1, 53, 99, 1.7}, {"harp", 90, 16.1, 53, 80, 1.76}, {"stone", -36, 0, -64, 112, 0.93}, {"stone", 36, 0, -64, 316, 1.25}, {"stone", -36, 0, 38, 71, 1.21}, {"stone", 36, 0, 38, 49, 1.27}, {"stone", -20, 0, 40, 197, 1.24}, {"stone", 20, 0, 40, 321, 0.93} },
 }
 
 -- каждая локация получает свой набор декораций; неактивные лежат в ServerStorage
@@ -2837,7 +2939,8 @@ task.spawn(function()
 			end
 		end
 		local b = BIOMES[currentBiome]
-		zoneLabel.Text = "ЛОКАЦИЯ: " .. b.name .. string.format("  %d:%02d", math.floor(left / 60), math.floor(left % 60))
+		zoneLabel.Text = "ЛОКАЦИЯ: " .. b.name
+		signSub.Text = EGGS[b.egg].name .. string.format("  •  смена через %d:%02d", math.floor(left / 60), math.floor(left % 60))
 		if boardTimer >= 10 then
 			boardTimer = 0
 			updateBoards()
@@ -2927,4 +3030,4 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
-print("Яйцелом v9 запущен: яиц " .. #eggs .. ", баз " .. #plots)
+print("Яйцелом v10 запущен: яиц " .. #eggs .. ", баз " .. #plots)

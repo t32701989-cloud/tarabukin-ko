@@ -284,9 +284,10 @@ local function iconBubble(parent, icon, color, size, pos)
 	return c, t
 end
 local function statPill(y, icon, iconColor, textColor, width)
+	-- ширина чуть больше, текст всегда ужимается внутрь плашки (TextScaled + отступы)
 	local pill = Instance.new("Frame")
 	pill.Position = UDim2.new(0.03, 0, y, 0)
-	pill.Size = UDim2.new(width or 0.15, 0, 0.058, 0)
+	pill.Size = UDim2.new(width or 0.175, 0, 0.058, 0)
 	pill.BackgroundColor3 = Color3.fromRGB(38, 34, 62)
 	pill.BackgroundTransparency = 0.05
 	corner(pill)
@@ -296,7 +297,7 @@ local function statPill(y, icon, iconColor, textColor, width)
 	sc.MinSize = Vector2.new(150, 36)
 	sc.Parent = pill
 	iconBubble(pill, icon, iconColor, UDim2.new(1.3, 0, 1.3, 0), UDim2.new(0, -18, -0.15, 0))
-	local l = label(pill, { Size = UDim2.new(0.72, 0, 0.78, 0), Position = UDim2.new(0.25, 0, 0.11, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = textColor, ZIndex = 2 })
+	local l = label(pill, { Size = UDim2.new(0.68, 0, 0.66, 0), Position = UDim2.new(0.26, 0, 0.17, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = textColor, ZIndex = 2 })
 	pill.Parent = gui
 	return l, withScale(pill), pill
 end
@@ -304,8 +305,8 @@ end
 local petsLabel, petsScale = statPill(0.6, "🐾", Color3.fromRGB(255, 120, 190), Color3.fromRGB(255, 200, 235))
 local speedLabel, speedScale = statPill(0.675, "⚡", Color3.fromRGB(255, 150, 30), Color3.fromRGB(255, 225, 110))
 local powerLabel, powerScale = statPill(0.75, "⛏", Color3.fromRGB(80, 160, 255), Color3.fromRGB(170, 220, 255))
-local moneyLabel, moneyScale, moneyPill = statPill(0.825, "$", Color3.fromRGB(90, 200, 70), Color3.fromRGB(130, 255, 120), 0.15)
-local incomeLabel = label(gui, { Position = UDim2.new(0.19, 0, 0.836, 0), Size = UDim2.new(0.11, 0, 0.036, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(120, 255, 110) })
+local moneyLabel, moneyScale, moneyPill = statPill(0.825, "$", Color3.fromRGB(90, 200, 70), Color3.fromRGB(130, 255, 120), 0.175)
+local incomeLabel = label(gui, { Position = UDim2.new(0.215, 0, 0.836, 0), Size = UDim2.new(0.11, 0, 0.036, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(120, 255, 110) })
 
 -- большие «объёмные» кнопки: тень снизу, блик сверху, значок, две строки текста
 local function bigButton(parent, pos, size, color, icon, title)
