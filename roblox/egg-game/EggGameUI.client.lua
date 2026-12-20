@@ -2263,11 +2263,11 @@ do
 		{ c = Color3.fromRGB(232, 255, 222), b = 0, s = 0.12 },             -- Джунгли
 		{ c = Color3.fromRGB(255, 238, 205), b = 0.03, s = 0.08 },          -- Пустыня
 		{ c = Color3.fromRGB(200, 235, 255), b = 0, s = 0.1 },              -- Океан
-		{ c = Color3.fromRGB(255, 212, 195), b = -0.02, s = 0.15 },         -- Лава
+		{ c = Color3.fromRGB(255, 232, 220), b = 0.02, s = 0.12 },         -- Лава
 		{ c = Color3.fromRGB(255, 228, 245), b = 0.04, s = 0.15 },          -- Конфетная страна
-		{ c = Color3.fromRGB(205, 190, 235), b = -0.1, s = -0.05 },         -- Жуткий лес
+		{ c = Color3.fromRGB(238, 228, 255), b = 0.02, s = 0 },         -- Жуткий лес
 		{ c = Color3.fromRGB(245, 248, 255), b = 0.08, s = 0 },             -- Небесные острова
-		{ c = Color3.fromRGB(212, 200, 255), b = -0.06, s = 0.1 },          -- Космос
+		{ c = Color3.fromRGB(236, 230, 255), b = 0.02, s = 0.1 },          -- Космос
 	}
 	local arrow, arrowBase
 	task.spawn(function()
