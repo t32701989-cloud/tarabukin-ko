@@ -1,5 +1,5 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 13 (сервер)
+	«ЯЙЦЕЛОМ» — версия 14 (сервер)
 	Куда положить: ServerScriptService → Script.
 	Вторая часть: EggGameUI.client.lua → StarterPlayer → StarterPlayerScripts → LocalScript.
 
@@ -3321,4 +3321,4 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
-print("Яйцелом v13 запущен: яиц " .. #eggs .. ", баз " .. #plots)
+print("Яйцелом v14 запущен: яиц " .. #eggs .. ", баз " .. #plots)

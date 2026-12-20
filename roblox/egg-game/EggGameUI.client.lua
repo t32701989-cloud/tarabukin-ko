@@ -1,5 +1,5 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 6 (клиент: интерфейс, меню и все анимации)
+	«ЯЙЦЕЛОМ» — версия 14 (клиент: интерфейс, меню и все анимации)
 	Куда положить: StarterPlayer → StarterPlayerScripts → LocalScript.
 
 	Анимации:
@@ -12,6 +12,8 @@
 	  • «БЕГИ!!»: пульсирующий баннер, полоса времени, красная виньетка, расширение обзора
 	  • v6: кнопки Индекс / Магазин / Животные / Событие, меню покупки кирок, индекс питомцев,
 	    тренировка на беговой дорожке (авто-бег, панель, линии скорости, пот, пыль), оттенок локации
+	  • v14: новый HUD — объёмные кнопки с кантом и бликом, плашки статистики с подписью и «+N»,
+	    бирка дохода, счётчики на кнопках, авто-удар с ореолом и клавишей F
 ]]
 
 local Players = game:GetService("Players")
@@ -238,8 +240,10 @@ local function button(parent, text, color, pos, size)
 	return b
 end
 
--- панель слева: «таблетки» со значком в кружке, как в симуляторах
+-- СТИЛЬ HUD (v14): «объёмные» плашки и кнопки — тёмный край снизу, лицевая сторона с градиентом,
+-- светлый кант внутри, глянец сверху и пробегающий блик
 local DARK = Color3.fromRGB(20, 16, 34)
+local HUD = {}
 local function corner(obj, r) Instance.new("UICorner", obj).CornerRadius = r or UDim.new(1, 0) end
 local function outline(obj, th, col)
 	local s = Instance.new("UIStroke")
@@ -256,20 +260,124 @@ local function vgrad(obj, top, bottom)
 	g.Parent = obj
 	return g
 end
+-- тонкая обводка у мелкого текста
+function HUD.thin(l, th)
+	local s = l:FindFirstChildOfClass("UIStroke")
+	if s then s.Thickness = th or 2 end
+	return l
+end
+-- блик: белая полоса пробегает по элементу; UIGradient повторяет скругление углов
+function HUD.sweeper(parent, radius)
+	local f = Instance.new("Frame")
+	f.Name = "Sweep"
+	f.Size = UDim2.new(1, 0, 1, 0)
+	f.BackgroundColor3 = Color3.new(1, 1, 1)
+	f.ZIndex = 6
+	corner(f, radius)
+	local g = Instance.new("UIGradient")
+	g.Rotation = 20
+	g.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.4, 1), NumberSequenceKeypoint.new(0.47, 0.55),
+		NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(0.53, 0.55), NumberSequenceKeypoint.new(0.6, 1), NumberSequenceKeypoint.new(1, 1),
+	})
+	g.Offset = Vector2.new(-1.2, 0)
+	g.Parent = f
+	f.Parent = parent
+	return function(time)
+		g.Offset = Vector2.new(-1.2, 0)
+		TweenService:Create(g, TweenInfo.new(time or 0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Offset = Vector2.new(1.2, 0) }):Play()
+	end, g
+end
+-- основа: край (тень) снизу и лицевая сторона; при нажатии лицевая сторона «утапливается»
+function HUD.chunky(root, color, radius, depth, rimColor)
+	local edge = Instance.new("Frame")
+	edge.Name = "Edge"
+	edge.Size = UDim2.new(1, 0, 1, 0)
+	edge.Position = UDim2.new(0, 0, depth or 0.1, 0)
+	edge.BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.5)
+	edge.ZIndex = 2
+	corner(edge, radius)
+	outline(edge, 3)
+	edge.Parent = root
+	local face = Instance.new("Frame")
+	face.Name = "Face"
+	face.Size = UDim2.new(1, 0, 1, 0)
+	face.BackgroundColor3 = color
+	face.ZIndex = 3
+	corner(face, radius)
+	outline(face, 3)
+	vgrad(face, Color3.new(1, 1, 1), Color3.fromRGB(195, 195, 210))
+	face.Parent = root
+	local rim = Instance.new("Frame")
+	rim.Name = "Rim"
+	rim.BackgroundTransparency = 1
+	rim.Position = UDim2.new(0, 3, 0, 3)
+	rim.Size = UDim2.new(1, -6, 1, -6)
+	rim.ZIndex = 2
+	corner(rim, radius)
+	local rs = outline(rim, 2, rimColor or Color3.new(1, 1, 1))
+	rs.Transparency = rimColor and 0.15 or 0.45
+	rim.Parent = face
+	local gloss = Instance.new("Frame")
+	gloss.Name = "Gloss"
+	gloss.Size = UDim2.new(1, -14, 0.38, 0)
+	gloss.Position = UDim2.new(0, 7, 0.07, 0)
+	gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	gloss.BackgroundTransparency = 0.55
+	gloss.BorderSizePixel = 0
+	gloss.ZIndex = 2
+	corner(gloss, UDim.new(1, 0))
+	local gg = Instance.new("UIGradient")
+	gg.Rotation = 90
+	gg.Transparency = NumberSequence.new(0.35, 1)
+	gg.Parent = gloss
+	gloss.Parent = face
+	return face, edge, rs
+end
+-- нажатие: лицевая сторона опускается на край и пружинит назад, при наведении кнопка подрастает
+function HUD.press(btn, face, depth, hoverScale)
+	local sc = withScale(btn)
+	btn.MouseEnter:Connect(function() TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Back), { Scale = hoverScale or 1.06 }):Play() end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1 }):Play()
+		face.Position = UDim2.new(0, 0, 0, 0)
+	end)
+	btn.MouseButton1Down:Connect(function() face.Position = UDim2.new(0, 0, depth or 0.1, 0) end)
+	btn.MouseButton1Up:Connect(function()
+		TweenService:Create(face, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0, 0, 0, 0) }):Play()
+		bounce(sc, 0.94)
+	end)
+	return sc
+end
+-- круглый значок: белое кольцо, цветная середина с бликом, эмодзи с тенью
 local function iconBubble(parent, icon, color, size, pos)
 	local c = Instance.new("Frame")
 	c.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	c.Size = size
 	c.Position = pos
-	c.BackgroundColor3 = color
+	c.BackgroundColor3 = Color3.new(1, 1, 1)
 	c.ZIndex = 3
 	corner(c)
 	outline(c, 3)
-	vgrad(c, Color3.new(1, 1, 1), Color3.fromRGB(170, 170, 170))
+	local inner = Instance.new("Frame")
+	inner.AnchorPoint = Vector2.new(0.5, 0.5)
+	inner.Position = UDim2.new(0.5, 0, 0.5, 0)
+	inner.Size = UDim2.new(0.8, 0, 0.8, 0)
+	inner.BackgroundColor3 = color
+	corner(inner)
+	vgrad(inner, Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 165))
+	inner.Parent = c
+	local hl = Instance.new("Frame")
+	hl.Size = UDim2.new(0.5, 0, 0.26, 0)
+	hl.Position = UDim2.new(0.25, 0, 0.08, 0)
+	hl.BackgroundColor3 = Color3.new(1, 1, 1)
+	hl.BackgroundTransparency = 0.55
+	corner(hl)
+	hl.Parent = inner
 	local t = Instance.new("TextLabel")
 	t.BackgroundTransparency = 1
-	t.Size = UDim2.new(0.8, 0, 0.8, 0)
-	t.Position = UDim2.new(0.1, 0, 0.1, 0)
+	t.Size = UDim2.new(0.72, 0, 0.72, 0)
+	t.Position = UDim2.new(0.14, 0, 0.12, 0)
 	t.Text = icon
 	t.Font = FONT
 	t.TextScaled = true
@@ -283,32 +391,83 @@ local function iconBubble(parent, icon, color, size, pos)
 	c.Parent = parent
 	return c, t
 end
-local function statPill(y, icon, iconColor, textColor, width)
-	-- ширина чуть больше, текст всегда ужимается внутрь плашки (TextScaled + отступы)
-	local pill = Instance.new("Frame")
-	pill.Position = UDim2.new(0.03, 0, y, 0)
-	pill.Size = UDim2.new(width or 0.175, 0, 0.058, 0)
-	pill.BackgroundColor3 = Color3.fromRGB(38, 34, 62)
-	pill.BackgroundTransparency = 0.05
-	corner(pill)
-	outline(pill, 3)
-	vgrad(pill, Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 150, 175))
-	local sc = Instance.new("UISizeConstraint")
-	sc.MinSize = Vector2.new(150, 36)
-	sc.Parent = pill
-	iconBubble(pill, icon, iconColor, UDim2.new(1.3, 0, 1.3, 0), UDim2.new(0, -18, -0.15, 0))
-	local l = label(pill, { Size = UDim2.new(0.68, 0, 0.66, 0), Position = UDim2.new(0.26, 0, 0.17, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = textColor, ZIndex = 2 })
-	pill.Parent = gui
-	return l, withScale(pill), pill
+-- плашка статистики: тёмное стекло с цветным кантом, значок слева, сверху подпись, ниже крупное значение
+function HUD.pill(y, icon, accent, caption, width)
+	local root = Instance.new("Frame")
+	root.BackgroundTransparency = 1
+	root.Position = UDim2.new(0.036, 0, y, 0)
+	root.Size = UDim2.new(width or 0.165, 0, 0.06, 0)
+	local cons = Instance.new("UISizeConstraint")
+	cons.MinSize = Vector2.new(150, 38)
+	cons.Parent = root
+	local face, _, rimStroke = HUD.chunky(root, Color3.fromRGB(52, 46, 90), UDim.new(1, 0), 0.13, accent)
+	-- цветное свечение за значком
+	local glow = Instance.new("Frame")
+	glow.Size = UDim2.new(1, 0, 1, 0)
+	glow.BackgroundColor3 = accent
+	glow.BackgroundTransparency = 0.25
+	corner(glow)
+	local gg = Instance.new("UIGradient")
+	gg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(0.45, 0.85), NumberSequenceKeypoint.new(1, 1) })
+	gg.Parent = glow
+	glow.Parent = face
+	-- заполнение (у питомцев показывает, сколько мест занято)
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.new(0, 0, 1, 0)
+	fill.BackgroundColor3 = accent
+	fill.BackgroundTransparency = 0.55
+	fill.Visible = false
+	corner(fill)
+	fill.Parent = face
+	local cap = HUD.thin(label(face, { Text = caption, Size = UDim2.new(0.62, 0, 0.28, 0), Position = UDim2.new(0.25, 0, 0.07, 0),
+		TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.45), ZIndex = 3 }))
+	local value = label(face, { Text = "", Size = UDim2.new(0.7, 0, 0.55, 0), Position = UDim2.new(0.25, 0, 0.35, 0),
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+	local bubble, ic = iconBubble(root, icon, accent, UDim2.new(1.36, 0, 1.36, 0), UDim2.new(0, -20, -0.14, 0))
+	bubble.ZIndex = 4
+	local sweep = HUD.sweeper(face, UDim.new(1, 0))
+	root.Parent = gui
+	return { root = root, face = face, value = value, cap = cap, fill = fill, rim = rimStroke, icon = ic, bubble = bubble, sweep = sweep, scale = withScale(root), accent = accent }
 end
--- статистика внизу слева (как на скриншоте): питомцы, скорость, сила, деньги и доход
-local petsLabel, petsScale = statPill(0.6, "🐾", Color3.fromRGB(255, 120, 190), Color3.fromRGB(255, 200, 235))
-local speedLabel, speedScale = statPill(0.675, "⚡", Color3.fromRGB(255, 150, 30), Color3.fromRGB(255, 225, 110))
-local powerLabel, powerScale = statPill(0.75, "⛏", Color3.fromRGB(80, 160, 255), Color3.fromRGB(170, 220, 255))
-local moneyLabel, moneyScale, moneyPill = statPill(0.825, "$", Color3.fromRGB(90, 200, 70), Color3.fromRGB(130, 255, 120), 0.175)
-local incomeLabel = label(gui, { Position = UDim2.new(0.215, 0, 0.836, 0), Size = UDim2.new(0.11, 0, 0.036, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(120, 255, 110) })
+-- «+N» вылетает из плашки и тает
+function HUD.gain(p, text, color)
+	local l = label(gui, { Text = text, AnchorPoint = Vector2.new(0, 0.5), TextColor3 = color or p.accent, ZIndex = 8,
+		Size = UDim2.new(0.08, 0, 0.034, 0), TextXAlignment = Enum.TextXAlignment.Left })
+	local r = p.root
+	local x = r.AbsolutePosition.X + r.AbsoluteSize.X + 8
+	local y = r.AbsolutePosition.Y + r.AbsoluteSize.Y * 0.5
+	l.Position = UDim2.new(0, x, 0, y)
+	local s = withScale(l)
+	bounce(s, 0.4)
+	TweenService:Create(l, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(0, x + 14, 0, y - 34), TextTransparency = 1 }):Play()
+	TweenService:Create(l:FindFirstChildOfClass("UIStroke"), TweenInfo.new(0.9), { Transparency = 1 }):Play()
+	Debris:AddItem(l, 1)
+	p.sweep(0.5)
+	TweenService:Create(p.rim, TweenInfo.new(0.08), { Transparency = 0 }):Play()
+	task.delay(0.12, function() TweenService:Create(p.rim, TweenInfo.new(0.5), { Transparency = 0.15 }):Play() end)
+end
+-- статистика внизу слева: питомцы, скорость, сила, деньги и доход
+HUD.pets = HUD.pill(0.6, "🐾", Color3.fromRGB(255, 110, 190), "ПИТОМЦЫ")
+HUD.speed = HUD.pill(0.675, "⚡", Color3.fromRGB(255, 165, 30), "СКОРОСТЬ")
+HUD.power = HUD.pill(0.75, "⛏", Color3.fromRGB(70, 160, 255), "СИЛА")
+HUD.money = HUD.pill(0.825, "$", Color3.fromRGB(80, 210, 70), "ДЕНЬГИ")
+HUD.pets.fill.Visible = true
+-- доход в секунду: зелёная «бирка» справа от денег
+do
+	local chip = Instance.new("Frame")
+	chip.AnchorPoint = Vector2.new(0, 0.5)
+	chip.Position = UDim2.new(1, 8, 0.52, 0)
+	chip.Size = UDim2.new(0.56, 0, 0.66, 0)
+	chip.BackgroundColor3 = Color3.fromRGB(60, 200, 70)
+	corner(chip)
+	outline(chip, 3)
+	vgrad(chip, Color3.new(1, 1, 1), Color3.fromRGB(150, 170, 150))
+	chip.Parent = HUD.money.root
+	HUD.income = label(chip, { Text = "", Size = UDim2.new(0.86, 0, 0.74, 0), Position = UDim2.new(0.07, 0, 0.13, 0) })
+	HUD.incomeScale = withScale(chip)
+end
 
--- большие «объёмные» кнопки: тень снизу, блик сверху, значок, две строки текста
+-- большие кнопки внизу по центру: авто-удар и «бросить»
 local function bigButton(parent, pos, size, color, icon, title)
 	local root = Instance.new("TextButton")
 	root.Text = ""
@@ -316,75 +475,45 @@ local function bigButton(parent, pos, size, color, icon, title)
 	root.BackgroundTransparency = 1
 	root.Position = pos
 	root.Size = size
-	local shadow = Instance.new("Frame")
-	shadow.Size = UDim2.new(1, 0, 1, 0)
-	shadow.Position = UDim2.new(0, 0, 0.12, 0)
-	shadow.BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.45)
-	corner(shadow, UDim.new(0.3, 0))
-	outline(shadow, 3)
-	shadow.Parent = root
-	local face = Instance.new("Frame")
-	face.Size = UDim2.new(1, 0, 1, 0)
-	face.BackgroundColor3 = color
-	face.ClipsDescendants = true
-	face.ZIndex = 2
-	corner(face, UDim.new(0.3, 0))
-	outline(face, 3)
-	vgrad(face, Color3.new(1, 1, 1), Color3.fromRGB(195, 195, 195))
-	face.Parent = root
-	local gloss = Instance.new("Frame")
-	gloss.Size = UDim2.new(0.94, 0, 0.36, 0)
-	gloss.Position = UDim2.new(0.03, 0, 0.07, 0)
-	gloss.BackgroundColor3 = Color3.new(1, 1, 1)
-	gloss.BackgroundTransparency = 0.72
-	gloss.ZIndex = 3
-	corner(gloss, UDim.new(0.5, 0))
-	gloss.Parent = face
-	local shine = Instance.new("Frame")      -- пробегающий блик
-	shine.Size = UDim2.new(0.12, 0, 2, 0)
-	shine.Position = UDim2.new(-0.3, 0, -0.5, 0)
-	shine.Rotation = 20
-	shine.BackgroundColor3 = Color3.new(1, 1, 1)
-	shine.BackgroundTransparency = 0.6
-	shine.BorderSizePixel = 0
-	shine.ZIndex = 4
-	shine.Parent = face
-	iconBubble(face, icon, color:Lerp(Color3.new(0, 0, 0), 0.25), UDim2.new(0.72, 0, 0.72, 0), UDim2.new(0.04, 0, 0.14, 0))
-	local titleL = label(face, { Size = UDim2.new(0.7, 0, 0.46, 0), Position = UDim2.new(0.27, 0, 0.1, 0), TextXAlignment = Enum.TextXAlignment.Left, Text = title, ZIndex = 5 })
-	local subL = label(face, { Size = UDim2.new(0.7, 0, 0.34, 0), Position = UDim2.new(0.27, 0, 0.56, 0), TextXAlignment = Enum.TextXAlignment.Left, Text = "", ZIndex = 5, TextColor3 = Color3.fromRGB(255, 240, 150) })
-	local sc = withScale(root)
-	root.MouseEnter:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1.05 }):Play() end)
-	root.MouseLeave:Connect(function()
-		TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1 }):Play()
-		face.Position = UDim2.new(0, 0, 0, 0)
-	end)
-	root.MouseButton1Down:Connect(function() face.Position = UDim2.new(0, 0, 0.1, 0) end)
-	root.MouseButton1Up:Connect(function()
-		TweenService:Create(face, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0, 0, 0, 0) }):Play()
-	end)
+	-- ореол: мягко пульсирует, когда кнопка включена
+	local aura = Instance.new("Frame")
+	aura.Size = UDim2.new(1, 18, 1.12, 18)
+	aura.Position = UDim2.new(0, -9, 0, -9)
+	aura.BackgroundColor3 = color
+	aura.BackgroundTransparency = 1
+	corner(aura, UDim.new(0.4, 0))
+	aura.Parent = root
+	local face, edge = HUD.chunky(root, color, UDim.new(0.3, 0), 0.12)
+	local _, ic = iconBubble(face, icon, color:Lerp(Color3.new(0, 0, 0), 0.2), UDim2.new(0.76, 0, 0.76, 0), UDim2.new(0.035, 0, 0.12, 0))
+	local titleL = label(face, { Size = UDim2.new(0.68, 0, 0.44, 0), Position = UDim2.new(0.28, 0, 0.1, 0), TextXAlignment = Enum.TextXAlignment.Left, Text = title, ZIndex = 5 })
+	local subL = HUD.thin(label(face, { Size = UDim2.new(0.68, 0, 0.3, 0), Position = UDim2.new(0.28, 0, 0.58, 0), TextXAlignment = Enum.TextXAlignment.Left, Text = "", ZIndex = 5, TextColor3 = Color3.fromRGB(255, 240, 150) }))
+	local _, shineGrad = HUD.sweeper(face, UDim.new(0.3, 0))
+	local sc = HUD.press(root, face, 0.12, 1.05)
 	root.Parent = parent
-	local b = { root = root, face = face, shadow = shadow, title = titleL, sub = subL, shine = shine, scale = sc }
+	local b = { root = root, face = face, edge = edge, title = titleL, sub = subL, shine = shineGrad, scale = sc, aura = aura, icon = ic }
 	function b.setColor(c)
-		face.BackgroundColor3 = c
-		shadow.BackgroundColor3 = c:Lerp(Color3.new(0, 0, 0), 0.45)
+		TweenService:Create(face, TweenInfo.new(0.2), { BackgroundColor3 = c }):Play()
+		TweenService:Create(edge, TweenInfo.new(0.2), { BackgroundColor3 = c:Lerp(Color3.new(0, 0, 0), 0.5) }):Play()
+		aura.BackgroundColor3 = c
 	end
 	return b
 end
-local GREEN, GRAY = Color3.fromRGB(70, 200, 80), Color3.fromRGB(120, 120, 135)
-local auto = bigButton(gui, UDim2.new(0.4, 0, 0.86, 0), UDim2.new(0.2, 0, 0.095, 0), GRAY, "⚔", "АВТО-УДАР")
+local GREEN, GRAY = Color3.fromRGB(70, 200, 80), Color3.fromRGB(110, 112, 140)
+local auto = bigButton(gui, UDim2.new(0.39, 0, 0.855, 0), UDim2.new(0.22, 0, 0.095, 0), GRAY, "⚔", "АВТО-УДАР")
 local drop = bigButton(gui, UDim2.new(0.4, 0, 0.72, 0), UDim2.new(0.2, 0, 0.09, 0), Color3.fromRGB(225, 60, 60), "✋", "БРОСИТЬ")
 drop.sub.Text = "питомец убежит"
 local autoBtn, dropBtn = auto.root, drop.root
 dropBtn.Visible = false
--- переключатель на кнопке авто-удара
+-- переключатель на кнопке авто-удара: «ВЫКЛ» / «ВКЛ» и бегунок
 local track = Instance.new("Frame")
-track.Size = UDim2.new(0.2, 0, 0.36, 0)
-track.Position = UDim2.new(0.76, 0, 0.58, 0)
-track.BackgroundColor3 = Color3.fromRGB(60, 55, 70)
+track.Size = UDim2.new(0.25, 0, 0.36, 0)
+track.Position = UDim2.new(0.71, 0, 0.56, 0)
+track.BackgroundColor3 = Color3.fromRGB(60, 55, 78)
 track.ZIndex = 5
 corner(track)
 outline(track, 2)
 track.Parent = auto.face
+auto.state = HUD.thin(label(track, { Text = "ВЫКЛ", Size = UDim2.new(0.56, 0, 0.7, 0), Position = UDim2.new(0.4, 0, 0.15, 0), ZIndex = 6 }), 1.5)
 local knob = Instance.new("Frame")
 knob.SizeConstraint = Enum.SizeConstraint.RelativeYY
 knob.Size = UDim2.new(1, 0, 1, 0)
@@ -392,9 +521,24 @@ knob.BackgroundColor3 = Color3.new(1, 1, 1)
 knob.ZIndex = 6
 corner(knob)
 outline(knob, 2)
+vgrad(knob, Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 215))
 knob.Parent = track
 auto.sub.Text = "выключен"
-auto.sub.Size = UDim2.new(0.48, 0, 0.34, 0)
+auto.sub.Size = UDim2.new(0.42, 0, 0.3, 0)
+-- подсказка клавиши на компьютере
+if game:GetService("UserInputService").KeyboardEnabled then
+	local key = Instance.new("Frame")
+	key.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	key.AnchorPoint = Vector2.new(0.5, 0.5)
+	key.Position = UDim2.new(1, -4, 0, 2)
+	key.Size = UDim2.new(0.42, 0, 0.42, 0)
+	key.BackgroundColor3 = Color3.fromRGB(40, 36, 62)
+	key.ZIndex = 7
+	corner(key, UDim.new(0.3, 0))
+	outline(key, 2, Color3.fromRGB(235, 235, 245))
+	HUD.thin(label(key, { Text = "F", Size = UDim2.new(0.7, 0, 0.7, 0), Position = UDim2.new(0.15, 0, 0.15, 0), ZIndex = 8 }), 1.5)
+	key.Parent = auto.face
+end
 
 -- красная виньетка по краям
 local vignette = Instance.new("Frame")
@@ -510,27 +654,50 @@ local speed = stats:WaitForChild("Скорость")
 local lastMoney = money.Value
 local shownMoney = money.Value
 local function refreshStats()
-	incomeLabel.Text = "+$" .. fmt(player:GetAttribute("Income") or 0) .. "/с"
-	powerLabel.Text = "Сила " .. fmt(power.Value)
-	speedLabel.Text = "Скорость " .. fmt(speed.Value)
+	HUD.income.Text = "+$" .. fmt(player:GetAttribute("Income") or 0) .. "/с"
+	HUD.power.value.Text = fmt(power.Value)
+	HUD.speed.value.Text = fmt(speed.Value)
 end
+HUD.lastPower, HUD.lastSpeed = power.Value, speed.Value
 money.Changed:Connect(function()
-	if money.Value > lastMoney then bounce(moneyScale, 1.12) end
+	local diff = money.Value - lastMoney
+	if diff > 0 then
+		bounce(HUD.money.scale, 1.06)
+		bounce(HUD.incomeScale, 1.18)
+		-- крупная прибыль (не обычный доход в секунду) — «+$N» у плашки
+		if diff > (player:GetAttribute("Income") or 0) + 0.5 then HUD.gain(HUD.money, "+$" .. fmt(diff)) end
+	end
 	lastMoney = money.Value
 	refreshStats()
 end)
-power.Changed:Connect(function() bounce(powerScale, 1.25) refreshStats() end)
-speed.Changed:Connect(function() bounce(speedScale, 1.2) refreshStats() end)
+power.Changed:Connect(function()
+	bounce(HUD.power.scale, 1.2)
+	if power.Value > HUD.lastPower then HUD.gain(HUD.power, "+" .. fmt(power.Value - HUD.lastPower)) end
+	HUD.lastPower = power.Value
+	refreshStats()
+end)
+speed.Changed:Connect(function()
+	bounce(HUD.speed.scale, 1.1)
+	if speed.Value > HUD.lastSpeed then HUD.gain(HUD.speed, "+" .. fmt(speed.Value - HUD.lastSpeed)) end
+	HUD.lastSpeed = speed.Value
+	refreshStats()
+end)
 player:GetAttributeChangedSignal("Income"):Connect(refreshStats)
 local function refreshPets()
-	petsLabel.Text = "Питомцы " .. (player:GetAttribute("PetCount") or 0) .. "/" .. (player:GetAttribute("Slots") or 8)
-	bounce(petsScale, 1.15)
+	local n, slots = player:GetAttribute("PetCount") or 0, player:GetAttribute("Slots") or 8
+	local p = HUD.pets
+	p.value.Text = n .. " / " .. slots
+	-- полоска заполнения: сколько мест на базе занято; когда всё занято — краснеет
+	TweenService:Create(p.fill, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = UDim2.new(math.clamp(n / math.max(1, slots), 0, 1), 0, 1, 0) }):Play()
+	p.fill.BackgroundColor3 = (n >= slots) and Color3.fromRGB(255, 70, 70) or p.accent
+	bounce(p.scale, 1.12)
+	p.sweep(0.5)
 end
 player:GetAttributeChangedSignal("PetCount"):Connect(refreshPets)
 player:GetAttributeChangedSignal("Slots"):Connect(refreshPets)
 refreshPets()
 refreshStats()
-moneyLabel.Text = "$" .. fmt(money.Value)
+HUD.money.value.Text = "$" .. fmt(money.Value)
 
 dropBtn.MouseButton1Click:Connect(function() R.Drop:FireServer() end)
 
@@ -567,12 +734,21 @@ end)
 if player.Character then watch(player.Character) end
 
 local autoOn = false
-autoBtn.MouseButton1Click:Connect(function()
-	autoOn = not autoOn
+local function setAuto(on)
+	autoOn = on
 	auto.sub.Text = autoOn and "включён" or "выключен"
-	auto.setColor(autoOn and Color3.fromRGB(245, 165, 30) or GRAY)
-	TweenService:Create(knob, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Position = autoOn and UDim2.new(1, -knob.AbsoluteSize.X, 0, 0) or UDim2.new(0, 0, 0, 0) }):Play()
-	TweenService:Create(track, TweenInfo.new(0.2), { BackgroundColor3 = autoOn and Color3.fromRGB(80, 230, 100) or Color3.fromRGB(60, 55, 70) }):Play()
+	auto.state.Text = autoOn and "ВКЛ" or "ВЫКЛ"
+	auto.state.Position = autoOn and UDim2.new(0.06, 0, 0.15, 0) or UDim2.new(0.4, 0, 0.15, 0)
+	auto.setColor(autoOn and Color3.fromRGB(255, 165, 25) or GRAY)
+	TweenService:Create(knob, TweenInfo.new(0.22, Enum.EasingStyle.Back), { Position = autoOn and UDim2.new(1, -knob.AbsoluteSize.X, 0, 0) or UDim2.new(0, 0, 0, 0) }):Play()
+	TweenService:Create(track, TweenInfo.new(0.2), { BackgroundColor3 = autoOn and Color3.fromRGB(80, 230, 100) or Color3.fromRGB(60, 55, 78) }):Play()
+	bounce(auto.scale, autoOn and 1.15 or 0.9)
+	if not autoOn then auto.icon.Rotation = 0 end
+end
+autoBtn.MouseButton1Click:Connect(function() setAuto(not autoOn) end)
+-- клавиша F тоже включает авто-удар (кроме набора текста в чате)
+game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.F then setAuto(not autoOn) end
 end)
 task.spawn(function()
 	while true do
@@ -1506,136 +1682,150 @@ do
 	end
 
 	-------------------------------------------------------------------
-	-- квадратные кнопки слева и справа (как на скриншоте)
+	-- кнопки меню (v14): квадратные справа, широкие слева — объёмные, с кантом, бликом и лентой-подписью
 	-------------------------------------------------------------------
 	local function sideButton(anchorX, pos, icon, title, color)
 		local b = Instance.new("TextButton")
 		b.Text = ""
 		b.AutoButtonColor = false
+		b.BackgroundTransparency = 1
 		b.SizeConstraint = Enum.SizeConstraint.RelativeYY
-		b.Size = UDim2.new(0.105, 0, 0.105, 0)
+		b.Size = UDim2.new(0.1, 0, 0.1, 0)
 		b.AnchorPoint = Vector2.new(anchorX, 0)
 		b.Position = pos
-		b.BackgroundColor3 = color
-		corner(b, UDim.new(0.24, 0))
-		outline(b, 3)
-		vgrad(b, Color3.new(1, 1, 1), Color3.fromRGB(165, 165, 180))
-		local gloss = Instance.new("Frame")
-		gloss.Size = UDim2.new(0.86, 0, 0.3, 0)
-		gloss.Position = UDim2.new(0.07, 0, 0.06, 0)
-		gloss.BackgroundColor3 = Color3.new(1, 1, 1)
-		gloss.BackgroundTransparency = 0.7
-		corner(gloss, UDim.new(0.5, 0))
-		gloss.Parent = b
+		local face = HUD.chunky(b, color, UDim.new(0.26, 0), 0.1)
 		local ic = Instance.new("TextLabel")
 		ic.BackgroundTransparency = 1
-		ic.Size = UDim2.new(0.76, 0, 0.6, 0)
-		ic.Position = UDim2.new(0.12, 0, 0.06, 0)
+		ic.Size = UDim2.new(0.74, 0, 0.6, 0)
+		ic.Position = UDim2.new(0.13, 0, 0.08, 0)
 		ic.Text = icon
 		ic.TextScaled = true
 		ic.Font = FONT
-		ic.ZIndex = 2
-		ic.Parent = b
-		label(b, { Text = title, Size = UDim2.new(1.3, 0, 0.3, 0), Position = UDim2.new(-0.15, 0, 0.7, 0), ZIndex = 3 })
-		local sc = withScale(b)
-		b.MouseEnter:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1.08 }):Play() end)
-		b.MouseLeave:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1 }):Play() end)
-		b.MouseButton1Down:Connect(function() sc.Scale = 0.9 end)
-		b.MouseButton1Up:Connect(function() bounce(sc, 0.9) end)
-		-- значок покачивается и подпрыгивает, по стеклу пробегает блик
+		ic.ZIndex = 4
+		ic.Parent = face
+		-- тень под значком
+		local shadow = Instance.new("Frame")
+		shadow.AnchorPoint = Vector2.new(0.5, 0.5)
+		shadow.Position = UDim2.new(0.5, 0, 0.66, 0)
+		shadow.Size = UDim2.new(0.46, 0, 0.08, 0)
+		shadow.BackgroundColor3 = Color3.new(0, 0, 0)
+		shadow.BackgroundTransparency = 0.7
+		shadow.ZIndex = 3
+		corner(shadow)
+		shadow.Parent = face
+		-- лента с подписью поверх нижнего края
+		local ribbon = Instance.new("Frame")
+		ribbon.Size = UDim2.new(1.22, 0, 0.3, 0)
+		ribbon.Position = UDim2.new(-0.11, 0, 0.78, 0)
+		ribbon.BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.3)
+		ribbon.ZIndex = 5
+		corner(ribbon, UDim.new(0.45, 0))
+		outline(ribbon, 3)
+		vgrad(ribbon, Color3.new(1, 1, 1), Color3.fromRGB(170, 170, 185))
+		label(ribbon, { Text = title, Size = UDim2.new(0.9, 0, 0.74, 0), Position = UDim2.new(0.05, 0, 0.13, 0), ZIndex = 6 })
+		ribbon.Parent = face
+		local sweep = HUD.sweeper(face, UDim.new(0.26, 0))
+		HUD.press(b, face, 0.1, 1.08)
+		-- значок покачивается и подпрыгивает, тень под ним сжимается; раз в несколько секунд — блик
 		local phase = pos.Y.Scale * 9 + anchorX * 2
-		game:GetService("RunService").RenderStepped:Connect(function()
+		local nextSweep = os.clock() + phase % 3
+		RunService.RenderStepped:Connect(function()
 			local t = os.clock() + phase
+			local hop = math.abs(math.sin(t * 2.2))
 			ic.Rotation = math.sin(t * 2.2) * 7
-			ic.Position = UDim2.new(0.12, 0, 0.06 - math.abs(math.sin(t * 2.2)) * 0.05, 0)
-			gloss.BackgroundTransparency = 0.7 + math.sin(t * 1.3) * 0.12
+			ic.Position = UDim2.new(0.13, 0, 0.08 - hop * 0.06, 0)
+			shadow.Size = UDim2.new(0.46 - hop * 0.12, 0, 0.08, 0)
+			if os.clock() > nextSweep then
+				nextSweep = os.clock() + 4.5
+				sweep(0.8)
+			end
 		end)
 		b.Parent = gui
-		return b, sc
+		return b, face
 	end
-	-- широкие кнопки слева: круглый значок + большая надпись
-	local function wideButton(pos, icon, title, color)
+	-- широкие кнопки слева: круглый значок выступает за край, крупное название и строчка-пояснение
+	local function wideButton(pos, icon, title, color, subText)
 		local b = Instance.new("TextButton")
 		b.Text = ""
 		b.AutoButtonColor = false
+		b.BackgroundTransparency = 1
 		b.SizeConstraint = Enum.SizeConstraint.RelativeYY
-		b.Size = UDim2.new(0.3, 0, 0.085, 0)
+		b.Size = UDim2.new(0.3, 0, 0.082, 0)
 		b.Position = pos
-		b.BackgroundColor3 = color
-		corner(b, UDim.new(0.3, 0))
-		outline(b, 3)
-		vgrad(b, Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 170))
-		local gloss = Instance.new("Frame")
-		gloss.Size = UDim2.new(0.9, 0, 0.28, 0)
-		gloss.Position = UDim2.new(0.05, 0, 0.08, 0)
-		gloss.BackgroundColor3 = Color3.new(1, 1, 1)
-		gloss.BackgroundTransparency = 0.72
-		corner(gloss, UDim.new(0.5, 0))
-		gloss.Parent = b
-		-- круглый значок слегка выступает за левый край
-		local disc = Instance.new("Frame")
-		disc.SizeConstraint = Enum.SizeConstraint.RelativeYY
-		disc.AnchorPoint = Vector2.new(0, 0.5)
-		disc.Size = UDim2.new(1.18, 0, 1.18, 0)
-		disc.Position = UDim2.new(-0.06, 0, 0.5, 0)
-		disc.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-		disc.ZIndex = 2
-		corner(disc)
-		outline(disc, 3)
-		vgrad(disc, Color3.new(1, 1, 1), color)
-		disc.Parent = b
-		local ic = Instance.new("TextLabel")
-		ic.BackgroundTransparency = 1
-		ic.Size = UDim2.new(0.74, 0, 0.74, 0)
-		ic.Position = UDim2.new(0.13, 0, 0.12, 0)
-		ic.Text = icon
-		ic.TextScaled = true
-		ic.Font = FONT
-		ic.ZIndex = 3
-		ic.Parent = disc
-		label(b, { Text = title, Size = UDim2.new(0.6, 0, 0.62, 0), Position = UDim2.new(0.34, 0, 0.19, 0), ZIndex = 3, TextXAlignment = Enum.TextXAlignment.Left })
-		local sc = withScale(b)
-		b.MouseEnter:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1.06 }):Play() end)
-		b.MouseLeave:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 1 }):Play() end)
-		b.MouseButton1Down:Connect(function() sc.Scale = 0.92 end)
-		b.MouseButton1Up:Connect(function() bounce(sc, 0.92) end)
+		local face = HUD.chunky(b, color, UDim.new(0.32, 0), 0.12)
+		local disc = iconBubble(face, icon, color, UDim2.new(1.24, 0, 1.24, 0), UDim2.new(-0.07, 0, -0.12, 0))
+		disc.ZIndex = 5
+		label(face, { Text = title, Size = UDim2.new(0.6, 0, 0.5, 0), Position = UDim2.new(0.35, 0, 0.08, 0), ZIndex = 4, TextXAlignment = Enum.TextXAlignment.Left })
+		local subL = HUD.thin(label(face, { Text = subText, Size = UDim2.new(0.6, 0, 0.28, 0), Position = UDim2.new(0.35, 0, 0.6, 0), ZIndex = 4,
+			TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(255, 245, 190) }))
+		local sweep = HUD.sweeper(face, UDim.new(0.32, 0))
+		HUD.press(b, face, 0.12, 1.06)
 		local phase = pos.Y.Scale * 7
-		game:GetService("RunService").RenderStepped:Connect(function()
+		local nextSweep = os.clock() + phase % 2.5
+		RunService.RenderStepped:Connect(function()
 			local t = os.clock() + phase
 			disc.Rotation = math.sin(t * 2) * 6
-			gloss.BackgroundTransparency = 0.72 + math.sin(t * 1.3) * 0.12
+			if os.clock() > nextSweep then
+				nextSweep = os.clock() + 5
+				sweep(0.8)
+			end
 		end)
 		b.Parent = gui
-		return b, sc
+		return b, subL
 	end
-	local shopBtn = wideButton(UDim2.new(0.018, 0, 0.36, 0), "🛒", "Магазин", Color3.fromRGB(255, 170, 30))
-	local indexBtn = wideButton(UDim2.new(0.018, 0, 0.46, 0), "📖", "Индекс", Color3.fromRGB(60, 140, 255))
+	-- круглая метка над кнопкой (таймер локации, число питомцев)
+	local function topBadge(parent, color, text, w)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.new(0.5, 0, 0, 0)
+		f.Size = UDim2.new(w or 0.9, 0, 0.26, 0)
+		f.BackgroundColor3 = color
+		f.ZIndex = 7
+		corner(f)
+		outline(f, 2)
+		vgrad(f, Color3.new(1, 1, 1), Color3.fromRGB(175, 175, 185))
+		local l = label(f, { Size = UDim2.new(0.86, 0, 0.84, 0), Position = UDim2.new(0.07, 0, 0.08, 0), Text = text, ZIndex = 8 })
+		f.Parent = parent
+		return f, l
+	end
+	local shopBtn, shopSub = wideButton(UDim2.new(0.02, 0, 0.36, 0), "🛒", "Магазин", Color3.fromRGB(255, 165, 30), "кирки и сила")
+	local indexBtn, indexSub = wideButton(UDim2.new(0.02, 0, 0.46, 0), "📖", "Индекс", Color3.fromRGB(60, 140, 255), "")
 	-- квадратные значки справа: яйцо (событие и таймер локации) и лапка (питомцы)
-	local eventBtn = sideButton(1, UDim2.new(0.988, 0, 0.34, 0), "🥚", "Яйца", Color3.fromRGB(150, 90, 255))
-	local petsBtn = sideButton(1, UDim2.new(0.988, 0, 0.48, 0), "🐾", "Питомцы", Color3.fromRGB(255, 110, 170))
-	-- таймер смены локации на кнопке «Событие»
-	local badge = Instance.new("Frame")
-	badge.AnchorPoint = Vector2.new(0.5, 0.5)
-	badge.Position = UDim2.new(0.5, 0, 0, 0)
-	badge.Size = UDim2.new(0.9, 0, 0.26, 0)
-	badge.BackgroundColor3 = Color3.fromRGB(235, 50, 60)
-	badge.ZIndex = 4
-	corner(badge)
-	outline(badge, 2)
-	badge.Parent = eventBtn
-	local badgeText = label(badge, { Size = UDim2.new(0.9, 0, 0.86, 0), Position = UDim2.new(0.05, 0, 0.07, 0), Text = "5:00", ZIndex = 5 })
+	local eventBtn, eventFace = sideButton(1, UDim2.new(0.985, 0, 0.34, 0), "🥚", "Яйца", Color3.fromRGB(150, 90, 255))
+	local petsBtn, petsFace = sideButton(1, UDim2.new(0.985, 0, 0.49, 0), "🐾", "Питомцы", Color3.fromRGB(255, 105, 170))
+	-- таймер смены локации на кнопке «Яйца», число питомцев на кнопке «Питомцы»
+	local badge, badgeText = topBadge(eventFace, Color3.fromRGB(235, 50, 60), "5:00")
+	local petBadge, petBadgeText = topBadge(petsFace, Color3.fromRGB(70, 150, 255), "0/8", 0.8)
+	local function refreshPetBadge()
+		local n, slots = player:GetAttribute("PetCount") or 0, player:GetAttribute("Slots") or 8
+		petBadgeText.Text = n .. "/" .. slots
+		petBadge.BackgroundColor3 = (n >= slots) and Color3.fromRGB(235, 50, 60) or Color3.fromRGB(70, 150, 255)
+	end
+	player:GetAttributeChangedSignal("PetCount"):Connect(refreshPetBadge)
+	player:GetAttributeChangedSignal("Slots"):Connect(refreshPetBadge)
+	refreshPetBadge()
+	-- на «Индексе» — сколько питомцев уже найдено
+	local function refreshFound()
+		local total, found = 0, 0
+		for _, egg in ipairs(catalog.eggs) do total = total + #egg.pets end
+		for _ in pairs(csvSet("Found")) do found = found + 1 end
+		indexSub.Text = "найдено " .. found .. " / " .. total
+	end
+	player:GetAttributeChangedSignal("Found"):Connect(refreshFound)
+	refreshFound()
 	-- кружок «можно купить» на кнопке магазина
 	local shopDot = Instance.new("Frame")
 	shopDot.AnchorPoint = Vector2.new(0.5, 0.5)
-	shopDot.Position = UDim2.new(0.98, 0, 0.06, 0)
+	shopDot.Position = UDim2.new(0.97, 0, 0.04, 0)
 	shopDot.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	shopDot.Size = UDim2.new(0.3, 0, 0.3, 0)
+	shopDot.Size = UDim2.new(0.4, 0, 0.4, 0)
 	shopDot.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
-	shopDot.ZIndex = 4
+	shopDot.ZIndex = 8
 	shopDot.Visible = false
 	corner(shopDot)
-	outline(shopDot, 2)
-	label(shopDot, { Text = "!", Size = UDim2.new(1, 0, 0.8, 0), Position = UDim2.new(0, 0, 0.1, 0), ZIndex = 5 })
+	outline(shopDot, 3)
+	vgrad(shopDot, Color3.new(1, 1, 1), Color3.fromRGB(180, 170, 170))
+	label(shopDot, { Text = "!", Size = UDim2.new(1, 0, 0.8, 0), Position = UDim2.new(0, 0, 0.1, 0), ZIndex = 9 })
 	shopDot.Parent = shopBtn
 
 	-------------------------------------------------------------------
@@ -1683,6 +1873,27 @@ do
 	local headGrad = vgrad(head, Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 190))
 	head.Parent = win
 	local headTitle = label(head, { Size = UDim2.new(0.7, 0, 0.7, 0), Position = UDim2.new(0.15, 0, 0.15, 0), Text = "", ZIndex = 23 })
+	-- светлый кант у окна, глянец и блик на шапке (в стиле кнопок)
+	local headSweep
+	do
+		local rim = Instance.new("Frame")
+		rim.BackgroundTransparency = 1
+		rim.Position = UDim2.new(0, 4, 0, 4)
+		rim.Size = UDim2.new(1, -8, 1, -8)
+		rim.ZIndex = 21
+		corner(rim, UDim.new(0.035, 0))
+		outline(rim, 2, Color3.new(1, 1, 1)).Transparency = 0.6
+		rim.Parent = win
+		local gloss = Instance.new("Frame")
+		gloss.Size = UDim2.new(1, -16, 0.4, 0)
+		gloss.Position = UDim2.new(0, 8, 0.08, 0)
+		gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+		gloss.BackgroundTransparency = 0.6
+		gloss.ZIndex = 22
+		corner(gloss)
+		gloss.Parent = head
+		headSweep = HUD.sweeper(head, UDim.new(0.3, 0))
+	end
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.AnchorPoint = Vector2.new(0.5, 0.5)
 	closeBtn.Position = UDim2.new(1, -4, 0, 4)
@@ -1745,6 +1956,7 @@ do
 		TweenService:Create(winScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 		head.Rotation = -3
 		TweenService:Create(head, TweenInfo.new(0.5, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Rotation = 0 }):Play()
+		task.delay(0.2, function() headSweep(0.9) end)
 		playSound(SND_TICK, 0.6, 1.2)
 	end
 
@@ -2073,26 +2285,29 @@ do
 	local train = Instance.new("Frame")
 	train.AnchorPoint = Vector2.new(0.5, 0)
 	train.Position = UDim2.new(0.5, 0, 0.1, 0)
-	train.Size = UDim2.new(0.28, 0, 0.1, 0)
-	train.BackgroundColor3 = Color3.fromRGB(255, 140, 30)
+	train.Size = UDim2.new(0.3, 0, 0.11, 0)
+	train.BackgroundTransparency = 1
 	train.Visible = false
-	corner(train, UDim.new(0.25, 0))
-	outline(train, 3)
-	vgrad(train, Color3.new(1, 1, 1), Color3.fromRGB(180, 180, 180))
 	train.Parent = gui
 	local trainScale = withScale(train)
-	label(train, { Text = "🏃 ТРЕНИРОВКА СКОРОСТИ", Size = UDim2.new(0.9, 0, 0.4, 0), Position = UDim2.new(0.05, 0, 0.06, 0) })
-	local trainSub = label(train, { Text = "", Size = UDim2.new(0.9, 0, 0.24, 0), Position = UDim2.new(0.05, 0, 0.46, 0), TextColor3 = Color3.fromRGB(255, 250, 200) })
+	-- объёмная панель в стиле кнопок HUD
+	local trainFace = HUD.chunky(train, Color3.fromRGB(255, 145, 30), UDim.new(0.25, 0), 0.1)
+	HUD.thin(label(trainFace, { Text = "🏃 ТРЕНИРОВКА СКОРОСТИ", Size = UDim2.new(0.9, 0, 0.36, 0), Position = UDim2.new(0.05, 0, 0.08, 0), ZIndex = 4 }), 2.5)
+	local trainSub = HUD.thin(label(trainFace, { Text = "", Size = UDim2.new(0.9, 0, 0.22, 0), Position = UDim2.new(0.05, 0, 0.46, 0), TextColor3 = Color3.fromRGB(255, 250, 200), ZIndex = 4 }))
 	local tBack = Instance.new("Frame")
-	tBack.Position = UDim2.new(0.06, 0, 0.75, 0)
-	tBack.Size = UDim2.new(0.88, 0, 0.14, 0)
+	tBack.Position = UDim2.new(0.06, 0, 0.73, 0)
+	tBack.Size = UDim2.new(0.88, 0, 0.15, 0)
 	tBack.BackgroundColor3 = Color3.fromRGB(40, 30, 20)
+	tBack.ZIndex = 4
 	corner(tBack)
-	tBack.Parent = train
+	outline(tBack, 2)
+	tBack.Parent = trainFace
 	local tFill = Instance.new("Frame")
 	tFill.Size = UDim2.new(0, 0, 1, 0)
 	tFill.BackgroundColor3 = Color3.fromRGB(120, 255, 120)
+	tFill.ZIndex = 5
 	corner(tFill)
+	vgrad(tFill, Color3.new(1, 1, 1), Color3.fromRGB(170, 210, 170))
 	tFill.Parent = tBack
 	-- линии скорости по краям экрана
 	local streaks = {}
@@ -2296,7 +2511,14 @@ do
 		if current == "event" and eventTimer then eventTimer.Text = "⏱ " .. mmss(left) end
 		-- можно купить кирку — на кнопке магазина мигает «!»
 		shopDot.Visible = lastAffordable > 0
-		if shopDot.Visible then shopDot.Rotation = math.sin(t * 6) * 12 end
+		if shopDot.Visible then
+			shopDot.Rotation = math.sin(t * 6) * 12
+			shopSub.Text = "можно купить!"
+			shopSub.TextColor3 = Color3.fromRGB(150, 255, 140)
+		else
+			shopSub.Text = "кирки и сила"
+			shopSub.TextColor3 = Color3.fromRGB(255, 245, 190)
+		end
 		-- подсказка
 		hintTimer = hintTimer - dt
 		if hintTimer <= 0 then
@@ -2411,11 +2633,12 @@ RunService.RenderStepped:Connect(function(dt)
 	-- деньги «докручиваются» до нового значения
 	shownMoney = shownMoney + (money.Value - shownMoney) * math.min(1, dt * 8)
 	if math.abs(money.Value - shownMoney) < 1 then shownMoney = money.Value end
-	moneyLabel.Text = "$" .. fmt(math.floor(shownMoney + 0.5))
+	HUD.money.value.Text = "$" .. fmt(math.floor(shownMoney + 0.5))
 
-	-- блик пробегает по кнопке авто-удара
-	auto.shine.Position = UDim2.new(((t * 0.6 + 0.8) % 1.6) - 0.3, 0, -0.5, 0)
-	auto.shine.Visible = autoOn
+	-- авто-удар включён: бегает блик, пульсирует ореол, меч машет
+	auto.shine.Offset = Vector2.new(autoOn and (((t * 0.8) % 3.2) - 1.2) or -1.2, 0)
+	auto.aura.BackgroundTransparency = autoOn and (0.62 + math.sin(t * 5) * 0.18) or 1
+	if autoOn then auto.icon.Rotation = math.sin(t * 9) * 28 end
 
 	-- продавец машет рукой каждые 4 секунды
 	if keeperArm then
