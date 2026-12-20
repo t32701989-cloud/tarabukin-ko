@@ -2,7 +2,7 @@
 <Item class="Workspace" referent="RBX0001"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties></Item>
 <Item class="Lighting" referent="RBX0007"><Properties><string name="Name">Lighting</string><token name="Technology">4</token></Properties></Item>
 <Item class="ServerScriptService" referent="RBX0002"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX0003"><Properties><string name="Name">EggGame</string><ProtectedString name="Source"><![CDATA[--[[
-	«ЯЙЦЕЛОМ» — версия 11 (сервер)
+	«ЯЙЦЕЛОМ» — версия 12 (сервер)
 	Куда положить: ServerScriptService → Script.
 	Вторая часть: EggGameUI.client.lua → StarterPlayer → StarterPlayerScripts → LocalScript.
 
@@ -216,7 +216,7 @@ local BIOMES = {
 	{ name = "Лето", egg = 1, decor = 1, icon = "☀️",
 		floor = { C(110, 220, 70), C(95, 205, 58) }, clear = { C(255, 150, 215), C(245, 130, 200) }, dirt = { C(150, 100, 60), C(125, 82, 50) },
 		top = { C(110, 220, 70), C(95, 205, 58) }, topMat = Enum.Material.Grass, path = { C(235, 205, 150), C(225, 195, 140) },
-		leaves = { C(255, 150, 200), C(110, 200, 90), C(255, 200, 230), C(90, 180, 80) }, leafMat = Enum.Material.Grass, trunk = C(110, 75, 45),
+		leaves = { C(105, 200, 60), C(85, 178, 48), C(130, 210, 70), C(95, 190, 55), C(255, 160, 205), C(118, 205, 64) }, leafMat = Enum.Material.Grass, trunk = C(110, 75, 45),
 		water = C(120, 200, 255), waterMat = Enum.Material.Neon, crystals = { C(120, 230, 255), C(255, 130, 220), C(180, 140, 255) },
 		flowers = { C(255, 90, 120), C(255, 220, 60), C(160, 120, 255), C(255, 255, 255) }, tuft = C(80, 170, 60), bloom = C(255, 170, 210),
 		particle = "leaves" },
@@ -387,7 +387,7 @@ Lighting.ExposureCompensation = 0.25
 Lighting.Ambient = Color3.fromRGB(120, 120, 130)
 Lighting.OutdoorAmbient = Color3.fromRGB(165, 165, 175)
 Lighting.GlobalShadows = true
-Lighting.ShadowSoftness = 0.55
+Lighting.ShadowSoftness = 0.35
 Lighting.EnvironmentDiffuseScale = 1
 Lighting.EnvironmentSpecularScale = 0.8
 for _, obj in ipairs(Lighting:GetChildren()) do
@@ -405,7 +405,7 @@ bloom.Size = 30
 bloom.Threshold = 0.92
 bloom.Parent = Lighting
 local cc = Instance.new("ColorCorrectionEffect")
-cc.Saturation = 0.2
+cc.Saturation = 0.25
 cc.Contrast = 0.04
 cc.Brightness = 0.04
 cc.Parent = Lighting
@@ -416,7 +416,7 @@ sunRays.Parent = Lighting
 local atmosphere = Instance.new("Atmosphere")
 atmosphere.Density = 0.26
 atmosphere.Offset = 0.1
-atmosphere.Haze = 1.1
+atmosphere.Haze = 0.6
 atmosphere.Glare = 0.15
 atmosphere.Color = Color3.fromRGB(205, 228, 255)
 atmosphere.Decay = Color3.fromRGB(160, 200, 255)
@@ -434,16 +434,16 @@ pcall(function()
 end)
 -- свет каждой локации: всё остаётся светлым, меняется только оттенок дымки, облаков и время дня
 local LIGHTS = {
-	{ clock = 14, amb = C(165, 165, 175), atm = C(205, 228, 255), decay = C(160, 200, 255), dens = 0.26, haze = 1.1, cover = 0.5, cloud = C(255, 255, 255), sat = 0.2, bright = 0.04, tint = C(255, 255, 255) },   -- Лето
-	{ clock = 13, amb = C(185, 190, 205), atm = C(230, 240, 255), decay = C(190, 215, 255), dens = 0.3, haze = 1.6, cover = 0.6, cloud = C(245, 250, 255), sat = 0.05, bright = 0.07, tint = C(242, 248, 255) },  -- Зима
-	{ clock = 13.5, amb = C(160, 172, 158), atm = C(215, 240, 215), decay = C(150, 210, 170), dens = 0.32, haze = 1.4, cover = 0.55, cloud = C(255, 255, 255), sat = 0.25, bright = 0.04, tint = C(246, 255, 242) }, -- Джунгли
-	{ clock = 15, amb = C(180, 170, 152), atm = C(255, 235, 200), decay = C(255, 205, 150), dens = 0.3, haze = 1.8, cover = 0.25, cloud = C(255, 245, 230), sat = 0.15, bright = 0.06, tint = C(255, 248, 236) }, -- Пустыня
-	{ clock = 14, amb = C(165, 180, 195), atm = C(200, 235, 255), decay = C(140, 200, 255), dens = 0.28, haze = 1.2, cover = 0.45, cloud = C(255, 255, 255), sat = 0.2, bright = 0.05, tint = C(240, 250, 255) },   -- Океан
-	{ clock = 16.5, amb = C(180, 152, 142), atm = C(255, 215, 190), decay = C(255, 150, 110), dens = 0.34, haze = 1.6, cover = 0.5, cloud = C(255, 225, 210), sat = 0.2, bright = 0.03, tint = C(255, 240, 232) }, -- Лава
-	{ clock = 14, amb = C(185, 170, 185), atm = C(255, 225, 245), decay = C(255, 180, 225), dens = 0.3, haze = 1.5, cover = 0.55, cloud = C(255, 240, 250), sat = 0.22, bright = 0.07, tint = C(255, 245, 252) },  -- Конфетная страна
-	{ clock = 17, amb = C(165, 156, 186), atm = C(225, 210, 245), decay = C(180, 150, 230), dens = 0.36, haze = 1.7, cover = 0.7, cloud = C(235, 225, 250), sat = 0.05, bright = 0.03, tint = C(245, 238, 255) },  -- Жуткий лес
-	{ clock = 12.5, amb = C(190, 195, 210), atm = C(240, 245, 255), decay = C(200, 220, 255), dens = 0.32, haze = 2, cover = 0.75, cloud = C(255, 255, 255), sat = 0.12, bright = 0.09, tint = C(255, 255, 255) }, -- Небесные острова
-	{ clock = 15, amb = C(170, 165, 195), atm = C(225, 215, 255), decay = C(170, 160, 255), dens = 0.3, haze = 1.3, cover = 0.35, cloud = C(235, 230, 255), sat = 0.2, bright = 0.04, tint = C(245, 240, 255) },   -- Космос
+	{ clock = 14, amb = C(165, 165, 175), atm = C(205, 228, 255), decay = C(160, 200, 255), dens = 0.26, haze = 0.61, cover = 0.5, cloud = C(255, 255, 255), sat = 0.2, bright = 0.04, tint = C(255, 255, 255) },   -- Лето
+	{ clock = 13, amb = C(185, 190, 205), atm = C(230, 240, 255), decay = C(190, 215, 255), dens = 0.3, haze = 0.88, cover = 0.6, cloud = C(245, 250, 255), sat = 0.05, bright = 0.07, tint = C(242, 248, 255) },  -- Зима
+	{ clock = 13.5, amb = C(160, 172, 158), atm = C(215, 240, 215), decay = C(150, 210, 170), dens = 0.32, haze = 0.77, cover = 0.55, cloud = C(255, 255, 255), sat = 0.25, bright = 0.04, tint = C(246, 255, 242) }, -- Джунгли
+	{ clock = 15, amb = C(180, 170, 152), atm = C(255, 235, 200), decay = C(255, 205, 150), dens = 0.3, haze = 0.99, cover = 0.25, cloud = C(255, 245, 230), sat = 0.15, bright = 0.06, tint = C(255, 248, 236) }, -- Пустыня
+	{ clock = 14, amb = C(165, 180, 195), atm = C(200, 235, 255), decay = C(140, 200, 255), dens = 0.28, haze = 0.66, cover = 0.45, cloud = C(255, 255, 255), sat = 0.2, bright = 0.05, tint = C(240, 250, 255) },   -- Океан
+	{ clock = 16.5, amb = C(180, 152, 142), atm = C(255, 215, 190), decay = C(255, 150, 110), dens = 0.34, haze = 0.88, cover = 0.5, cloud = C(255, 225, 210), sat = 0.2, bright = 0.03, tint = C(255, 240, 232) }, -- Лава
+	{ clock = 14, amb = C(185, 170, 185), atm = C(255, 225, 245), decay = C(255, 180, 225), dens = 0.3, haze = 0.83, cover = 0.55, cloud = C(255, 240, 250), sat = 0.22, bright = 0.07, tint = C(255, 245, 252) },  -- Конфетная страна
+	{ clock = 17, amb = C(165, 156, 186), atm = C(225, 210, 245), decay = C(180, 150, 230), dens = 0.36, haze = 0.94, cover = 0.7, cloud = C(235, 225, 250), sat = 0.05, bright = 0.03, tint = C(245, 238, 255) },  -- Жуткий лес
+	{ clock = 12.5, amb = C(190, 195, 210), atm = C(240, 245, 255), decay = C(200, 220, 255), dens = 0.32, haze = 1.1, cover = 0.75, cloud = C(255, 255, 255), sat = 0.12, bright = 0.09, tint = C(255, 255, 255) }, -- Небесные острова
+	{ clock = 15, amb = C(170, 165, 195), atm = C(225, 215, 255), decay = C(170, 160, 255), dens = 0.3, haze = 0.72, cover = 0.35, cloud = C(235, 230, 255), sat = 0.2, bright = 0.04, tint = C(245, 240, 255) },   -- Космос
 }
 local function applyLight(i, instant)
 	local L = LIGHTS[i] or LIGHTS[1]
@@ -618,13 +618,25 @@ for _, side in ipairs({ -1, 1 }) do
 end
 edgeDrips(Vector3.new(-ISLAND_X, 16, ISLAND_FRONT), Vector3.new(ISLAND_X, 16, ISLAND_FRONT), Vector3.new(0, 0, 1))
 -- облака: ниже острова и вдали по кругу
-local function cloud(pos, size)
-	for _ = 1, 5 do
-		local r = size * rng:NextNumber(0.5, 1)
-		local part = deco({ Name = "Cloud", Shape = Enum.PartType.Ball, Size = Vector3.new(r, r * 0.7, r), Position = pos + Vector3.new(rng:NextNumber(-size, size), rng:NextNumber(-size * 0.15, size * 0.15), rng:NextNumber(-size * 0.6, size * 0.6)),
-			Color = Color3.new(1, 1, 1), Material = Enum.Material.SmoothPlastic, Transparency = 0.12 })
-		part.CastShadow = false
-	end
+local function cloud(pos, size)          -- мягкое облако из частиц дыма (без пластиковых шаров)
+	size = math.min(size, 60)
+	local holder = deco({ Name = "CloudPuff", Size = Vector3.new(size * 1.6, size * 0.3, size), Position = pos, Transparency = 1 })
+	holder.CastShadow = false
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "CloudPuffs"
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	e.LightEmission = 0.25
+	e.LightInfluence = 0.5
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.45), NumberSequenceKeypoint.new(1, size * 0.6) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.2), NumberSequenceKeypoint.new(0.8, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	e.Lifetime = NumberRange.new(18, 26)
+	e.Rate = 0.45
+	e.Speed = NumberRange.new(0.3, 0.8)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Rotation = NumberRange.new(0, 360)
+	e.RotSpeed = NumberRange.new(-2, 2)
+	e.Parent = holder
 end
 for _ = 1, 26 do
 	cloud(Vector3.new(rng:NextNumber(-320, 320), rng:NextNumber(-75, -45), rng:NextNumber(-250, 480)), rng:NextNumber(26, 48))
@@ -651,17 +663,17 @@ for _, side in ipairs({ -1, 1 }) do
 	barrier(Vector3.new(ISLAND_X - FOREST_HALF, 200, 1), Vector3.new(side * (FOREST_HALF + (ISLAND_X - FOREST_HALF) / 2), 100, GATE_Z - 0.5))
 end
 
--- ограда спавна: белый заборчик по краю площади (дальше — трава и обрыв в облака)
+-- ограда спавна: деревянный заборчик по краю площади (дальше — трава и обрыв в облака)
 local function spawnFence(a, b)
 	local len = (b - a).Magnitude
 	local n = math.max(1, math.floor(len / 6 + 0.5))
 	for k = 0, n do
 		local p = a:Lerp(b, k / n)
-		newPart({ Name = "FencePost", Size = Vector3.new(0.9, 4, 0.9), Position = p + Vector3.new(0, 2.4, 0), Color = Color3.fromRGB(250, 248, 240), Material = Enum.Material.WoodPlanks })
-		deco({ Name = "FenceCap", Size = Vector3.new(1.2, 0.4, 1.2), Position = p + Vector3.new(0, 4.6, 0), Color = Color3.fromRGB(230, 225, 215) })
+		newPart({ Name = "FencePost", Size = Vector3.new(1, 4, 1), Position = p + Vector3.new(0, 2.4, 0), Color = Color3.fromRGB(140, 92, 55), Material = Enum.Material.Wood })
+		deco({ Name = "FenceCap", Size = Vector3.new(1.3, 0.4, 1.3), Position = p + Vector3.new(0, 4.6, 0), Color = Color3.fromRGB(110, 72, 45), Material = Enum.Material.Wood })
 	end
 	for _, y in ipairs({ 1.8, 3.6 }) do
-		deco({ Name = "FenceRail", Size = Vector3.new(0.4, 0.6, len), CFrame = CFrame.lookAt((a + b) / 2 + Vector3.new(0, y, 0), b + Vector3.new(0, y, 0)), Color = Color3.fromRGB(250, 248, 240), Material = Enum.Material.WoodPlanks })
+		deco({ Name = "FenceRail", Size = Vector3.new(0.45, 0.7, len), CFrame = CFrame.lookAt((a + b) / 2 + Vector3.new(0, y, 0), b + Vector3.new(0, y, 0)), Color = Color3.fromRGB(165, 112, 68), Material = Enum.Material.WoodPlanks })
 	end
 	barrier(Vector3.new(1, 200, len), Vector3.new(0, 0, 0)).CFrame = CFrame.lookAt((a + b) / 2 + Vector3.new(0, 100, 0), b + Vector3.new(0, 100, 0))
 end
@@ -669,26 +681,123 @@ spawnFence(Vector3.new(-BASE_HALF_X - 2, 0.4, BASE_BACK_Z - 0.6), Vector3.new(BA
 spawnFence(Vector3.new(-BASE_HALF_X - 2.6, 0.4, BASE_BACK_Z), Vector3.new(-BASE_HALF_X - 2.6, 0.4, GATE_Z))
 spawnFence(Vector3.new(BASE_HALF_X + 2.6, 0.4, BASE_BACK_Z), Vector3.new(BASE_HALF_X + 2.6, 0.4, GATE_Z))
 
--- Деревья на верхних уступах (создают «лес вокруг»)
-local CROWNS = { Color3.fromRGB(255, 150, 200), Color3.fromRGB(110, 200, 90), Color3.fromRGB(255, 200, 230), Color3.fromRGB(90, 180, 80), Color3.fromRGB(255, 180, 90) }
-local function tree(pos, scale, themed)
-	scale = scale or 1
-	local trunk = deco({ Name = "Trunk", Size = Vector3.new(1.6, 6, 1.6) * scale, Position = pos + Vector3.new(0, 3 * scale, 0), Color = Color3.fromRGB(110, 75, 45), Material = Enum.Material.Wood })
-	if themed then reg("trunk", trunk) end
-	local c = CROWNS[rng:NextInteger(1, #CROWNS)]
-	local dark = c:Lerp(Color3.new(0, 0, 0), 0.12)
-	local parts = {
-		deco({ Name = "Leaves", Size = Vector3.new(6, 4, 6) * scale, Position = pos + Vector3.new(0, 7.5 * scale, 0), Color = c, Material = Enum.Material.Grass }),
-		deco({ Name = "Leaves", Size = Vector3.new(4, 2.5, 4) * scale, Position = pos + Vector3.new(0, 10.5 * scale, 0), Color = c, Material = Enum.Material.Grass }),
-	}
-	for _, o in ipairs({ Vector3.new(3, 6.6, 1), Vector3.new(-3, 7.6, -1), Vector3.new(1, 8.4, 3), Vector3.new(-1, 6.4, -3) }) do
-		if rng:NextNumber() < 0.75 then
-			table.insert(parts, deco({ Name = "Leaves", Size = Vector3.new(2, 2, 2) * scale, Position = pos + o * scale, Color = dark, Material = Enum.Material.Grass }))
+-- ДЕРЕВЬЯ ИЗ «ВОКСЕЛЕЙ»: крона собрана из кубиков, верхние слои светлее (на них солнце), нижние темнее.
+-- Соседние кубики одного слоя склеиваются в крупные блоки, чтобы деталей было немного.
+local CROWNS = { Color3.fromRGB(105, 200, 60), Color3.fromRGB(85, 178, 48), Color3.fromRGB(130, 210, 70), Color3.fromRGB(255, 160, 205), Color3.fromRGB(255, 180, 90) }
+local function shadeColor(c, sh)
+	if sh >= 0 then return c:Lerp(Color3.new(1, 1, 1), sh) end
+	return c:Lerp(Color3.new(0, 0, 0), -sh)
+end
+local function leafPart(props, themed, k, sh)
+	props.Name = "Leaves"
+	props.Material = Enum.Material.Grass
+	props.Color = shadeColor(props.Color, sh)
+	local p = deco(props)
+	if themed then table.insert(biomeParts, { role = "vleaf", part = p, k = k, shade = sh }) end
+	return p
+end
+local function voxelBlob(center, V, rx, ry, rz, color, k, themed, bumps)
+	for y = -ry, ry do
+		local grid = {}
+		for x = -rx, rx do
+			for z = -rz, rz do
+				if (x / (rx + 0.3)) ^ 2 + (y / (ry + 0.35)) ^ 2 + (z / (rz + 0.3)) ^ 2 <= 1 then grid[x * 100 + z] = true end
+			end
+		end
+		local layerShade = (ry > 0) and (y / ry) * 0.14 or 0
+		for z = -rz, rz do
+			for x = -rx, rx do
+				if grid[x * 100 + z] then
+					local x2 = x
+					while grid[(x2 + 1) * 100 + z] do x2 = x2 + 1 end
+					local z2 = z
+					local grow = true
+					while grow do
+						for xx = x, x2 do
+							if not grid[xx * 100 + z2 + 1] then grow = false break end
+						end
+						if grow then z2 = z2 + 1 end
+					end
+					for xx = x, x2 do
+						for zz = z, z2 do grid[xx * 100 + zz] = nil end
+					end
+					leafPart({ Size = Vector3.new((x2 - x + 1) * V, V, (z2 - z + 1) * V), Position = center + Vector3.new((x + x2) / 2 * V, y * V, (z + z2) / 2 * V), Color = color },
+						themed, k, layerShade + rng:NextNumber(-0.04, 0.04))
+				end
+			end
 		end
 	end
-	if themed then
-		local k = rng:NextInteger(1, 12)
-		for _, p in ipairs(parts) do table.insert(biomeParts, { role = "leaf", part = p, k = k }) end
+	-- отдельные кубики торчат из кроны: так силуэт получается «пиксельным»
+	for _ = 1, bumps or 0 do
+		local th = rng:NextNumber(0, math.pi * 2)
+		local ph = rng:NextNumber(-0.4, 1.2)
+		local bx = math.floor(math.cos(th) * math.cos(ph) * (rx + 0.6) + 0.5)
+		local by = math.floor(math.sin(ph) * (ry + 0.6) + 0.5)
+		local bz = math.floor(math.sin(th) * math.cos(ph) * (rz + 0.6) + 0.5)
+		local sh = (by > 0) and rng:NextNumber(0.14, 0.22) or rng:NextNumber(-0.14, 0.04)
+		leafPart({ Size = Vector3.new(V, V, V), Position = center + Vector3.new(bx * V, by * V, bz * V), Color = color }, themed, k, sh)
+	end
+end
+-- kind: "round" — круглая крона, "pine" — ёлка ступеньками, "dead" — сухое дерево с ветками
+local function tree(pos, scale, themed, kind)
+	scale = scale or 1
+	local V = 1.25 * scale
+	kind = kind or ((rng:NextNumber() < 0.3) and "pine" or "round")
+	local k = rng:NextInteger(1, 12)
+	local color = themed and GRASS_A or CROWNS[rng:NextInteger(1, #CROWNS)]
+	local function trunkPart(size, cf, dark)
+		local t = deco({ Name = "Trunk", Size = size, CFrame = cf, Color = dark and Color3.fromRGB(80, 62, 50) or Color3.fromRGB(110, 75, 45), Material = Enum.Material.Wood })
+		if themed and not dark then reg("trunk", t) end
+		return t
+	end
+	if kind == "dead" then
+		trunkPart(Vector3.new(1.1 * V, 6 * V, 1.1 * V), CFrame.new(pos + Vector3.new(0, 3 * V, 0)), true)
+		for br = 1, 3 do
+			local len = rng:NextNumber(2, 3.2) * V
+			trunkPart(Vector3.new(0.55 * V, 0.55 * V, len), CFrame.new(pos + Vector3.new(0, (2.5 + br * 1.1) * V, 0)) * CFrame.Angles(0, br * 2.1 + rng:NextNumber(-0.4, 0.4), 0)
+				* CFrame.Angles(math.rad(35), 0, 0) * CFrame.new(0, 0, -len / 2), true)
+		end
+		return
+	end
+	local trunkH = (kind == "pine") and 3 * V or 4.5 * V
+	trunkPart(Vector3.new(1.2 * V, trunkH, 1.2 * V), CFrame.new(pos + Vector3.new(0, trunkH / 2, 0)))
+	for r = 1, 3 do          -- корни расходятся от ствола
+		trunkPart(Vector3.new(0.6 * V, 0.7 * V, 1.5 * V), CFrame.new(pos + Vector3.new(0, 0.35 * V, 0)) * CFrame.Angles(0, r * 2.09 + rng:NextNumber(-0.5, 0.5), 0) * CFrame.new(0, 0, -0.9 * V))
+	end
+	if kind == "pine" then
+		local y = trunkH - V
+		for t, w in ipairs({ 7, 5, 5, 3, 3, 1 }) do
+			leafPart({ Size = Vector3.new(w * V, V, w * V), Position = pos + Vector3.new(0, y + V / 2, 0), Color = color }, themed, k, -0.12 + t * 0.045)
+			y = y + V
+		end
+		for _ = 1, 4 do
+			local t = rng:NextInteger(1, 3)
+			local w = ({ 7, 5, 5 })[t]
+			local side = (rng:NextNumber() < 0.5) and -1 or 1
+			local off = (rng:NextNumber() < 0.5) and Vector3.new(side * (w + 1) / 2 * V, 0, rng:NextInteger(-1, 1) * V) or Vector3.new(rng:NextInteger(-1, 1) * V, 0, side * (w + 1) / 2 * V)
+			leafPart({ Size = Vector3.new(V, V, V), Position = pos + Vector3.new(0, trunkH - V + (t - 0.5) * V, 0) + off, Color = color }, themed, k, -0.08)
+		end
+	else
+		voxelBlob(pos + Vector3.new(0, trunkH + 1.5 * V, 0), V, 3, 2, 3, color, k, themed, 9)
+		if rng:NextNumber() < 0.5 then         -- боковая ветка с маленьким пучком листьев
+			local a = rng:NextNumber(0, math.pi * 2)
+			local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+			trunkPart(Vector3.new(0.6 * V, 0.6 * V, 2.6 * V), CFrame.lookAt(pos + Vector3.new(0, trunkH * 0.6, 0) + dir * 1.3 * V, pos + Vector3.new(0, trunkH * 0.6 + 1.2 * V, 0) + dir * 4 * V))
+			voxelBlob(pos + Vector3.new(0, trunkH * 0.6 + 1.6 * V, 0) + dir * 3.6 * V, V, 1, 0, 1, color, k, themed, 2)
+		end
+	end
+end
+local function bush(pos, scale, themed)
+	local V = 1.1 * (scale or 1)
+	voxelBlob(pos + Vector3.new(0, V, 0), V, 1, 1, 1, themed and GRASS_A or CROWNS[1], rng:NextInteger(1, 12), themed, 3)
+end
+local function rockCluster(pos, sc)
+	for _ = 1, rng:NextInteger(3, 4) do
+		local w = rng:NextNumber(1.2, 2.6) * sc
+		local h = rng:NextNumber(0.8, 2.2) * sc
+		local g = rng:NextInteger(110, 155)
+		deco({ Name = "Rock", Size = Vector3.new(w, h, w * rng:NextNumber(0.8, 1.3)), Position = pos + Vector3.new(rng:NextNumber(-1.4, 1.4) * sc, h / 2, rng:NextNumber(-1.4, 1.4) * sc),
+			Color = Color3.fromRGB(g, g, g + 8), Material = Enum.Material.Slate })
 	end
 end
 for x = -ISLAND_X + 6, ISLAND_X - 6, 13 do
@@ -700,16 +809,31 @@ for z = BASE_BACK_Z - 6, GATE_Z - 4, 13 do
 	tree(Vector3.new(-ISLAND_X + 3.5, 0.4, z), rng:NextNumber(1, 1.4), true)
 	tree(Vector3.new(ISLAND_X - 3.5, 0.4, z), rng:NextNumber(1, 1.4), true)
 end
+-- камни и кусты на траве за забором
+for x = -ISLAND_X + 12, ISLAND_X - 12, 21 do
+	if math.abs(math.abs(x) - 30) > 7 then
+		if rng:NextNumber() < 0.5 then rockCluster(Vector3.new(x, 0.4, ISLAND_BACK + 2.5), rng:NextNumber(0.8, 1.2)) else bush(Vector3.new(x, 0.4, ISLAND_BACK + 2.5), rng:NextNumber(0.9, 1.2), true) end
+	end
+end
+for z = BASE_BACK_Z + 2, GATE_Z - 6, 19 do
+	for _, side in ipairs({ -1, 1 }) do
+		if rng:NextNumber() < 0.5 then rockCluster(Vector3.new(side * (ISLAND_X - 1.8), 0.4, z), rng:NextNumber(0.7, 1)) else bush(Vector3.new(side * (ISLAND_X - 1.8), 0.4, z), 0.9, true) end
+	end
+end
 -- лес на плато вдоль прохода: деревья, камни и кусты
 for _, side in ipairs({ -1, 1 }) do
 	for z = GATE_Z + 8, ISLAND_FRONT - 6, 15 do
 		for _, x in ipairs({ plateauIn + 9, plateauIn + 25, plateauIn + 42 }) do
-			if rng:NextNumber() < 0.8 then
-				tree(Vector3.new(side * (x + rng:NextNumber(-4, 4)), PLATEAU_TOP + 0.6, z + rng:NextNumber(-5, 5)), rng:NextNumber(1.1, 1.7), true)
+			local roll = rng:NextNumber()
+			local tp = Vector3.new(side * (x + rng:NextNumber(-4, 4)), PLATEAU_TOP + 0.6, z + rng:NextNumber(-5, 5))
+			if roll < 0.7 then
+				tree(tp, rng:NextNumber(1.1, 1.6), true)
+			elseif roll < 0.78 then
+				tree(tp, rng:NextNumber(1, 1.3), true, "dead")
 			else
-				local r = rng:NextNumber(2.5, 4.5)
-				reg("edge", deco({ Name = "PlateauRock", Size = Vector3.new(r * 1.4, r, r), CFrame = CFrame.new(side * x, PLATEAU_TOP + r / 2, z) * CFrame.Angles(0, rng:NextNumber(0, 3), 0), Color = Color3.fromRGB(140, 140, 150), Material = Enum.Material.Slate }))
+				rockCluster(tp, rng:NextNumber(1.2, 1.9))
 			end
+			if rng:NextNumber() < 0.35 then bush(tp + Vector3.new(rng:NextNumber(-6, 6), 0, 7), rng:NextNumber(0.8, 1.1), true) end
 		end
 	end
 end
@@ -1667,6 +1791,12 @@ for _, side in ipairs({ -1, 1 }) do
 	end
 end
 barrier(Vector3.new(FOREST_HALF * 2 + 2, 220, 1), Vector3.new(0, 110, FOREST_END + 0.5))
+-- деревянные заборчики по краям прохода (за ними невидимая стена), с просветами у водопадов
+for _, side in ipairs({ -1, 1 }) do
+	for _, sg in ipairs({ { GATE_Z + 3, GATE_Z + 64 }, { GATE_Z + 76, GATE_Z + 134 }, { GATE_Z + 146, CLEARING_Z - 2 } }) do
+		fenceLine(Vector3.new(side * (FOREST_HALF - 0.7), 0, sg[1]), Vector3.new(side * (FOREST_HALF - 0.7), 0, sg[2]))
+	end
+end
 reg("dirt", newPart({ Name = "EndCliff", Size = Vector3.new(FOREST_HALF * 2 + 40, 22, 8), Position = Vector3.new(0, 11, FOREST_END + 4), Color = DIRT_DARK, Material = Enum.Material.Ground }), 2)
 reg("top", deco({ Name = "EndGrass", Size = Vector3.new(FOREST_HALF * 2 + 40, 1.2, 8.4), Position = Vector3.new(0, 22.2, FOREST_END + 4), Color = GRASS_A, Material = Enum.Material.Grass }), 1)
 
@@ -2301,6 +2431,9 @@ local function applyBiome(i)
 		elseif role == "edge" then p.Color = b.dirt[1]:Lerp(Color3.new(1, 1, 1), 0.35)
 		elseif role == "leaf" then
 			p.Color = pick(b.leaves, k)
+			p.Material = b.leafMat
+		elseif role == "vleaf" then
+			p.Color = shadeColor(pick(b.leaves, k), e.shade)
 			p.Material = b.leafMat
 		elseif role == "trunk" then p.Color = b.trunk
 		elseif role == "water" then
@@ -3087,7 +3220,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
-print("Яйцелом v11 запущен: яиц " .. #eggs .. ", баз " .. #plots)
+print("Яйцелом v12 запущен: яиц " .. #eggs .. ", баз " .. #plots)
 ]]></ProtectedString></Properties></Item>
 </Item>
 <Item class="StarterPlayer" referent="RBX0004"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX0005"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX0006"><Properties><string name="Name">EggGameUI</string><ProtectedString name="Source"><![CDATA[--[[
@@ -5434,6 +5567,8 @@ task.spawn(function()
 	local bulbs = {}
 	for _, p in ipairs(world:GetDescendants()) do
 		if p.Name == "GarlandBulb" and p:IsA("BasePart") then table.insert(bulbs, p) end
+		-- облака из частиц: сразу «надуваем» их, чтобы небо не было пустым первые секунды
+		if p.Name == "CloudPuffs" and p:IsA("ParticleEmitter") then p:Emit(8) end
 	end
 	local step = 0
 	while true do

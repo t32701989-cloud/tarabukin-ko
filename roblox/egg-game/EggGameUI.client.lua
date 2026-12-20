@@ -2342,6 +2342,8 @@ task.spawn(function()
 	local bulbs = {}
 	for _, p in ipairs(world:GetDescendants()) do
 		if p.Name == "GarlandBulb" and p:IsA("BasePart") then table.insert(bulbs, p) end
+		-- облака из частиц: сразу «надуваем» их, чтобы небо не было пустым первые секунды
+		if p.Name == "CloudPuffs" and p:IsA("ParticleEmitter") then p:Emit(8) end
 	end
 	local step = 0
 	while true do
