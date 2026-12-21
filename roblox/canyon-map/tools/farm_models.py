@@ -91,7 +91,7 @@ def sunflower(m):
         m.b((0.5, h, 0.5), (x, h / 2, 0), LEAF_D, plain=True)
         m.b((1.6, 0.4, 0.9), (x + 0.8, h * 0.45, 0), LEAF, rot=RZ(0.4), plain=True)
         m.b((2.6, 2.6, 0.5), (x, h, -0.4), YELLOW, plain=True)
-        m.b((2.6, 2.6, 0.45), (x, h, -0.38), ORANGE, rot=RZ(PI / 4), plain=True)
+        m.b((2.6, 2.6, 0.4), (x, h, -0.4), ORANGE, rot=RZ(PI / 4), plain=True)
         m.b((1.4, 1.4, 0.7), (x, h, -0.55), (112, 66, 40), plain=True)
 
 
@@ -159,7 +159,7 @@ def crates(m):
 
 def barrel(m, x=0, z=0, fill=BLUE):
     m.b((3, 3.8, 3), (x, 1.9, z), WOOD)
-    m.b((3, 3.8, 3), (x, 1.9, z), lt(WOOD, 0.06), rot=RY(PI / 4))
+    m.b((3, 3.74, 3), (x, 1.87, z), lt(WOOD, 0.06), rot=RY(PI / 4))
     for y in (0.9, 2.9):
         m.b((3.2, 0.4, 3.2), (x, y, z), STONE_D, plain=True)
         m.b((3.2, 0.4, 3.2), (x, y, z), STONE_D, rot=RY(PI / 4), plain=True)
@@ -171,7 +171,7 @@ def barrels(m):
     barrel(m, 2, 0.6, (120, 80, 50))
     for x, z, c in ((1.3, 0.2, PINK), (2.6, 0.3, YELLOW), (2, 1.3, WHITE)):
         m.b((0.3, 1.2, 0.3), (x, 4.4, z), LEAF_D, plain=True)
-        m.b((1.2, 0.7, 1.2), (x, 5.1, z), c, plain=True)
+        m.b((1.2, 0.7, 1.2), (x, 5 + 0.1 * x, z), c, plain=True)
 
 
 def wheel(m, x, y, z, r, color=WOOD_D):
@@ -207,8 +207,8 @@ def well(m):
         o = r.point((0, 0, -3.4))
         m.b((6.6, 0.9, 1.3), (o[0], 3.8, o[2]), STONE_D, rot=r, plain=True)
     for x in (-3.6, 3.6):
-        m.b((0.9, 7, 0.9), (x, 6.8, 0), WOOD_D, plain=True)
-    m.b((8.2, 0.8, 0.8), (0, 9.2, 0), WOOD, plain=True)
+        m.b((0.8, 7, 0.8), (x, 6.8, 0), WOOD_D, plain=True)
+    m.b((8.2, 0.8, 0.9), (0, 9.2, 0), WOOD, plain=True)
     m.roof(10, 8, 3.4, 10.2, RED)
     m.b((0.2, 2.6, 0.2), (0, 8, 0), CREAM, plain=True)
     m.b((1.6, 1.6, 1.6), (0, 6.2, 0), WOOD_L, plain=True)
@@ -314,7 +314,7 @@ def barn(m):
     ang1, ang2 = 0.8761, 0.4182                     # slopes of the two roof parts
     for s in (-1, 1):
         m.b((8.6, 1, 23), (s * 11.9, 17.7, 0), (96, 72, 92), rot=RZ(-s * ang1))
-        m.b((10.6, 1, 23), (s * 4.6, 22.8, 0), (112, 86, 108), rot=RZ(-s * ang2))
+        m.b((10.6, 1, 23.2), (s * 4.6, 22.8, 0), (112, 86, 108), rot=RZ(-s * ang2))
     m.b((1.6, 1, 23.4), (0, 25, 0), (96, 72, 92), plain=True)
     # white trims and the big door
     for x in (-13.8, 13.8):
@@ -329,10 +329,10 @@ def barn(m):
         m.b((2.4, 2.4, 0.7), (s * 9.8, 8.6, -10.3), (120, 206, 250), plain=True)
     m.b((6, 5, 0.6), (0, 18, -10.2), WHITE, plain=True)
     m.b((4.6, 3.8, 0.7), (0, 18, -10.3), (74, 48, 44), plain=True)
-    m.b((4, 1.8, 1.4), (0, 17, -10.7), HAY)
+    m.b((4, 1.8, 1.4), (0, 17.1, -10.7), HAY)
     # weather vane
     m.b((0.4, 4, 0.4), (0, 27, 0), STONE_D, plain=True)
-    m.b((3.6, 0.5, 0.4), (0, 28, 0), YELLOW, plain=True)
+    m.b((3.6, 0.5, 0.5), (0, 28, 0), YELLOW, plain=True)
 
 
 def silo(m):

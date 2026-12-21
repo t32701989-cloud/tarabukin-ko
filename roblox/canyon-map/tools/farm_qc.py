@@ -47,6 +47,74 @@ def walk(solids):
     return {((i + 0.5) * cell, (j + 0.5) * cell): g for (i, j), g in seen.items()}
 
 
+def flicker(parts, eps=0.015):
+    """faces of different colours in one plane fight for the same pixels: {(name, name): points}"""
+    ps = [p for p in parts if p.props.get("transparency") != 1]
+    boxes = [bbox([p]) for p in ps]
+    floor = min(b[1][0] for b in boxes)
+    grid = {}
+    for i, b in enumerate(boxes):
+        if (b[0][1] - b[0][0]) * (b[2][1] - b[2][0]) > 3000:
+            grid.setdefault("big", []).append(i)
+            continue
+        for gx in range(int(b[0][0] // 8), int(b[0][1] // 8) + 1):
+            for gz in range(int(b[2][0] // 8), int(b[2][1] // 8) + 1):
+                grid.setdefault((gx, gz), []).append(i)
+
+    def local(p, q):
+        cf = p.props["cf"]
+        d = [q[k] - cf.p[k] for k in range(3)]
+        return [sum(cf.R[k][i] * d[k] for k in range(3)) for i in range(3)]
+
+    def inside(p, q, m=0.0):
+        l, h = local(p, q), [v / 2 for v in p.props["size"]]
+        if any(abs(l[i]) > h[i] + m for i in range(3)):
+            return False
+        return p.cls != "WedgePart" or l[1] / h[1] <= l[2] / h[2] + m
+    found = {}
+    for i, p in enumerate(ps):
+        h, cf = [v / 2 for v in p.props["size"]], p.props["cf"]
+        for ax in range(3):
+            u, v = [k for k in range(3) if k != ax]
+            for sg in (-1, 1):
+                if ax == 1 and sg < 0 and boxes[i][1][0] < max(floor, fm.G) + 0.05:       # stands on the ground, never seen
+                    continue
+                if p.cls == "WedgePart" and (ax, sg) in ((1, 1), (2, -1)):
+                    continue
+                n = [cf.R[k][ax] * sg for k in range(3)]
+                nu, nv = (max(3, min(30, int(h[k] * 1.5))) for k in (u, v))
+                for a in range(nu):
+                    for b in range(nv):
+                        l = [0, 0, 0]
+                        l[ax], l[u], l[v] = h[ax] * sg, h[u] * (2 * (a + 0.5) / nu - 1), h[v] * (2 * (b + 0.5) / nv - 1)
+                        if p.cls == "WedgePart" and l[1] / h[1] > l[2] / h[2]:
+                            continue
+                        q = cf.point(l)
+                        near = grid.get((int(q[0] // 8), int(q[2] // 8)), []) + grid.get("big", [])
+                        out = [q[k] + n[k] * 0.04 for k in range(3)]
+                        same = None
+                        for j in near:
+                            if j == i or any(not boxes[j][k][0] - 0.1 < q[k] < boxes[j][k][1] + 0.1 for k in range(3)):
+                                continue
+                            o = ps[j]
+                            if inside(o, out):
+                                same = None
+                                break
+                            if o.props["color"] == p.props["color"] or not inside(o, q, eps):
+                                continue
+                            lo, ho = local(o, q), [x / 2 for x in o.props["size"]]
+                            for k in range(3):
+                                s2 = 1 if lo[k] > 0 else -1
+                                if o.cls == "WedgePart" and (k, s2) in ((1, 1), (2, -1)):
+                                    continue
+                                if abs(abs(lo[k]) - ho[k]) < eps and sum(o.props["cf"].R[m][k] * s2 * n[m] for m in range(3)) > 0.999:
+                                    same = o
+                        if same:
+                            key = (p.name, same.name, "XYZ"[ax] + "-+"[sg > 0], p.props["color"], same.props["color"])
+                            found[key] = found.get(key, 0) + 1
+    return found
+
+
 def main():
     errs = []
     root, wall, farm = fm.build_farm()
@@ -115,6 +183,15 @@ def main():
             d = min(a[0][1] - x0, x1 - a[0][0], a[2][1] - z0, z1 - a[2][0])
             if d > 1.2 and a[1][0] < 6:
                 errs.append("%s stands on a path (%.1f)" % (n, d))
+    # faces that flicker
+    kinds = {}
+    for f in ("Decorations", "Pens"):
+        for m in folders[f].children:
+            kinds.setdefault(m.name.rstrip("0123456789"), m)
+    for name, node in list(kinds.items()) + [("Paths+Terrain+Spawn", None)]:
+        got = flicker(iter_parts(node) if node else sum((iter_parts(folders[f]) for f in ("Paths", "Terrain", "Spawn")), []))
+        if sum(got.values()) > 0:
+            errs.append("%s flickers: %s" % (name, sorted(got.items(), key=lambda k: -k[1])[:4]))
     # 5. spawn stays clear
     for n, a in boxes:
         if a[0][1] > -10 and a[0][0] < 10 and a[2][1] > -350 and a[2][0] < -310 and a[1][0] < 18:

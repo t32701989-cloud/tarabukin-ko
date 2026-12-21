@@ -143,7 +143,7 @@ class Farm:
         self.fringe("x", SOUTH, -1, -IN_X, IN_X, 12)
         self.fringe("x", -384, -1, -152, 152, 24)
         # spawn hill
-        d = box(self.ground, "HillDirt", -48, 48, G - 1, HILL - 1.5, SOUTH, HILL_Z, DIRT[0])
+        d = box(self.ground, "HillDirt", -47.9, 47.9, G - 1, HILL - 1.5, SOUTH, HILL_Z, DIRT[0])
         g = box(self.ground, "HillGrass", -48, 48, HILL - 1.5, HILL - 0.5, SOUTH, HILL_Z, GRASS1[0])
         self.tex.put(g, "Top", "w01_grasstop")
         for f in ("Left", "Right", "Back"):
@@ -156,7 +156,7 @@ class Farm:
     # ------------------------------------------------------------ paths
     def build_paths(self):
         self.path("SpawnPlaza", -24, 24, -356, -316, HILL)
-        self.path("SpawnPath", -12, 12, -316, HILL_Z, HILL)
+        self.path("SpawnPath", -12, 12, -316, HILL_Z + 0.1, HILL)
         steps = int(HILL)                                      # steps down, 1 stud each, 4 studs deep
         for i in range(steps - 1):
             top = HILL - 1 - i
@@ -207,8 +207,8 @@ class Farm:
             m.b((26, 0.16, 10.77), (0, 0.0, 0), (222, 172, 104), rot=RY(i * PI / 4), plain=True)
             m.b((23, 0.24, 9.5), (0, 0.0, 0), F.CREAM, rot=RY(i * PI / 4), plain=True)
         for i in range(2):
-            m.b((13, 0.34, 13), (0, 0.0, 0), (255, 186, 74) if i else (255, 206, 92), rot=RY(i * PI / 4), plain=True)
-        m.b((6, 0.44, 6), (0, 0.0, 0), F.LEAF, plain=True)
+            m.b((13, 0.34 + 0.1 * i, 13), (0, 0.0, 0), (255, 186, 74) if i else (255, 206, 92), rot=RY(i * PI / 4), plain=True)
+        m.b((6, 0.56, 6), (0, 0.0, 0), F.LEAF, plain=True)
 
     # ------------------------------------------------------------ pens
     def fence(self, m, a, b, accent, skip_first=False, skip_last=False):
@@ -300,7 +300,7 @@ class Farm:
         for s in (-1, 1):
             m.b((6, 3, 6), (s * 17, 1.5, 0), F.STONE)
             m.b((3.4, 20, 3.4), (s * 17, 12, 0), F.WOOD_D)
-            m.b((5, 1.2, 5), (s * 17, 21.4, 0), F.RED)
+            m.b((5, 1.2, 5), (s * 17, 21.8, 0), F.RED)
             self.solid(m.node, s * 17 - 3, s * 17 + 3, G, G + 20, -274, -268)
             for i, c in enumerate((F.PINK, F.YELLOW, F.WHITE)):
                 m.b((1.6, 1.6, 1.6), (s * 17 + (i - 1) * 1.8, 3.6, -2.4), c, plain=True)
