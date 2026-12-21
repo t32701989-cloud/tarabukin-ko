@@ -181,7 +181,7 @@ def lighting_xml():
 
 
 def export_parts(nodes, path):
-    out = []
+    out, floats = [], []
     deco_ids = set()
     for root in nodes:
         for f in root.children:
@@ -191,7 +191,10 @@ def export_parts(nodes, path):
         for p in iter_parts(root):
             pr = p.props
             if pr.get("transparency") == 1:          # invisible colliders
-                continue
+                if pr.get("float"):
+                    floats.append({"p": pr["cf"].p, "f": pr["float"]})
+                if not pr.get("text"):
+                    continue
             cf = pr["cf"]
             tex = {c.props["face"]: c.name for c in p.children if c.cls == "Texture"}
             out.append({
@@ -206,10 +209,13 @@ def export_parts(nodes, path):
                 "d": 1 if id(p) in deco_ids else 0,
                 "st": sorted(f for f, v in (pr.get("studs") or {}).items() if v == "Studs"),
                 **({"text": pr["text"]} if pr.get("text") else {}),
+                **({"cy": 1} if pr.get("shape") == "Cylinder" else {}),
             })
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         json.dump(out, f, separators=(",", ":"))
+    with open(path.replace("parts.json", "floats.json"), "w") as f:
+        json.dump(floats, f)
     return len(out)
 
 

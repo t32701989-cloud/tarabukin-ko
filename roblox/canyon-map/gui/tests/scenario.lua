@@ -488,6 +488,223 @@ function SCENARIO.numbers()
 	M.device(1280, 720, false)
 end
 
+-- ---------------------------------------------------------------- the shops (../shop)
+local GOODS = { "Каменный нож", "Золотой нож", "Ледяной кинжал", "Огненный клинок", "Звёздный нож" }
+local PLACES = { KnifeShop = Vector3.new(64, 4, -58), SellKnives = Vector3.new(-64, 4, -58), SellPets = Vector3.new(-108, 4, -68) }
+local function shopStart(w, h, touch, money, tools)
+	local Shop = M.create("Folder", "Shop", ReplicatedStorage)
+	module(Shop, "Config", SOURCES["shop/Config"])
+	module(Shop, "ShopWindow", SOURCES["shop/ShopWindow"])
+	local items = M.create("Folder", "Items", Shop)
+	for _, name in ipairs(GOODS) do M.itemTool(name, items) end
+	M.action(Shop)
+	local place = M.create("Folder", "00_FarmSpawn", map)
+	local shops, boards = M.create("Folder", "Shops", place), M.create("Folder", "Leaderboards", place)
+	for name, p in pairs(PLACES) do
+		local zone = M.create("Part", "Zone", M.create("Model", name, shops))
+		M.rawSet(zone, "Position", p)
+		M.create("ProximityPrompt", "Open", zone)
+	end
+	for _, name in ipairs({ "Money", "Coins", "Strength" }) do
+		local rows = M.create("Part", "Rows", M.create("Model", name, boards))
+		M.create("TextLabel", "Label", M.create("SurfaceGui", "List", rows))
+	end
+	task.spawn(SOURCES["shop/ShopServer"], nil)
+	start(w, h, touch, -168, tools)
+	task.spawn(SOURCES["shop/ShopClient"], nil)
+	M.step(0.5)
+	if money then M.player:SetAttribute("Money", money) M.step(0.6) end
+	return shops, boards
+end
+local function go(name, dz)
+	local p = PLACES[name] or Vector3.new(0, 4, -168)
+	M.data[M.player.Character.HumanoidRootPart].p.Position = Vector3.new(p.X, 3, p.Z - (dz or 9))
+	M.step(0.6)
+end
+local function money() return M.player:GetAttribute("Money") end
+local function shopCards()
+	local out = {}
+	for _, c in ipairs(win("Shop").Panel.Body.Grid:GetChildren()) do if c.Name == "Card" then table.insert(out, c) end end
+	table.sort(out, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+	return out
+end
+local function cardText(i) return text(shopCards()[i].Act.Button.Face.Label) end
+local function owned(name)
+	local n = 0
+	for _, box in ipairs({ M.player.Backpack, M.player.Character }) do for _, t in ipairs(box:GetChildren()) do n += t.Name == name and 1 or 0 end end
+	return n
+end
+local function ask(...)
+	local r = nil
+	local args = { ... }
+	task.spawn(function() r = table.pack(ReplicatedStorage.Shop.Action:InvokeServer(unpack(args))) end)
+	M.step(0.3)
+	return r[1], r[2]
+end
+
+function SCENARIO.shop()
+	local shops, boards = shopStart(1280, 720, false, nil, { ITEMS[1], ITEMS[2], ITEMS[3] })
+	eq(money(), 250, "money of a new player")
+	eq(win("Shop").Visible, false, "closed far from the stalls")
+	go("KnifeShop")
+	eq(win("Shop").Visible, true, "opens inside the circle")
+	eq(text(win("Shop").Panel.Header.Title), "Магазин ножей", "title")
+	eq(#shopCards(), 5, "five knives")
+	eq(cardText(1), "Купить", "enough for the first") eq(cardText(2), "Не хватает", "not enough for the second")
+	eq(text(win("Shop").Panel.Header.Balance), "Деньги: 250", "balance")
+	M.click(shopCards()[2].Act.Button) M.step(0.4)
+	eq(money(), 250, "nothing is taken") eq(owned(GOODS[2]), 0, "nothing is given")
+	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	eq(money(), 150, "price is taken") eq(owned(GOODS[1]), 1, "knife is given") eq(cardText(1), "Куплено", "button of a bought knife")
+	eq(text(hud().Stats.Money.Panel.Value), "150", "money on the screen")
+	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	eq(money(), 150, "not sold twice") eq(owned(GOODS[1]), 1, "still one")
+	M.player:SetAttribute("Money", 12800) M.step(0.5)
+	eq(cardText(4), "Купить", "buttons follow the money")
+	M.click(shopCards()[3].Act.Button) M.step(0.4)
+	shot("pc_shop_buy", "Магазин ножей")
+	M.step(3)
+	ok(string.find(text(boards.Money.Rows.List.Label), "1.  Игрок  10.3K", 1, true), "leader board: " .. text(boards.Money.Rows.List.Label))
+	-- double click: one purchase
+	M.player:SetAttribute("Money", 1200)
+	local b = shopCards()[2].Act.Button
+	M.click(b) M.click(b) M.step(0.6)
+	eq(money(), 700, "double click pays once")
+	-- closing, the prompt opens again, walking away closes
+	M.click(win("Shop").Panel.Header.Close.Button) M.step(0.4)
+	eq(win("Shop").Visible, false, "close button")
+	M.step(1) eq(win("Shop").Visible, false, "stays closed while standing here")
+	shops.KnifeShop.Zone.Open.Triggered:Fire(M.player) M.step(0.4)
+	eq(win("Shop").Visible, true, "prompt opens")
+	go("none") eq(win("Shop").Visible, false, "closes on the way out")
+	-- another window is not touched by walking away
+	M.key("B") go("none", 20) eq(win("Inventory").Visible, true, "backpack stays") M.key("B") M.step(0.4)
+
+	-- selling, also from the hands
+	M.player.Character.Humanoid:EquipTool(M.player.Backpack[GOODS[3]]) M.step(0.2)
+	go("SellKnives")
+	eq(text(win("Shop").Panel.Header.Title), "Продать ножи", "title 2")
+	eq(#shopCards(), 3, "only bought knives, no starter weapons")
+	eq(text(shopCards()[3].Price), "+$1 250", "half of the price")
+	shot("pc_shop_sell", "Продажа ножей")
+	M.click(shopCards()[3].Act.Button) M.step(0.4)
+	eq(money(), 1950, "money for the knife") eq(owned(GOODS[3]), 0, "knife is gone") eq(#shopCards(), 2, "card is gone")
+
+	-- respawn: bought knives come back, sold ones do not
+	M.spawnCharacter(-168, { ITEMS[1], ITEMS[2], ITEMS[3] }) M.step(0.5)
+	eq(owned(GOODS[1]), 1, "comes back") eq(owned(GOODS[2]), 1, "comes back 2") eq(owned(GOODS[3]), 0, "sold does not")
+	eq(owned("Нож"), 1, "starter weapon is not doubled")
+	M.leave() M.step(1)
+	eq(M.shopWrites, 1, "saved on leaving") eq(M.shopSaved.money, 1950, "saved money") eq(table.concat(M.shopSaved.knives, ","), GOODS[1] .. "," .. GOODS[2], "saved knives")
+end
+
+function SCENARIO.shop_pets()
+	shopStart(1280, 720, false, 0, nil)
+	go("SellPets")
+	eq(text(win("Shop").Panel.Header.Title), "Продать питомцев", "title")
+	eq(win("Shop").Panel.Body.Empty.Visible, true, "no pets yet")
+	shot("pc_shop_pets", "Питомцев пока нет")
+	local cat = M.create("Folder", "Кот")
+	cat:SetAttribute("SellPrice", 300.7)
+	cat.Parent = M.player.Pets
+	M.create("Folder", "Без цены", M.player.Pets)
+	M.step(0.3)
+	eq(#shopCards(), 1, "a pet with a price appears at once")
+	M.click(shopCards()[1].Act.Button) M.step(0.5)
+	eq(money(), 300, "money for the pet") eq(#M.player.Pets:GetChildren(), 1, "pet is gone") eq(win("Shop").Panel.Body.Empty.Visible, true, "empty again")
+	eq(ask("sellPet", M.player.Pets["Без цены"]), false, "no price, no sale")
+	eq(ask("sellPet", M.player.Character), false, "only pets can be sold")
+end
+
+-- messages that the window would never send
+function SCENARIO.shop_cheat()
+	shopStart(1280, 720, false, 1000000, nil)
+	local good, why = ask("buy", GOODS[1])
+	eq(good, false, "far away") eq(why, "far", "reason")
+	go("SellKnives")
+	eq(ask("buy", GOODS[1]), false, "buying at the wrong stall")
+	eq(ask("sellKnife", GOODS[1]), false, "selling what is not bought")
+	eq(ask("sellKnife", "Нож"), false, "starter weapon")
+	go("KnifeShop")
+	for _, bad in ipairs({ "nope", 5, {}, 0 / 0 }) do eq(ask("buy", bad), false, "bad item") eq(ask(bad, GOODS[1]), false, "bad action") end
+	eq(ask("buy", nil), false, "nothing") eq(ask(nil, nil), false, "nothing 2")
+	eq(money(), 1000000, "money is the same")
+	-- leaderstats of the game are used when they exist
+	local ls = M.create("Folder", "leaderstats")
+	local v = M.create("IntValue", "Money", ls)
+	v.Value = 600
+	ls.Parent = M.player
+	M.step(0.2)
+	eq(ask("buy", GOODS[2]), true, "pays from leaderstats") eq(v.Value, 100, "leaderstats") eq(money(), 1000000, "attribute untouched")
+	-- the game closes
+	M.close() M.step(0.5)
+	eq(M.shopSaved.money, 100, "saved on closing")
+end
+
+function SCENARIO.shop_saved()
+	M.shopSaved = { money = 777, knives = { GOODS[2], "Удалённый нож", GOODS[5] } }
+	M.shopDelay = 3
+	shopStart(1280, 720, false, nil, nil)
+	go("KnifeShop")
+	eq(select(2, ask("buy", GOODS[1])), "wait", "not before the progress is loaded")
+	M.step(3)
+	eq(money(), 777, "money is back") eq(owned(GOODS[2]), 1, "knife is back") eq(owned(GOODS[5]), 1, "knife is back 2")
+	M.step(125)
+	eq(M.shopWrites, 1, "saved every two minutes")
+end
+
+-- no access to the store: the game works, the old progress is not overwritten
+function SCENARIO.shop_noStore()
+	M.shopDown = true
+	shopStart(1280, 720, false, nil, nil)
+	M.step(8)
+	eq(money(), 250, "start money")
+	go("KnifeShop")
+	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	eq(owned(GOODS[1]), 1, "buying works")
+	M.shopDown = false
+	M.leave() M.step(1)
+	eq(M.shopWrites, 0, "nothing is written after a failed load")
+end
+
+local function shopTour(name, w, h)
+	shopStart(w, h, true, 3000, { ITEMS[1], ITEMS[2], ITEMS[3] })
+	go("KnifeShop")
+	shot(name .. "_shop", "Магазин ножей")
+	local grid = win("Shop").Panel.Body.Grid
+	grid.CanvasPosition = Vector2.new(0, 10000)
+	local g, c = M.box(grid), M.box(shopCards()[5])
+	ok(c.y + c.h <= g.y + g.h + 1, name .. ": the last knife is reachable")
+	ok(c.x >= g.x and c.x + c.w <= g.x + g.w, name .. ": cards fit the width")
+	grid.CanvasPosition = Vector2.new(0, 0)
+	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	eq(owned(GOODS[1]), 1, name .. ": buying by finger")
+	go("SellKnives") shot(name .. "_shopsell", "Продажа ножей")
+	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	eq(money(), 2950, name .. ": selling by finger")
+	eq(win("Shop").Panel.Body.Empty.Visible, true, "nothing left")
+	shot(name .. "_shopempty", "Продавать нечего")
+end
+function SCENARIO.shop_phone_small() shopTour("phone_small", 640, 360) end
+function SCENARIO.shop_phone() shopTour("phone", 844, 390) end
+function SCENARIO.shop_upright() shopTour("phone_upright", 390, 844) end
+function SCENARIO.shop_tablet() shopTour("tablet", 1024, 768) end
+
+function SCENARIO.winter()
+	M.device(1280, 720, false)
+	local camera = M.create("Camera", "Camera", workspace)
+	M.rawSet(workspace, "CurrentCamera", camera)
+	SOURCES["shop/WinterClient"](nil)
+	local beat = game:GetService("RunService").Heartbeat
+	local cloud = workspace.SnowCloud
+	for _, t in ipairs({ { -168, true }, { 100, false }, { 5, true }, { 3000, false } }) do
+		camera.CFrame = CFrame.new(0, 15, t[1]) * CFrame.Angles(0, math.pi, 0)
+		beat:Fire(1 / 60) M.step(0.1)
+		eq(cloud.Snow.Enabled, t[2], "snow at z = " .. t[1])
+		if t[2] then ok(cloud.CFrame.Position.Z + 65 <= 12.01 and cloud.CFrame.Position.Y == 49, "cloud above, not over the canyon") end
+	end
+end
+
 M.deferred = DEFERRED
 SCENARIO[NAME]()
 M.step(0.5)

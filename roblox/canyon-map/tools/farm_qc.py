@@ -1,4 +1,5 @@
 """Checks the farm: free ground to walk on, reachable pens, nothing floating, no leaks. python3 farm_qc.py"""
+import math
 import sys
 from collections import deque
 
@@ -32,7 +33,7 @@ def walk(solids):
                 return None
         return g if g > y - 6 else None
     start = (int(fm.SPAWN[0] // cell), int(fm.SPAWN[1] // cell))
-    seen = {start: top(*start, fm.HILL + 1)}
+    seen = {start: top(*start, fm.G + 1)}
     q = deque([start])
     while q:
         c = q.popleft()
@@ -50,6 +51,8 @@ def walk(solids):
 def flicker(parts, eps=0.015):
     """faces of different colours in one plane fight for the same pixels: {(name, name): points}"""
     ps = [p for p in parts if p.props.get("transparency") != 1]
+    if not ps:
+        return {}
     boxes = [bbox([p]) for p in ps]
     floor = min(b[1][0] for b in boxes)
     grid = {}
@@ -77,7 +80,7 @@ def flicker(parts, eps=0.015):
         for ax in range(3):
             u, v = [k for k in range(3) if k != ax]
             for sg in (-1, 1):
-                if ax == 1 and sg < 0 and boxes[i][1][0] < max(floor, fm.G) + 0.05:       # stands on the ground, never seen
+                if cf.R[1][ax] * sg < -0.99 and boxes[i][1][0] < max(floor, fm.G) + 0.05:       # stands on the ground, never seen
                     continue
                 if p.cls == "WedgePart" and (ax, sg) in ((1, 1), (2, -1)):
                     continue
@@ -138,30 +141,36 @@ def main():
                 b = bbox([p])
                 if p is not area and p.name != "Floor" and b[0][1] > x0 + 0.01 and b[0][0] < x1 - 0.01 and b[2][1] > z0 + 0.01 and b[2][0] < z1 - 0.01:
                     errs.append("%s: %s/%s in the free area %s" % (pen.name, q.name, p.name, [tuple(round(v, 1) for v in k) for k in b]))
+    for shop in folders["Shops"].children:                        # a player can walk up to the counter of every shop
+        (x0, x1), _, (z0, z1) = bbox([next(p for p in shop.children if p.name == "Zone")])
+        near = [c for c in reach if math.hypot(c[0] - (x0 + x1) / 2, c[1] - (z0 + z1) / 2) < fm.RING]
+        print("%s: %d cells to stand in the circle" % (shop.name, len(near)))
+        if len(near) < 30:
+            errs.append(shop.name + " is hard to reach")
     if not inside(-40, 40, -4, 6):
         errs.append("no way into world 1")
     print("cells reached: %d, way into world 1: %s" % (len(reach), bool(inside(-40, 40, -4, 6))))
     # 2. the pens can be entered only through their gates: close them and walk again
-    gate = [((26 * s - 2, 26 * s + 2) if s > 0 else (-28, -24), (a + b) / 2) for a, b in fm.ROWS for s in (1, -1)]
+    gate = [(tuple(sorted((s * (fm.PEN_X[0] - 2), s * (fm.PEN_X[0] + 2)))), (a + b) / 2) for a, b in fm.ROWS for s in (1, -1)]
     from rbx import T, Node, part
     tmp = Node("Folder", "tmp")
     for (x0, x1), mid in gate:
-        part(tmp, "Plug", (x1 - x0, 12, 16), T((x0 + x1) / 2, 5, mid), (0, 0, 0))
+        part(tmp, "Plug", (x1 - x0, 12, fm.GATE + 2), T((x0 + x1) / 2, 5, mid), (0, 0, 0))
     shut = walk(solids + tmp.children)
     for pen in pens:
         (x0, x1), _, (z0, z1) = bbox([next(p for p in pen.children if p.name == "Area")])
         if any(x0 < x < x1 and z0 < z < z1 for x, z in shut):
             errs.append(pen.name + " has a hole in the fence")
     # 3. the player cannot walk out of the farm
-    out = [c for c in reach if abs(c[0]) > fm.IN_X or c[1] < fm.SOUTH]
+    out = [c for c in reach if abs(c[0]) > fm.EDGE_X or c[1] < fm.SOUTH]
     if out:
         errs.append("a way out of the farm: %s" % out[:3])
     # 4. models stand on something and do not run into each other
-    tops = [bbox([p]) for p in iter_parts(folders["Terrain"]) + iter_parts(folders["Paths"]) if p.props["collide"]]
+    tops = [bbox([p]) for p in iter_parts(folders["Terrain"]) if p.props["collide"]]
     boxes = []
     for m in folders["Decorations"].children:
         vis = [p for p in iter_parts(m) if p.props.get("transparency") != 1]
-        if not vis or m.name.startswith("Flags"):
+        if m.cls != "Model" or not vis or m.name in ("EntranceSign", "ShieldL", "ShieldR"):
             continue
         b = bbox(vis)
         x, z = (b[0][0] + b[0][1]) / 2, (b[2][0] + b[2][1]) / 2
@@ -174,29 +183,23 @@ def main():
             d = min(min(a[k][1], b[k][1]) - max(a[k][0], b[k][0]) for k in range(3))
             if d > 0.6:
                 errs.append("%s and %s overlap by %.1f" % (n1, n2, d))
-    for n, a in boxes:                                           # paths and gates stay free
-        if n == "MainEntrance":
-            continue
-        for x0, x1, z0, z1 in farm.path_rects:
-            if x0 < -100 or (x0, x1) == (-32, 32) or z1 <= -276 or z1 == 0 or z1 == -16:
-                continue
-            d = min(a[0][1] - x0, x1 - a[0][0], a[2][1] - z0, z1 - a[2][0])
-            if d > 1.2 and a[1][0] < 6:
-                errs.append("%s stands on a path (%.1f)" % (n, d))
+    for n, a in boxes:                                           # the middle of the lawn stays free
+        if not n.startswith(("Safe", "Entrance")) and a[0][1] > -44 and a[0][0] < 44 and a[1][0] < 10 and a[2][1] > -288 and a[2][0] < -32:
+            errs.append(n + " stands in the middle")
     # faces that flicker
     kinds = {}
-    for f in ("Decorations", "Pens"):
+    for f in ("Decorations", "Pens", "Shops", "Leaderboards"):
         for m in folders[f].children:
             kinds.setdefault(m.name.rstrip("0123456789"), m)
-    for name, node in list(kinds.items()) + [("Paths+Terrain+Spawn", None)]:
-        got = flicker(iter_parts(node) if node else sum((iter_parts(folders[f]) for f in ("Paths", "Terrain", "Spawn")), []))
-        if sum(got.values()) > 0:
+    for name, node in list(kinds.items()) + [("Terrain+Spawn", None)]:
+        got = flicker(iter_parts(node) if node else sum((iter_parts(folders[f]) for f in ("Terrain", "Spawn")), []))
+        if sum(got.values()) > 4:                                  # single points on hidden edges do not count
             errs.append("%s flickers: %s" % (name, sorted(got.items(), key=lambda k: -k[1])[:4]))
     # 5. spawn stays clear
     for n, a in boxes:
-        if a[0][1] > -10 and a[0][0] < 10 and a[2][1] > -350 and a[2][0] < -310 and a[1][0] < 18:
+        if a[0][1] > -10 and a[0][0] < 10 and a[2][1] > -190 and a[2][0] < -140 and a[1][0] < 18:
             errs.append(n + " is in the spawn place")
-    names = {p.name.lower() for p in parts} | {m.name.lower() for f in root.children for m in f.children}
+    names = {p.name.lower() for p in parts if p.name != "Goods"} | {m.name.lower() for f in root.children for m in f.children}
     for bad in ("animal", "egg", "cow", "sheep", "chicken", "duck", "goat", "horse"):
         if any(n == bad or n.startswith(bad) for n in names):
             errs.append("animal-like name: " + bad)

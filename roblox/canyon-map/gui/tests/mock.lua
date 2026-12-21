@@ -53,6 +53,7 @@ end
 CFm.__add = function(a, v) return cf(a.Position + v, a.R) end
 CFm.__index = function(c, k)
 	if k == "Rotation" then return cf(Vector3.new(), c.R) end
+	if k == "LookVector" then return Vector3.new(-c.R[1][3], -c.R[2][3], -c.R[3][3]) end
 	return rawget(CFm, k) or error("CFrame has no " .. tostring(k), 2)
 end
 function CFm:Inverse() local T = turned(self.R) return cf(rotate(T, self.Position) * -1, T) end
@@ -88,9 +89,13 @@ Color3 = { new = function(r, g, b) return setmetatable({ R = r, G = g, B = b }, 
 C3.Lerp = function(a, b, t) return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t) end
 local CS = datatype("ColorSequence", { "a", "b" })
 ColorSequence = { new = function(a, b)
+	b = b or a
 	assert(getmetatable(a) == C3 and getmetatable(b) == C3, "ColorSequence needs colors")
 	return setmetatable({ a = a, b = b }, CS)
 end }
+NumberSequence = { new = function(v) assert(realType(v) == "number" or #v >= 2) return setmetatable({}, datatype("NumberSequence", {})) end }
+NumberSequenceKeypoint = { new = function(t, v) assert(t >= 0 and t <= 1 and v) return { t, v } end }
+NumberRange = { new = function(a, b) assert(a <= (b or a)) return setmetatable({}, datatype("NumberRange", {})) end }
 Color3.fromRGB = function(r, g, b) return Color3.new(r / 255, g / 255, b / 255) end
 local TI = datatype("TweenInfo", {})
 TweenInfo = { new = function(t, s, d) return setmetatable({ Time = t, Style = s, Dir = d }, TI) end }
@@ -427,7 +432,25 @@ local store = {
 	GetAsync = function(_, k) task.wait(M.storeDelay or 0.2) if M.storeDown then error("403 no access") end return M.saved[k] end,
 	SetAsync = function(_, k, v) task.wait(0.1) if M.storeDown then error("403 no access") end M.storeWrites += 1 M.saved[k] = table.clone(v) end,
 }
-service("DataStoreService", { GetDataStore = function() return store end })
+M.shopWrites = 0
+local shopStore = {                     -- like the real one: only plain data, a copy every time
+	GetAsync = function(_, k)
+		task.wait(M.shopDelay or 0.2)
+		if M.shopDown then error("403 no access") end
+		local d = M.shopSaved
+		return d and { money = d.money, knives = d.knives and table.clone(d.knives) }
+	end,
+	SetAsync = function(_, k, v)
+		assert(k == "p1" and realType(v.money) == "number" and #v.knives <= 5)
+		local c = { money = v.money, knives = table.clone(v.knives) }
+		task.wait(0.1)
+		if M.shopDown then error("403 no access") end
+		M.shopWrites += 1
+		M.shopSaved = c
+	end,
+}
+service("DataStoreService", { GetDataStore = function(_, name) return name == "Shop_v1" and shopStore or store end })
+service("RunService", {})
 local chat = service("TextChatService", {})
 data[chat].p.ChatVersion = Enum.ChatVersion.TextChatService
 M.chatWindow = create("ChatWindowConfiguration", "ChatWindowConfiguration", chat)
@@ -709,6 +732,13 @@ function M.spawnCharacter(z, tools)
 	sig(player, "CharacterAdded"):Fire(character)
 	return character
 end
+local fill
+function M.itemTool(name, parent)
+	local t = create("Tool", name)
+	fill(t, WEAPONS[name])
+	setParent(t, parent)
+	return t
+end
 function M.tool(name, icon, tip)
 	local t = create("Tool", name)
 	local weapon = WEAPONS and WEAPONS[name]
@@ -716,7 +746,11 @@ function M.tool(name, icon, tip)
 	if tip then rawSet(t, "ToolTip", tip) end
 	local late = M.lateParts
 	if late then setParent(t, M.player.Backpack) task.wait(late) end
-	if weapon then
+	if weapon then fill(t, weapon) end
+	setParent(t, M.player.Backpack)
+	return t
+end
+fill = function(t, weapon)
 		rawSet(t, "ToolTip", weapon.tip)
 		rawSet(t, "Grip", weapon.grip)
 		local h = create("Part", "Handle")
@@ -734,9 +768,6 @@ function M.tool(name, icon, tip)
 			setParent(create("Weld", "Weld"), part)
 			setParent(part, t)
 		end
-	end
-	setParent(t, M.player.Backpack)
-	return t
 end
 function M.join()
 	local p = create("Player", "TestPlayer", Players)
@@ -774,6 +805,15 @@ function M.remotes(folder)
 		task.wait(0.05)
 		local r = table.pack(data[fn].invoke(M.player))
 		return copy(r[1]), r[2]
+	end }
+end
+function M.action(folder)
+	local fn = create("RemoteFunction", "Action", folder)
+	data[fn].methods = { InvokeServer = function(_, a, b)
+		task.wait(0.05)
+		local r = table.pack(data[fn].invoke(M.player, a, b))
+		task.wait(0.05)
+		return unpack(r, 1, r.n)
 	end }
 end
 

@@ -1,20 +1,24 @@
-"""Puts the interface (../gui) into the place.
+"""Puts the interface (../gui), the shops and the snow (../shop) into the place.
 
 python3 build_gui.py
-  ../CanyonGame.rbxlx   copy of CanyonMap.rbxlx + the interface; the map itself stays byte for byte the same
+  ../CanyonGame.rbxlx   copy of CanyonMap.rbxlx + the interface + the shops; the map itself stays byte for byte the same
   ../GameGui.rbxmx      only the interface and the weapons, for a place that was already edited in Studio (see INSTALL)
+  ../FarmSpawn.rbxmx    the spawn area + the shops, for the same case (see INSTALL_SPAWN)
 """
 import math
 import os
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
+import build
+import farm
 import rbx
 import weapons
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GUI = os.path.join(ROOT, "gui")
+SHOP = os.path.join(ROOT, "shop")
 
 # one line for the Command Bar after "Insert from File" of GameGui.rbxmx
 INSTALL = (
@@ -28,6 +32,21 @@ INSTALL = (
     'if item:IsA("BaseScript") then item.Enabled = true end item.Parent = to end end '
     'box:Destroy() print("GameGui установлен")'
 )
+
+# the same for FarmSpawn.rbxmx: moves the spawn area to its place, opens the wall of world 1, puts the scripts into their services
+INSTALL_SPAWN = (
+    'local box, map = workspace.FarmSpawn_Install, workspace.CanyonMap local farm = box["00_FarmSpawn"] '
+    'local shift = Vector3.new(%s) - farm.Spawn.SpawnLocation.Position '
+    'for _, part in {farm, box.StartWall} do for _, p in part:GetDescendants() do if p:IsA("BasePart") then p.CFrame = p.CFrame + shift end end end '
+    'for _, p in map.StripCaps:GetChildren() do if p:IsA("BasePart") and p.Position.Z < 10 then p:Destroy() end end '
+    'for _, name in {"Spawn", "00_FarmSpawn"} do local old = map:FindFirstChild(name) if old then old:Destroy() end end '
+    'for _, p in box.StartWall:GetChildren() do p.Parent = map.StripCaps end farm.Parent = map box.StartWall:Destroy() '
+    'for _, place in box:GetChildren() do '
+    'local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) '
+    'for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end '
+    'if item:IsA("BaseScript") then item.Enabled = true end item.Parent = to end end '
+    'box:Destroy() print("Спавн и магазины установлены")'
+) % ", ".join("%g" % v for v in farm.spawn_position())
 
 
 class Xml:
@@ -48,6 +67,24 @@ class Xml:
 def read(*path):
     with open(os.path.join(GUI, *path), encoding="utf-8") as f:
         return f.read()
+
+
+def shop_source(name):
+    with open(os.path.join(SHOP, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def shop_folder(x):
+    return x.item("Folder", "Shop", x.item("ModuleScript", "Config", source=shop_source("Config.lua")) + x.item("ModuleScript", "ShopWindow", source=shop_source("ShopWindow.lua"))
+                  + x.item("RemoteFunction", "Action") + x.item("Folder", "Items", "".join(tool(x, w) for w in weapons.shop())))
+
+
+def shop_server(x, off=False):
+    return x.item("Script", "ShopServer", source=shop_source("ShopServer.server.lua"), off=off)
+
+
+def shop_client(x, off=False):
+    return "".join(x.item("LocalScript", n, source=shop_source(n + ".client.lua"), off=off) for n in ("ShopClient", "WinterClient"))
 
 
 def modules(x, sub=""):
@@ -105,11 +142,11 @@ def tools(x):
 
 def build_place(text):
     x = Xml()
-    for service, content in (("ReplicatedStorage", game_gui(x)), ("ServerScriptService", server(x))):
+    for service, content in (("ReplicatedStorage", game_gui(x) + shop_folder(x)), ("ServerScriptService", server(x) + shop_server(x))):
         head = '<Properties><string name="Name">%s</string></Properties>' % service
         assert text.count(head) == 1, service
         text = text.replace(head, head + content)
-    tail = (x.item("StarterPlayer", "StarterPlayer", x.item("StarterPlayerScripts", "StarterPlayerScripts", client(x)))
+    tail = (x.item("StarterPlayer", "StarterPlayer", x.item("StarterPlayerScripts", "StarterPlayerScripts", client(x) + shop_client(x)))
             + x.item("StarterPack", "StarterPack", tools(x))
             + x.item("TextChatService", "TextChatService", extra='<token name="ChatVersion">1</token>'))
     assert 'class="StarterPack"' not in text and 'class="StarterPlayer"' not in text and 'class="TextChatService"' not in text
@@ -123,6 +160,18 @@ def build_model():
                  + x.item("Folder", "ServerScriptService", server(x, off=True))
                  + x.item("Folder", "StarterPlayerScripts", client(x, off=True)) + x.item("Folder", "StarterPack", tools(x)))
     return '<roblox xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="4">\n%s</roblox>\n' % box
+
+
+def add_shop(path):
+    """the shops go into the box of FarmSpawn.rbxmx, next to the spawn area"""
+    x = Xml()
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    more = (x.item("Folder", "ReplicatedStorage", shop_folder(x)) + x.item("Folder", "ServerScriptService", shop_server(x, off=True))
+            + x.item("Folder", "StarterPlayerScripts", shop_client(x, off=True)))
+    end = text.rindex("</Item>")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text[:end] + more + text[end:])
 
 
 def tree(element, path=""):
@@ -146,6 +195,9 @@ def main():
         f.write(new)
     with open(os.path.join(ROOT, "GameGui.rbxmx"), "w", encoding="utf-8", newline="") as f:
         f.write(build_model())
+    spawn = os.path.join(ROOT, "FarmSpawn.rbxmx")
+    build.write_farm_model(spawn, build.load_ids())
+    add_shop(spawn)
 
     # nothing that was in the place may be lost or changed
     a, b = tree(ET.fromstring(old.encode())), tree(ET.fromstring(new.encode()))
@@ -156,15 +208,19 @@ def main():
     added = [k for k in b if k not in a]
     ET.fromstring(build_model().encode())
     print("place: %d old instances unchanged, %d added" % (len(a), len(added)))
-    check_tools(ET.fromstring(new.encode()))
-    check_tools(ET.fromstring(build_model().encode()))
+    check_tools(ET.fromstring(new.encode()), weapons.build() + weapons.shop())
+    check_tools(ET.fromstring(build_model().encode()), weapons.build())
+    check_tools(ET.parse(spawn).getroot(), weapons.shop())
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        assert INSTALL_SPAWN in f.read(), "README.md has an old line for the Command Bar:\n" + INSTALL_SPAWN
 
 
-def check_tools(root):
+def check_tools(root, wanted):
     refs = [i.get("referent") for i in root.iter("Item")]
     assert len(refs) == len(set(refs)), "referents repeat"
     found = {t.find("Properties/string[@name='Name']").text: t for t in root.iter("Item") if t.get("class") == "Tool"}
-    for w in weapons.build():
+    assert set(found) == {w.name for w in wanted}
+    for w in wanted:
         children = found[w.name].findall("Item")
         handle, parts = children[0], children[1:-1]
         assert len(parts) == len(w.parts)

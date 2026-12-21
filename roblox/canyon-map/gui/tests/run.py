@@ -27,6 +27,8 @@ def sources():
             if f.endswith(".lua"):
                 s[os.path.join(sub, f[:-4])] = read(os.path.join(d, f))
     s["server/GuiServer"] = read(os.path.join(GUI, "server", "GuiServer.server.lua"))
+    for f in ("Config.lua", "ShopWindow.lua", "ShopServer.server.lua", "ShopClient.client.lua", "WinterClient.client.lua"):
+        s["shop/" + f.split(".")[0]] = read(os.path.join(GUI, "..", "shop", f))
     s["client/GuiClient"] = read(os.path.join(GUI, "client", "GuiClient.client.lua"))
     import build
     s["map/MapConfig"] = build.map_config({})
@@ -40,7 +42,7 @@ import build_gui
 base += "INSTALL = function()\n%s\nend\n" % build_gui.INSTALL
 import weapons
 base += "WEAPONS = {\n"
-for w in weapons.build():
+for w in weapons.build() + list(weapons.shop()):
     base += "[%s] = { tip = %s, accent = Color3.fromRGB(%d,%d,%d), grip = CFrame.Angles(math.rad(%d), 0, 0), parts = {\n" % (
         json.dumps(w.name, ensure_ascii=False), json.dumps(w.tip, ensure_ascii=False), *w.accent, weapons.TILT)
     for q in w.parts:
