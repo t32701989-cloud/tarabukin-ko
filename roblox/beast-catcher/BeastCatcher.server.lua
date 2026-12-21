@@ -44,7 +44,7 @@ local CFG = {
 	OFFLINE_MAX = 6 * 3600,
 	HAND = 3,              -- карт в руке
 }
-local function zoneW(k) return 16 + 4 * (k - 1) end     -- полуширина каньона
+local function zoneW(_k) return 22 end                    -- полуширина каньона: ровный длинный коридор
 local function zoneD(k) return 12 + (k - 1) end         -- глубина дна
 local function zoneZ0(k) return (k - 1) * CFG.ZL end
 
@@ -1543,8 +1543,12 @@ local function tree(pos, scale, kind)
 	if kind == "round" then
 		local color = CROWNS[rng:NextInteger(1, 3)]
 		if rng:NextNumber() < 0.2 then color = CROWNS[rng:NextInteger(4, 5)] end
-		trunk(pos, 1.2 * V, 4.5 * V)
-		voxelBlob(pos + Vector3.new(0, 6 * V, 0), V, 3, 2, 3, color, 9)
+		-- простое круглое дерево: ствол и крона из трёх шаров
+		trunk(pos, 1.1 * V, 5 * V)
+		local top = pos + Vector3.new(0, 6.4 * V, 0)
+		deco({ Name = "Leaves", Shape = Enum.PartType.Ball, Size = Vector3.new(6.4 * V, 6.4 * V, 6.4 * V), Position = top, Color = color, Material = Enum.Material.Plastic })
+		deco({ Name = "Leaves", Shape = Enum.PartType.Ball, Size = Vector3.new(4.2 * V, 4.2 * V, 4.2 * V), Position = top + Vector3.new(2.4 * V, -1.2 * V, 0.9 * V), Color = shade(color, -0.08), Material = Enum.Material.Plastic })
+		deco({ Name = "Leaves", Shape = Enum.PartType.Ball, Size = Vector3.new(3.8 * V, 3.8 * V, 3.8 * V), Position = top + Vector3.new(-2.2 * V, -0.8 * V, -1.1 * V), Color = shade(color, 0.07), Material = Enum.Material.Plastic })
 	elseif kind == "pine" or kind == "snow" then
 		trunk(pos, 1.1 * V, 3 * V)
 		local y = 2 * V
@@ -1617,7 +1621,7 @@ local WALL_H = 24                -- на сколько стены подним�
 local HUB_X = 100                -- полуширина площади
 local EARTH = C(128, 106, 92)
 local TURF = C(92, 204, 58)
-local function rimOut(k) return zoneW(k) + 36 end    -- где у зоны k кончается бровка и встаёт стена
+local function rimOut(k) return zoneW(k) + 32 end    -- где у зоны k кончается бровка и встаёт стена
 -- Грань стены — плоскость: axis "z" — это x = fixed (тянется вдоль z), axis "x" — это z = fixed.
 -- out (+1/-1) — в какую сторону от грани уходит земля.
 local function drips(axis, fixed, from, to, out, ytop, color)
@@ -1696,19 +1700,45 @@ do
 		end
 	end
 	newPart({ Name = "Path", Size = Vector3.new(12, 0.3, depth - 12), CFrame = CFrame.new(0, 0.1, CFG.HUB_Z / 2 - 6), Color = C(226, 206, 160), Material = Enum.Material.Sand })
-	for z = -150, -14, 9 do
-		for _, sd in ipairs({ -1, 1 }) do
-			deco({ Name = "PathStone", Size = Vector3.new(1.4, 0.45, 1.1), CFrame = CFrame.new(sd * 6.8, 0.2, z + rng:NextNumber(-1, 1)) * CFrame.Angles(0, rng:NextNumber(0, 3), 0), Color = C(175, 170, 165), Material = Enum.Material.Slate })
+	-- ВОРОТА-ПОРТАЛ над дорожкой к каньону: каменная полукруглая арка с неоновой каймой
+	local AR, AY, AZ = 10, 7, -16
+	for _, sd in ipairs({ -1, 1 }) do
+		for j = 0, 3 do
+			newPart({ Name = "ArchStone", Size = Vector3.new(3.2, 1.75, 3.2), CFrame = CFrame.new(sd * AR, 0.875 + j * 1.75, AZ),
+				Color = (j % 2 == 0) and C(236, 232, 224) or C(200, 194, 186), Material = Enum.Material.Plastic })
 		end
 	end
-	-- арка над дорожкой к каньону
-	for _, sd in ipairs({ -1, 1 }) do
-		newPart({ Name = "ArchPost", Size = Vector3.new(2, 16, 2), CFrame = CFrame.new(sd * 10, 8, -16), Color = WOOD_D, Material = Enum.Material.Wood })
-		newPart({ Name = "ArchCap", Size = Vector3.new(2.6, 1, 2.6), CFrame = CFrame.new(sd * 10, 16.5, -16), Color = C(255, 200, 60), Material = Enum.Material.Foil })
+	for j = 0, 10 do
+		local a = math.pi * j / 10
+		newPart({ Name = "ArchStone", Size = Vector3.new(3.2, 3.2, 3.2), CFrame = CFrame.new(math.cos(a) * AR, AY + math.sin(a) * AR, AZ) * CFrame.Angles(0, 0, a),
+			Color = (j % 2 == 0) and C(236, 232, 224) or C(200, 194, 186), Material = Enum.Material.Plastic })
+		deco({ Name = "ArchGlow", Size = Vector3.new(0.5, 3.4, 3.4), CFrame = CFrame.new(math.cos(a) * (AR - 1.85), AY + math.sin(a) * (AR - 1.85), AZ) * CFrame.Angles(0, 0, a),
+			Color = C(90, 230, 255), Material = Enum.Material.Neon })
 	end
-	local sign = newPart({ Name = "ArchSign", Size = Vector3.new(22, 4.2, 1), CFrame = CFrame.new(0, 14, -16), Color = C(200, 90, 50), Material = Enum.Material.WoodPlanks })
+	newPart({ Name = "ArchKey", Size = Vector3.new(3.6, 4, 3.8), CFrame = CFrame.new(0, AY + AR + 0.4, AZ), Color = C(255, 200, 60), Material = Enum.Material.Foil })
+	local sign = newPart({ Name = "ArchSign", Size = Vector3.new(20, 3.6, 1), CFrame = CFrame.new(0, AY + AR + 4.4, AZ), Color = C(60, 50, 90), Material = Enum.Material.SmoothPlastic })
 	surfaceText(sign, Enum.NormalId.Front, "🐾 КАНЬОН ЗВЕРЕЙ 🔪", Color3.new(1, 1, 1), 30)      -- видно со спавна
 	surfaceText(sign, Enum.NormalId.Back, "🏡 ЗАГОНЫ • ЛАВКА • МАНЕКЕНЫ", Color3.new(1, 1, 1), 30)
+	-- фонари вдоль дорожки
+	for z = -150, -30, 30 do
+		for _, sd in ipairs({ -1, 1 }) do
+			newPart({ Name = "LampPost", Size = Vector3.new(0.7, 8, 0.7), Position = Vector3.new(sd * 8, 4, z), Color = C(60, 55, 70), Material = Enum.Material.Metal })
+			newPart({ Name = "LampCap", Size = Vector3.new(1.8, 0.5, 1.8), Position = Vector3.new(sd * 8, 9.9, z), Color = C(60, 55, 70), Material = Enum.Material.Metal })
+			local bulb = deco({ Name = "Lamp", Shape = Enum.PartType.Ball, Size = Vector3.new(1.6, 1.6, 1.6), Position = Vector3.new(sd * 8, 8.9, z), Color = C(255, 225, 150), Material = Enum.Material.Neon })
+			local light = Instance.new("PointLight")
+			light.Range = 14
+			light.Brightness = 1.2
+			light.Color = C(255, 215, 150)
+			light.Parent = bulb
+		end
+		-- флажки-гирлянда над дорожкой
+		local cols = { C(255, 80, 80), C(255, 200, 50), C(80, 200, 100), C(70, 150, 255), C(200, 110, 255) }
+		for i = 0, 7 do
+			local x = -7 + i * 2
+			deco({ Name = "Flag", Size = Vector3.new(1.3, 1.3, 0.15), CFrame = CFrame.new(x, 9.1, z) * CFrame.Angles(0, 0, math.pi / 4), Color = cols[i % 5 + 1], Material = Enum.Material.Fabric })
+		end
+		deco({ Name = "Rope", Size = Vector3.new(16, 0.12, 0.12), Position = Vector3.new(0, 9.75, z), Color = C(240, 240, 240) })
+	end
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "HubSpawn"
 	spawn.Anchored = true
@@ -1761,7 +1791,7 @@ for k = 1, ZONE_COUNT do
 		wall(Vector3.new(1, 16, L - 9), CFrame.new(sd * (W + 0.5), 8, z0 + 9 + (L - 9) / 2), "EdgeWall")
 	end
 	-- ступенька стены там, где каньон становится шире
-	if k > 1 then
+	if k > 1 and rimOut(k) > rimOut(k - 1) then
 		local Op, Ok = rimOut(k - 1), rimOut(k)
 		cliff("x", z0, -Ok - 8, -Op, -1, -1, WALL_H)
 		cliff("x", z0, Op, Ok + 8, -1, -1, WALL_H)
@@ -1961,9 +1991,19 @@ for i, spot in ipairs({ { 39, -34 }, { 39, -72 }, { 39, -110 }, { 81, -34 }, { 8
 	marker.Parent = anchor
 	BUILD_PARENT = nil
 	model.Parent = MAP
+	-- звери загона живут в отдельной модели: одна цветная обводка на всех (Highlight их не больше 31 на экране)
+	local pets = Instance.new("Model")
+	pets.Name = "PenPets" .. i
+	local hl = Instance.new("Highlight")
+	hl.FillTransparency = 1
+	hl.OutlineColor = shade(accent, 0.3)
+	hl.OutlineTransparency = 0
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Parent = pets
+	pets.Parent = LIVE
 	local slots = {}
 	for s, v in ipairs(PEN_SLOTS) do slots[s] = cf * CFrame.new(v) end
-	PENS[i] = { index = i, cf = cf, signText = signText, slots = slots, models = {}, marker = marker, markerName = mName, markerFace = face,
+	PENS[i] = { index = i, cf = cf, signText = signText, slots = slots, models = {}, pets = pets, marker = marker, markerName = mName, markerFace = face,
 		spawnCF = cf * CFrame.new(0, 3, -21) * CFrame.Angles(0, math.pi, 0) }
 end
 -- метка хозяина над загоном (nil — убрать)
@@ -1998,6 +2038,11 @@ do
 	end
 	local sign = P({ Name = "ShopSign", Size = Vector3.new(16, 4, 0.8), Color = shade(color, -0.3), Material = Enum.Material.WoodPlanks }, CFrame.new(0, 15.2, 2))
 	surfaceText(sign, Enum.NormalId.Front, "🔪 НОЖИ", Color3.new(1, 1, 1), 30)
+	P({ Name = "SignGlow", Size = Vector3.new(17, 4.8, 0.3), Color = C(255, 190, 80), Material = Enum.Material.Neon }, CFrame.new(0, 15.2, 2.5))
+	for _, sx in ipairs({ -7.6, 7.6 }) do
+		P({ Name = "Lantern", Size = Vector3.new(1.2, 1.6, 1.2), Color = C(255, 210, 120), Material = Enum.Material.Neon }, CFrame.new(sx, 8.6, -5.9))
+		P({ Name = "LanternCap", Size = Vector3.new(1.5, 0.4, 1.5), Color = C(60, 45, 35), Material = Enum.Material.Wood }, CFrame.new(sx, 9.6, -5.9))
+	end
 	-- доска с ножами за прилавком
 	local board = P({ Name = "KnifeBoard", Size = Vector3.new(15, 7, 0.4), Color = C(70, 60, 55), Material = Enum.Material.WoodPlanks }, CFrame.new(0, 7.4, 4.9))
 	board.CanQuery = false
@@ -2106,7 +2151,6 @@ end
 for _, p in ipairs({ { -88, -150 }, { -20, -154 }, { -88, -18 }, { -62, -22 }, { -86, -100 } }) do
 	tree(Vector3.new(p[1], 0, p[2]), rng:NextNumber(1, 1.4), "round")
 end
-for _, p in ipairs({ { -10, -40 }, { 10, -40 }, { -10, -100 }, { 10, -120 }, { -14, -24 }, { 14, -24 } }) do flowers(Vector3.new(p[1], 0, p[2]), 6) end
 
 ---------------------------------------------------------------------
 -- ДАННЫЕ ИГРОКОВ
@@ -2185,16 +2229,29 @@ end
 -- ЗАГОН: звери на своих местах, надписи, кнопка «Продать»
 ---------------------------------------------------------------------
 local SELL     -- продажа зверя (задаётся ниже)
+-- раскладка загона: чем меньше зверей, тем они крупнее (до 4 — огромные, как статуи)
+local function penLayout(pen, n)
+	local L = (n <= 4) and { 2, 2, 14, 13, 2.4 } or ((n <= 6) and { 3, 2, 10.5, 13, 1.9 } or ((n <= 9) and { 3, 3, 10.5, 9.5, 1.55 }
+		or ((n <= 12) and { 4, 3, 8, 9.5, 1.25 } or { 5, 4, 6, 6.2, 0.85 })))
+	local slots = {}
+	for i = 1, n do
+		local col, row = (i - 1) % L[1], math.floor((i - 1) / L[1])
+		slots[i] = pen.cf * CFrame.new((col - (L[1] - 1) / 2) * L[3], 0.4, (row - (L[2] - 1) / 2) * L[4] + 1)
+	end
+	pen.slots = slots
+	return L[5]
+end
 local function refreshPen(player)
 	local pen = G.penOf[player]
 	local data = G.data[player]
 	if not pen or not data then return end
 	for _, m in pairs(pen.models) do m:Destroy() end
 	pen.models = {}
+	local mul = penLayout(pen, #data.pen)
 	for i, e in ipairs(data.pen) do
 		local slotCF = pen.slots[i]
 		if slotCF and ANIMALS[e.s] then
-			local scale = math.clamp(e.z or 1, 0.8, 2) * 0.85
+			local scale = math.min(4, math.clamp(e.z or 1, 0.8, 2) * mul)
 			local model = Instance.new("Model")
 			model.Name = "PenAnimal"
 			local first = buildArt(ART.animals[e.s], slotCF, scale, model, true, e.m)
@@ -2237,7 +2294,7 @@ local function refreshPen(player)
 			prompt.ObjectText = title
 			prompt.KeyboardKeyCode = Enum.KeyCode.F
 			prompt.HoldDuration = 0.6
-			prompt.MaxActivationDistance = 9
+			prompt.MaxActivationDistance = math.max(9, 4 + 3.5 * scale)
 			prompt.RequiresLineOfSight = false
 			prompt.Parent = first
 			prompt:SetAttribute("Owner", player.UserId)
@@ -2246,7 +2303,7 @@ local function refreshPen(player)
 			prompt.Triggered:Connect(function(who)
 				if who == player then SELL(player, slot) end
 			end)
-			model.Parent = LIVE
+			model.Parent = pen.pets
 			CollectionService:AddTag(model, "PenAnimal")
 			pen.models[i] = model
 		end

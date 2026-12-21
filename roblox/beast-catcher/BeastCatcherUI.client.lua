@@ -396,10 +396,10 @@ end
 function HUD.pill(y, icon, accent, caption, width)
 	local root = Instance.new("Frame")
 	root.BackgroundTransparency = 1
-	root.Position = UDim2.new(0.036, 0, y, 0)
-	root.Size = UDim2.new(width or 0.165, 0, 0.06, 0)
+	root.Position = UDim2.new(0.03, 0, y, 0)
+	root.Size = UDim2.new(width or 0.125, 0, 0.046, 0)
 	local cons = Instance.new("UISizeConstraint")
-	cons.MinSize = Vector2.new(150, 38)
+	cons.MinSize = Vector2.new(118, 30)
 	cons.Parent = root
 	local face, _, rimStroke = HUD.chunky(root, Color3.fromRGB(52, 46, 90), UDim.new(1, 0), 0.13, accent)
 	-- цветное свечение за значком
@@ -420,11 +420,13 @@ function HUD.pill(y, icon, accent, caption, width)
 	fill.Visible = false
 	corner(fill)
 	fill.Parent = face
-	local cap = HUD.thin(label(face, { Text = caption, Size = UDim2.new(0.62, 0, 0.28, 0), Position = UDim2.new(0.25, 0, 0.07, 0),
-		TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.45), ZIndex = 3 }))
-	local value = label(face, { Text = "", Size = UDim2.new(0.7, 0, 0.55, 0), Position = UDim2.new(0.25, 0, 0.35, 0),
+	-- подпись мелко над плашкой, значение крупно внутри
+	local cap = HUD.thin(label(root, { Text = caption, Size = UDim2.new(0.7, 0, 0.34, 0), Position = UDim2.new(0.22, 0, -0.34, 0),
+		TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.55), ZIndex = 5 }), 1.5)
+	cap.Visible = caption ~= ""
+	local value = label(face, { Text = "", Size = UDim2.new(0.72, 0, 0.7, 0), Position = UDim2.new(0.24, 0, 0.15, 0),
 		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
-	local bubble, ic = iconBubble(root, icon, accent, UDim2.new(1.36, 0, 1.36, 0), UDim2.new(0, -20, -0.14, 0))
+	local bubble, ic = iconBubble(root, icon, accent, UDim2.new(1.3, 0, 1.3, 0), UDim2.new(0, -16, -0.15, 0))
 	bubble.ZIndex = 4
 	local sweep = HUD.sweeper(face, UDim.new(1, 0))
 	root.Parent = gui
@@ -534,16 +536,16 @@ local SND_THROW = "rbxasset://sounds/swoosh.wav"
 local SND_CATCH = "rbxasset://sounds/victory.wav"
 
 -- плашки внизу слева: поймано, дальность, загон, деньги (+ доход)
-HUD.caught = HUD.pill(0.6, "🐾", Color3.fromRGB(255, 140, 40), "ПОЙМАНО")
-HUD.range = HUD.pill(0.675, "🎯", Color3.fromRGB(80, 170, 255), "ДАЛЬНОСТЬ")
-HUD.pen = HUD.pill(0.75, "🏡", Color3.fromRGB(255, 110, 190), "ЗАГОН")
-HUD.money = HUD.pill(0.825, "$", Color3.fromRGB(80, 210, 70), "ДЕНЬГИ")
+HUD.caught = HUD.pill(0.7, "🐾", Color3.fromRGB(255, 140, 40), "")
+HUD.range = HUD.pill(0.76, "🎯", Color3.fromRGB(80, 170, 255), "")
+HUD.pen = HUD.pill(0.82, "🏡", Color3.fromRGB(255, 110, 190), "")
+HUD.money = HUD.pill(0.88, "$", Color3.fromRGB(80, 210, 70), "")
 HUD.pen.fill.Visible = true
 do
 	local chip = Instance.new("Frame")
 	chip.AnchorPoint = Vector2.new(0, 0.5)
-	chip.Position = UDim2.new(1, 8, 0.52, 0)
-	chip.Size = UDim2.new(0.56, 0, 0.66, 0)
+	chip.Position = UDim2.new(1, 6, 0.52, 0)
+	chip.Size = UDim2.new(0.62, 0, 0.74, 0)
 	chip.BackgroundColor3 = Color3.fromRGB(60, 200, 70)
 	corner(chip)
 	outline(chip, 3)
@@ -593,9 +595,9 @@ do
 	-- ТАБЛИЧКА ЗОНЫ сверху по центру: где ты и что дальше
 	local plate = Instance.new("Frame")
 	plate.AnchorPoint = Vector2.new(0.5, 0)
-	plate.Position = UDim2.new(0.5, 0, 0.02, 0)
+	plate.Position = UDim2.new(0.5, 0, 0.018, 0)
 	plate.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	plate.Size = UDim2.new(0.5, 0, 0.09, 0)
+	plate.Size = UDim2.new(0.4, 0, 0.066, 0)
 	plate.BackgroundTransparency = 1
 	plate.Parent = gui
 	local face, edge = HUD.chunky(plate, Color3.fromRGB(110, 200, 70), UDim.new(0.3, 0), 0.1)
@@ -605,7 +607,7 @@ do
 	local title = label(face, { Text = "", Size = UDim2.new(0.7, 0, 0.56, 0), Position = UDim2.new(0.24, 0, 0.08, 0), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
 	local info = HUD.thin(label(face, { Text = "", Size = UDim2.new(0.72, 0, 0.3, 0), Position = UDim2.new(0.24, 0, 0.62, 0), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4,
 		TextColor3 = Color3.fromRGB(255, 245, 200) }), 2)
-	local hint = HUD.thin(label(gui, { Text = "", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.122, 0), Size = UDim2.new(0.5, 0, 0.03, 0),
+	local hint = HUD.thin(label(gui, { Text = "", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.098, 0), Size = UDim2.new(0.42, 0, 0.024, 0),
 		TextColor3 = Color3.fromRGB(255, 250, 220) }), 2.5)
 	local scale = withScale(plate)
 	local shown = -1
@@ -644,27 +646,36 @@ end
 
 do
 	-- кнопки меню: широкие слева, «АВТО» справа
-	local function wideButton(pos, icon, title, color, subText)
+	-- круглые кнопки меню справа сверху: значок в кольце, подпись под ним
+	local function roundButton(index, icon, title, color)
 		local b = Instance.new("TextButton")
 		b.Text = ""
 		b.AutoButtonColor = false
 		b.BackgroundTransparency = 1
 		b.SizeConstraint = Enum.SizeConstraint.RelativeYY
-		b.Size = UDim2.new(0.3, 0, 0.075, 0)
-		b.Position = pos
-		local face = HUD.chunky(b, color, UDim.new(0.32, 0), 0.12)
-		local disc = iconBubble(face, icon, color, UDim2.new(1.24, 0, 1.24, 0), UDim2.new(-0.07, 0, -0.12, 0))
-		disc.ZIndex = 5
-		label(face, { Text = title, Size = UDim2.new(0.6, 0, 0.5, 0), Position = UDim2.new(0.35, 0, 0.08, 0), ZIndex = 4, TextXAlignment = Enum.TextXAlignment.Left })
-		local subL = HUD.thin(label(face, { Text = subText, Size = UDim2.new(0.6, 0, 0.28, 0), Position = UDim2.new(0.35, 0, 0.6, 0), ZIndex = 4,
-			TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(255, 245, 190) }))
-		local sweep = HUD.sweeper(face, UDim.new(0.32, 0))
-		HUD.press(b, face, 0.12, 1.06)
-		local phase = pos.Y.Scale * 7
-		local nextSweep = os.clock() + phase % 2.5
+		b.Size = UDim2.new(0.085, 0, 0.085, 0)
+		b.AnchorPoint = Vector2.new(1, 0)
+		b.Position = UDim2.new(0.985, 0, 0.1 + (index - 1) * 0.14, 0)
+		local face = HUD.chunky(b, color, UDim.new(1, 0), 0.1)
+		local ic = Instance.new("TextLabel")
+		ic.BackgroundTransparency = 1
+		ic.Size = UDim2.new(0.62, 0, 0.62, 0)
+		ic.Position = UDim2.new(0.19, 0, 0.17, 0)
+		ic.Text = icon
+		ic.TextScaled = true
+		ic.Font = FONT
+		ic.ZIndex = 4
+		ic.Parent = face
+		local t = HUD.thin(label(b, { Text = title, Size = UDim2.new(1.5, 0, 0.3, 0), Position = UDim2.new(-0.25, 0, 0.98, 0), ZIndex = 6 }), 2)
+		t.TextColor3 = Color3.new(1, 1, 1)
+		local subL = HUD.thin(label(b, { Text = "", Size = UDim2.new(1.6, 0, 0.2, 0), Position = UDim2.new(-0.3, 0, 1.26, 0), ZIndex = 6,
+			TextColor3 = Color3.fromRGB(255, 245, 190) }), 1.5)
+		local sweep = HUD.sweeper(face, UDim.new(1, 0))
+		HUD.press(b, face, 0.1, 1.1)
+		local phase = index * 1.3
+		local nextSweep = os.clock() + phase
 		RunService.RenderStepped:Connect(function()
-			local t = os.clock() + phase
-			disc.Rotation = math.sin(t * 2) * 6
+			ic.Rotation = math.sin((os.clock() + phase) * 2) * 7
 			if os.clock() > nextSweep then
 				nextSweep = os.clock() + 5
 				sweep(0.8)
@@ -673,18 +684,18 @@ do
 		b.Parent = gui
 		return b, subL
 	end
-	UI.knifeBtn, UI.knifeSub = wideButton(UDim2.new(0.02, 0, 0.2, 0), "🔪", "Ножи", Color3.fromRGB(255, 150, 40), "")
-	UI.indexBtn, UI.indexSub = wideButton(UDim2.new(0.02, 0, 0.29, 0), "📖", "Индекс", Color3.fromRGB(60, 140, 255), "")
-	UI.zonesBtn, UI.zonesSub = wideButton(UDim2.new(0.02, 0, 0.38, 0), "🗺", "Зоны", Color3.fromRGB(110, 200, 70), "")
-	UI.penBtn, UI.penSub = wideButton(UDim2.new(0.02, 0, 0.47, 0), "🏡", "Загон", Color3.fromRGB(235, 90, 160), "")
+	UI.knifeBtn, UI.knifeSub = roundButton(1, "🔪", "Ножи", Color3.fromRGB(255, 150, 40))
+	UI.indexBtn, UI.indexSub = roundButton(2, "📖", "Индекс", Color3.fromRGB(60, 140, 255))
+	UI.zonesBtn, UI.zonesSub = roundButton(3, "🗺", "Зоны", Color3.fromRGB(110, 200, 70))
+	UI.penBtn, UI.penSub = roundButton(4, "🏡", "Загон", Color3.fromRGB(235, 90, 160))
 	local function refreshButtons()
 		local k = A("Knife", 1)
-		UI.knifeSub.Text = catalog.knives[k].name .. " • ⚔" .. fmt(catalog.knives[k].dmg)
+		UI.knifeSub.Text = "⚔" .. fmt(catalog.knives[k].dmg)
 		local n = 0
 		for _ in pairs(csvSet("Found")) do n = n + 1 end
-		UI.indexSub.Text = "найдено " .. n .. " / " .. #catalog.animals
-		UI.zonesSub.Text = "открыто " .. A("Zone", 1) .. " / " .. #catalog.zones
-		UI.penSub.Text = "продать • телепорт"
+		UI.indexSub.Text = n .. " / " .. #catalog.animals
+		UI.zonesSub.Text = A("Zone", 1) .. " / " .. #catalog.zones
+		UI.penSub.Text = ""
 	end
 	for _, a in ipairs({ "Knife", "Found", "Zone" }) do player:GetAttributeChangedSignal(a):Connect(refreshButtons) end
 	refreshButtons()
@@ -695,10 +706,10 @@ do
 	b.AutoButtonColor = false
 	b.BackgroundTransparency = 1
 	b.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	b.Size = UDim2.new(0.11, 0, 0.11, 0)
+	b.Size = UDim2.new(0.1, 0, 0.1, 0)
 	b.AnchorPoint = Vector2.new(1, 0)
-	b.Position = UDim2.new(0.985, 0, 0.42, 0)
-	local face, edge = HUD.chunky(b, Color3.fromRGB(110, 105, 135), UDim.new(0.26, 0), 0.1)
+	b.Position = UDim2.new(0.875, 0, 0.62, 0)
+	local face, edge = HUD.chunky(b, Color3.fromRGB(110, 105, 135), UDim.new(1, 0), 0.1)
 	local ic = Instance.new("TextLabel")
 	ic.BackgroundTransparency = 1
 	ic.Size = UDim2.new(0.7, 0, 0.56, 0)
@@ -708,7 +719,9 @@ do
 	ic.Font = FONT
 	ic.ZIndex = 4
 	ic.Parent = face
-	local state = label(face, { Text = "АВТО", Size = UDim2.new(0.9, 0, 0.3, 0), Position = UDim2.new(0.05, 0, 0.64, 0), ZIndex = 5 })
+	ic.Size = UDim2.new(0.56, 0, 0.5, 0)
+	ic.Position = UDim2.new(0.22, 0, 0.1, 0)
+	local state = label(face, { Text = "АВТО", Size = UDim2.new(0.74, 0, 0.26, 0), Position = UDim2.new(0.13, 0, 0.6, 0), ZIndex = 5 })
 	HUD.press(b, face, 0.1, 1.08)
 	b.Parent = gui
 	UI.auto = { on = false, icon = ic }
@@ -720,9 +733,6 @@ do
 		state.Text = UI.auto.on and "АВТО ✓" or "АВТО"
 		playSound(SND_TICK, 0.6, UI.auto.on and 1.4 or 1)
 	end)
-	-- подсказка снизу справа
-	HUD.thin(label(gui, { Text = "Наведи на зверя и кликни — бросок!", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(0.985, 0, 0.555, 0),
-		Size = UDim2.new(0.2, 0, 0.026, 0), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(255, 250, 220) }), 2)
 end
 
 ---------------------------------------------------------------------
@@ -734,11 +744,11 @@ do
 	holder.AnchorPoint = Vector2.new(0.5, 1)
 	holder.Position = UDim2.new(0.5, 0, 0.975, 0)
 	holder.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	holder.Size = UDim2.new(0.42, 0, 0.17, 0)
+	holder.Size = UDim2.new(0.34, 0, 0.14, 0)
 	holder.BackgroundTransparency = 1
 	holder.Parent = gui
 	HAND.holder = holder
-	local caption = HUD.thin(label(holder, { Text = "КАРТЫ УДАЧИ — сработают при поимке", Size = UDim2.new(1, 0, 0.13, 0), Position = UDim2.new(0, 0, -0.17, 0),
+	local caption = HUD.thin(label(holder, { Text = "КАРТЫ УДАЧИ", Size = UDim2.new(1, 0, 0.13, 0), Position = UDim2.new(0, 0, -0.17, 0),
 		TextColor3 = Color3.fromRGB(255, 245, 200) }), 2)
 	HAND.caption = caption
 	-- пустые места под карты
