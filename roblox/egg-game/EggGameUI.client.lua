@@ -1,5 +1,5 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 14 (клиент: интерфейс, меню и все анимации)
+	«ЯЙЦЕЛОМ» — версия 15 (клиент: интерфейс, меню и все анимации)
 	Куда положить: StarterPlayer → StarterPlayerScripts → LocalScript.
 
 	Анимации:
@@ -10,10 +10,13 @@
 	  • Страж ходит, машет крыльями, рычит при пробуждении, трясёт камеру
 	  • раскрытие: яйцо трясётся → вспышка → силуэт → растущий шанс → буквы → цвет + конфетти
 	  • «БЕГИ!!»: пульсирующий баннер, полоса времени, красная виньетка, расширение обзора
-	  • v6: кнопки Индекс / Магазин / Животные / Событие, меню покупки кирок, индекс питомцев,
-	    тренировка на беговой дорожке (авто-бег, панель, линии скорости, пот, пыль), оттенок локации
+	  • v6: кнопки Индекс / Магазин / Животные / Событие, меню магазина, индекс питомцев,
+	    оттенок локации
 	  • v14: новый HUD — объёмные кнопки с кантом и бликом, плашки статистики с подписью и «+N»,
 	    бирка дохода, счётчики на кнопках, авто-удар с ореолом и клавишей F
+	  • v15: ловля питомцев — дикие питомцы бегают по низине, сбегаются к приманке, их оглушают
+	    оружием и ловят тросом: шкала силы броска (недолёт / ровно / трос рвётся), перетягивание,
+	    верёвка-луч, звёздочки оглушения, магазин из трёх вкладок, чучела вместо беговых дорожек
 ]]
 
 local Players = game:GetService("Players")
@@ -27,7 +30,7 @@ local FONT = Enum.Font.GothamBlack   -- жирный шрифт с кирилл�
 local camera = workspace.CurrentCamera
 local remotes = ReplicatedStorage:WaitForChild("EggRemotes")
 local R = {}
-for _, name in ipairs({ "Hit", "BuyPick", "EquipPick", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded", "Built" }) do
+for _, name in ipairs({ "Hit", "BuyPick", "EquipPick", "Drop", "Reveal", "Carry", "Notify", "EggHit", "EggBreak", "Gain", "Upgraded", "Built", "Lasso", "BuyRope", "EquipRope", "BuyBait", "SelectBait", "PetHit" }) do
 	R[name] = remotes:WaitForChild(name)
 end
 local world = workspace:WaitForChild("EggWorld")
@@ -91,7 +94,7 @@ local function fxPart(props)
 	return p
 end
 
--- всплывающий текст в мире (урон, +$, +скорость): выскакивает с пружинкой, наклоном и дугой
+-- всплывающий текст в мире (урон, +$, +сила): выскакивает с пружинкой, наклоном и дугой
 local function popup3D(pos, text, color, size, rise, duration)
 	local anchor = fxPart({ Size = Vector3.new(0.2, 0.2, 0.2), Position = pos, Transparency = 1 })
 	size = (size or 120) * 1.15
@@ -446,10 +449,10 @@ function HUD.gain(p, text, color)
 	TweenService:Create(p.rim, TweenInfo.new(0.08), { Transparency = 0 }):Play()
 	task.delay(0.12, function() TweenService:Create(p.rim, TweenInfo.new(0.5), { Transparency = 0.15 }):Play() end)
 end
--- статистика внизу слева: питомцы, скорость, сила, деньги и доход
+-- статистика внизу слева: питомцы, сила броска, урон оружия, деньги и доход
 HUD.pets = HUD.pill(0.6, "🐾", Color3.fromRGB(255, 110, 190), "ПИТОМЦЫ")
-HUD.speed = HUD.pill(0.675, "⚡", Color3.fromRGB(255, 165, 30), "СКОРОСТЬ")
-HUD.power = HUD.pill(0.75, "⛏", Color3.fromRGB(70, 160, 255), "СИЛА")
+HUD.speed = HUD.pill(0.675, "💪", Color3.fromRGB(255, 165, 30), "СИЛА БРОСКА")
+HUD.power = HUD.pill(0.75, "⚔", Color3.fromRGB(70, 160, 255), "УРОН")
 HUD.money = HUD.pill(0.825, "$", Color3.fromRGB(80, 210, 70), "ДЕНЬГИ")
 HUD.pets.fill.Visible = true
 -- доход в секунду: зелёная «бирка» справа от денег
@@ -649,8 +652,8 @@ end
 ---------------------------------------------------------------------
 local stats = player:WaitForChild("leaderstats")
 local money = stats:WaitForChild("Деньги")
-local power = stats:WaitForChild("Сила")
-local speed = stats:WaitForChild("Скорость")
+local power = stats:WaitForChild("Урон")    -- урон оружия
+local speed = stats:WaitForChild("Сила")    -- сила броска троса
 local lastMoney = money.Value
 local shownMoney = money.Value
 local function refreshStats()
@@ -702,12 +705,14 @@ HUD.money.value.Text = "$" .. fmt(money.Value)
 dropBtn.MouseButton1Click:Connect(function() R.Drop:FireServer() end)
 
 ---------------------------------------------------------------------
--- УДАРЫ КИРКОЙ
+-- УДАРЫ ОРУЖИЕМ
 ---------------------------------------------------------------------
-local function swing()
-	R.Hit:FireServer()
+local function swing(fromAuto)
 	local char = player.Character
-	local tool = char and char:FindFirstChild("Кирка")
+	local tool = char and char:FindFirstChild("Оружие")
+	-- авто-удар бьёт, только когда в руках оружие (трос и приманку не трогает)
+	if fromAuto and not tool then return end
+	R.Hit:FireServer()
 	if tool then
 		local anim = Instance.new("StringValue")
 		anim.Name = "toolanim"
@@ -717,9 +722,9 @@ local function swing()
 end
 local hooked = {}
 local function hookTool(tool)
-	if tool:IsA("Tool") and tool.Name == "Кирка" and not hooked[tool] then
+	if tool:IsA("Tool") and tool.Name == "Оружие" and not hooked[tool] then
 		hooked[tool] = true
-		tool.Activated:Connect(swing)
+		tool.Activated:Connect(function() swing(false) end)
 	end
 end
 local function watch(container)
@@ -753,7 +758,7 @@ end)
 task.spawn(function()
 	while true do
 		task.wait(0.35)
-		if autoOn then swing() end
+		if autoOn then swing(true) end
 	end
 end)
 
@@ -1066,27 +1071,19 @@ task.spawn(function()
 end)
 
 ---------------------------------------------------------------------
--- БЕГОВЫЕ ДОРОЖКИ: движущиеся полосы и «+N Скорость»
+-- ЧУЧЕЛА: качаются от попадания троса, «+N Сила»
 ---------------------------------------------------------------------
 local CollectionService = game:GetService("CollectionService")
-local stripes = {}
-local function addStripe(s)
-	stripes[s] = { cf = s:GetAttribute("BeltCF") or s.CFrame, len = s:GetAttribute("BeltLen") or 20, off = s:GetAttribute("Off") or 0, speed = s:GetAttribute("Speed") or 10 }
-end
-for _, s in ipairs(CollectionService:GetTagged("TreadStripe")) do addStripe(s) end
-CollectionService:GetInstanceAddedSignal("TreadStripe"):Connect(addStripe)
-CollectionService:GetInstanceRemovedSignal("TreadStripe"):Connect(function(s) stripes[s] = nil end)
-
 R.Gain.OnClientEvent:Connect(function(amount)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if root then
 		local big = amount >= 10
-		popup3D(root.Position + Vector3.new((math.random() - 0.5) * 2, 3, 0), "+" .. amount .. " Скорость",
+		popup3D(root.Position + Vector3.new((math.random() - 0.5) * 2, 3, 0), "+" .. amount .. " 💪 Сила",
 			big and Color3.fromRGB(120, 230, 255) or Color3.fromRGB(255, 225, 80), big and 150 or 120, 4, 1)
 	end
 end)
 
--- покупка дорожки или места: салют из искр
+-- покупка места на базе: салют из искр
 R.Built.OnClientEvent:Connect(function(pos)
 	for k = 1, 3 do
 		task.delay(k * 0.12, function()
@@ -1139,31 +1136,29 @@ end)
 ---------------------------------------------------------------------
 -- РАСКРЫТИЕ ПИТОМЦА
 ---------------------------------------------------------------------
--- та же 3D-модель кирки, что и на сервере (для витрины в меню магазина)
-local buildPickaxe
+-- та же 3D-модель меча, что и на сервере (для витрины в меню магазина)
+local buildWeapon
 do
 	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
-	-- 3D-модель кирки: ручка с обмоткой и навершием, металлическое кольцо, изогнутая головка
-	-- с острыми концами, у дорогих — драгоценный камень и частицы. Ручка вдоль Z, головка на -Z.
+	-- 3D-модель меча: рукоять с обмоткой и навершием, крестовина, клинок с долом и острым концом,
+	-- у дорогих — камни и частицы. Рукоять вдоль Z, клинок на -Z.
 	local RAINBOW = { C(255, 70, 70), C(255, 160, 40), C(255, 230, 60), C(80, 230, 100), C(60, 170, 255), C(150, 90, 255) }
 	local PICK_LAYOUT = {
-		{ "Handle", Vector3.new(0.38, 0.38, 4), CFrame.new(), "handle" },
-		{ "Grip", Vector3.new(0.46, 0.46, 0.2), CFrame.new(0, 0, 0.65), "grip" },
-		{ "Grip", Vector3.new(0.46, 0.46, 0.2), CFrame.new(0, 0, 1.0), "grip" },
-		{ "Grip", Vector3.new(0.46, 0.46, 0.2), CFrame.new(0, 0, 1.35), "grip" },
-		{ "Pommel", Vector3.new(0.52, 0.52, 0.52), CFrame.new(0, 0, 2.05), "metal", Enum.PartType.Ball },
-		{ "Collar", Vector3.new(0.58, 0.58, 0.36), CFrame.new(0, 0, -1.5), "metal" },
-		{ "Collar", Vector3.new(0.5, 0.5, 0.14), CFrame.new(0, 0, -1.22), "metal" },
-		{ "PickHead", Vector3.new(0.62, 0.8, 0.8), CFrame.new(0, 0, -1.95), "head" },
-		{ "PickArm", Vector3.new(0.5, 1.5, 0.58), CFrame.new(0, 1.07, -1.76) * CFrame.Angles(math.rad(15), 0, 0), "head" },
-		{ "PickArm", Vector3.new(0.5, 1.5, 0.58), CFrame.new(0, -1.07, -1.76) * CFrame.Angles(math.rad(-15), 0, 0), "head" },
-		{ "PickEdge", Vector3.new(0.52, 1.3, 0.12), CFrame.new(0, 1.05, -2.06) * CFrame.Angles(math.rad(15), 0, 0), "tip" },
-		{ "PickEdge", Vector3.new(0.52, 1.3, 0.12), CFrame.new(0, -1.05, -2.06) * CFrame.Angles(math.rad(-15), 0, 0), "tip" },
-		{ "PickTip", Vector3.new(0.38, 0.8, 0.42), CFrame.new(0, 2.07, -1.33) * CFrame.Angles(math.rad(40), 0, 0), "tip" },
-		{ "PickTip", Vector3.new(0.38, 0.8, 0.42), CFrame.new(0, -2.07, -1.33) * CFrame.Angles(math.rad(-40), 0, 0), "tip" },
-		{ "Gem", Vector3.new(0.38, 0.38, 0.38), CFrame.new(0, 0, -2.36), "gem", Enum.PartType.Ball },
-		{ "Gem", Vector3.new(0.12, 0.32, 0.32), CFrame.new(0.33, 0, -1.95) * CFrame.Angles(math.rad(45), 0, 0), "gem" },
-		{ "Gem", Vector3.new(0.12, 0.32, 0.32), CFrame.new(-0.33, 0, -1.95) * CFrame.Angles(math.rad(45), 0, 0), "gem" },
+		{ "Handle", Vector3.new(0.36, 0.36, 1.7), CFrame.new(), "handle" },
+		{ "Grip", Vector3.new(0.44, 0.44, 0.18), CFrame.new(0, 0, 0.5), "grip" },
+		{ "Grip", Vector3.new(0.44, 0.44, 0.18), CFrame.new(0, 0, 0.05), "grip" },
+		{ "Grip", Vector3.new(0.44, 0.44, 0.18), CFrame.new(0, 0, -0.4), "grip" },
+		{ "Pommel", Vector3.new(0.62, 0.62, 0.62), CFrame.new(0, 0, 1.05), "metal", Enum.PartType.Ball },
+		{ "Guard", Vector3.new(2.3, 0.42, 0.46), CFrame.new(0, 0, -1.0), "metal" },
+		{ "GuardEnd", Vector3.new(0.58, 0.58, 0.58), CFrame.new(1.2, 0, -1.0), "metal", Enum.PartType.Ball },
+		{ "GuardEnd", Vector3.new(0.58, 0.58, 0.58), CFrame.new(-1.2, 0, -1.0), "metal", Enum.PartType.Ball },
+		{ "Blade", Vector3.new(0.72, 0.2, 4.2), CFrame.new(0, 0, -3.3), "head" },
+		{ "BladeEdge", Vector3.new(0.14, 0.22, 4.1), CFrame.new(0.37, 0, -3.3), "tip" },
+		{ "BladeEdge", Vector3.new(0.14, 0.22, 4.1), CFrame.new(-0.37, 0, -3.3), "tip" },
+		{ "Fuller", Vector3.new(0.14, 0.24, 3.1), CFrame.new(0, 0, -2.95), "metal" },
+		{ "BladeTip", Vector3.new(0.6, 0.2, 0.6), CFrame.new(0, 0, -5.38) * CFrame.Angles(0, math.rad(45), 0), "tip" },
+		{ "Gem", Vector3.new(0.4, 0.4, 0.4), CFrame.new(0, 0.12, -1.0), "gem", Enum.PartType.Ball },
+		{ "Gem", Vector3.new(0.34, 0.34, 0.34), CFrame.new(0, 0, 1.38), "gem", Enum.PartType.Ball },
 	}
 	local function pickLook(pick, role, k)
 		if role == "handle" then
@@ -1182,7 +1177,7 @@ do
 		return pick.color, pick.mat
 	end
 	-- cf — где ручка; anchored = декор (магазин), иначе всё приваривается к ручке (инструмент)
-	buildPickaxe = function(pick, cf, scale, parent, anchored, handle)
+	buildWeapon = function(pick, cf, scale, parent, anchored, handle)
 		if handle then cf = handle.CFrame end
 		local center
 		for k, item in ipairs(PICK_LAYOUT) do
@@ -1219,7 +1214,7 @@ do
 					end
 					p.Parent = parent
 				end
-				if item[1] == "PickHead" then center = p end
+				if item[1] == "Blade" then center = p end
 			end
 		end
 		if center and (pick.fire or pick.stars or pick.rainbow or pick.mat == Enum.Material.Neon) then
@@ -1641,7 +1636,7 @@ end)
 
 ---------------------------------------------------------------------
 -- НОВЫЙ ИНТЕРФЕЙС v6: боковые кнопки, подсказка, меню (магазин, индекс, животные, событие),
--- анимация тренировки на беговой дорожке, оттенок локации, стрелка у входа
+-- оттенок локации, стрелка у входа
 ---------------------------------------------------------------------
 local UI = {}
 do
@@ -1661,6 +1656,8 @@ do
 		local ok, m = pcall(function() return Enum.Material[pick.mat] end)
 		pick.mat = ok and m or Enum.Material.SmoothPlastic
 	end
+	for _, rope in ipairs(catalog.ropes or {}) do rope.color = c3(rope.color) end
+	for _, bait in ipairs(catalog.baits or {}) do bait.color = c3(bait.color) end
 	for _, b in ipairs(catalog.biomes) do
 		b.color = c3(b.color)
 		b.top = c3(b.top)
@@ -1788,7 +1785,7 @@ do
 		f.Parent = parent
 		return f, l
 	end
-	local shopBtn, shopSub = wideButton(UDim2.new(0.02, 0, 0.36, 0), "🛒", "Магазин", Color3.fromRGB(255, 165, 30), "кирки и сила")
+	local shopBtn, shopSub = wideButton(UDim2.new(0.02, 0, 0.36, 0), "🛒", "Магазин", Color3.fromRGB(255, 165, 30), "оружие, тросы")
 	local indexBtn, indexSub = wideButton(UDim2.new(0.02, 0, 0.46, 0), "📖", "Индекс", Color3.fromRGB(60, 140, 255), "")
 	-- квадратные значки справа: яйцо (событие и таймер локации) и лапка (питомцы)
 	local eventBtn, eventFace = sideButton(1, UDim2.new(0.985, 0, 0.34, 0), "🥚", "Яйца", Color3.fromRGB(150, 90, 255))
@@ -1993,7 +1990,7 @@ do
 		return g
 	end
 
-	-- вьюпорт с 3D-моделью кирки (та же модель, что в руках и на витрине)
+	-- вьюпорт с 3D-моделью меча (та же модель, что в руках и на витрине)
 	local function pickIcon(parent, pick, locked)
 		local vp = Instance.new("ViewportFrame")
 		vp.BackgroundTransparency = 1
@@ -2004,7 +2001,7 @@ do
 		vp.LightDirection = Vector3.new(-0.5, -1, -0.4)
 		vp.Parent = parent
 		local m = Instance.new("Model")
-		buildPickaxe(pick, CFrame.Angles(math.rad(-42), 0, 0), 1, m, true)
+		buildWeapon(pick, CFrame.Angles(math.rad(-42), 0, 0), 1, m, true)
 		if locked then
 			for _, p in ipairs(m:GetDescendants()) do
 				if p:IsA("BasePart") then
@@ -2052,48 +2049,158 @@ do
 	end
 
 	-------------------------------------------------------------------
-	-- МАГАЗИН КИРОК
+	-- МАГАЗИН (v15): три вкладки — оружие, тросы, приманки. У каждого из трёх продавцов
+	-- открывается своя вкладка, но переключаться можно прямо в окне.
 	-------------------------------------------------------------------
+	local SHOP_TABS = {
+		{ id = "weapon", icon = "⚔", name = "ОРУЖИЕ", color = Color3.fromRGB(255, 165, 30), sub = "Оружием оглушаешь питомцев и бьёшь яйца. Урон = урон оружия. Покупается по порядку." },
+		{ id = "rope", icon = "🪢", name = "ТРОСЫ", color = Color3.fromRGB(70, 160, 255), sub = "Прочность троса — сколько силы броска он выдержит. Бросишь сильнее — трос порвётся!" },
+		{ id = "bait", icon = "🥕", name = "ПРИМАНКИ", color = Color3.fromRGB(90, 200, 80), sub = "Положи приманку в низине — прибегут питомцы. Чем дороже приманка, тем больше удача." },
+	}
+	local shopTab = "weapon"
+	-- круглая «монетка» со значком товара (для тросов и приманок)
+	local function itemIcon(parent, icon, color, locked)
+		local f = Instance.new("Frame")
+		f.SizeConstraint = Enum.SizeConstraint.RelativeXX
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.new(0.5, 0, 0.25, 0)
+		f.Size = UDim2.new(0.62, 0, 0.62, 0)
+		f.BackgroundColor3 = locked and Color3.fromRGB(30, 26, 45) or color
+		f.ZIndex = 24
+		corner(f)
+		outline(f, 3, Color3.new(1, 1, 1))
+		vgrad(f, Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 175))
+		f.Parent = parent
+		local l = label(f, { Text = locked and "🔒" or icon, Size = UDim2.new(0.7, 0, 0.7, 0), Position = UDim2.new(0.15, 0, 0.15, 0), ZIndex = 25 })
+		return f, l
+	end
+	local function priceButton(card, price, onBuy, text)
+		local can = money.Value >= price
+		local btn = smallButton(card, text or ("$" .. fmt(price)), can and Color3.fromRGB(70, 200, 80) or Color3.fromRGB(200, 70, 70), UDim2.new(0.08, 0, 0.77, 0), UDim2.new(0.84, 0, 0.18, 0))
+		btn.MouseButton1Click:Connect(function()
+			if money.Value >= price then onBuy() else showNote("Не хватает денег: нужно $" .. fmt(price), Color3.fromRGB(255, 90, 90)) end
+		end)
+		return btn
+	end
+	local function cardButton(card, text, color, onClick)
+		local btn = smallButton(card, text, color, UDim2.new(0.08, 0, 0.77, 0), UDim2.new(0.84, 0, 0.18, 0))
+		if onClick then btn.MouseButton1Click:Connect(onClick) end
+		return btn
+	end
+	local function cardText(card, text, y, h, color)
+		return label(card, { Text = text, Size = UDim2.new(0.92, 0, h, 0), Position = UDim2.new(0.04, 0, y, 0), ZIndex = 24, TextColor3 = color or Color3.new(1, 1, 1) })
+	end
 	local function renderShop()
 		clearBody()
-		local owned = csvSet("PicksOwned")
-		local equipped = player:GetAttribute("PickEquipped") or 1
-		grid(body, UDim2.new(0.155, 0, 0.47, 0), UDim2.new(0.012, 0, 0.04, 0), 6)
-		for i, pick in ipairs(catalog.picks) do
-			local has = owned[tostring(i)] == true
-			local unlocked = i == 1 or owned[tostring(i - 1)] == true
-			local card = panel(body, { LayoutOrder = i }, has and Color3.fromRGB(70, 110, 80) or Color3.fromRGB(60, 54, 95))
-			local ic = pickIcon(card, pick, not has and not unlocked)
-			ic.Position = UDim2.new(0.5, 0, 0.25, 0)
-			ic.Size = UDim2.new(0.95, 0, 0.44, 0)
-			label(card, { Text = pick.name, Size = UDim2.new(0.92, 0, 0.12, 0), Position = UDim2.new(0.04, 0, 0.47, 0), ZIndex = 24, TextColor3 = pick.color:Lerp(Color3.new(1, 1, 1), 0.45) })
-			label(card, { Text = "⛏ Сила " .. fmt(pick.power), Size = UDim2.new(0.9, 0, 0.11, 0), Position = UDim2.new(0.05, 0, 0.6, 0), ZIndex = 24, TextColor3 = Color3.fromRGB(170, 220, 255) })
-			local btn
-			if has and equipped == i then
-				btn = smallButton(card, "НАДЕТО", Color3.fromRGB(120, 120, 135), UDim2.new(0.08, 0, 0.75, 0), UDim2.new(0.84, 0, 0.2, 0))
-			elseif has then
-				btn = smallButton(card, "НАДЕТЬ", Color3.fromRGB(60, 150, 255), UDim2.new(0.08, 0, 0.75, 0), UDim2.new(0.84, 0, 0.2, 0))
-				btn.MouseButton1Click:Connect(function() R.EquipPick:FireServer(i) end)
-			elseif unlocked then
-				local can = money.Value >= pick.price
-				btn = smallButton(card, "$" .. fmt(pick.price), can and Color3.fromRGB(70, 200, 80) or Color3.fromRGB(200, 70, 70), UDim2.new(0.08, 0, 0.75, 0), UDim2.new(0.84, 0, 0.2, 0))
-				btn.MouseButton1Click:Connect(function()
-					if money.Value >= pick.price then
-						R.BuyPick:FireServer(i)
-					else
-						showNote("Не хватает денег: нужно $" .. fmt(pick.price), Color3.fromRGB(255, 90, 90))
-					end
-				end)
-			else
-				btn = smallButton(card, "🔒 $" .. fmt(pick.price), Color3.fromRGB(90, 85, 110), UDim2.new(0.08, 0, 0.75, 0), UDim2.new(0.84, 0, 0.2, 0))
-				btn.MouseButton1Click:Connect(function()
-					showNote("Сначала купи «" .. catalog.picks[i - 1].name .. "»", Color3.fromRGB(255, 200, 90))
+		local tabInfo
+		for _, tb in ipairs(SHOP_TABS) do
+			if tb.id == shopTab then tabInfo = tb end
+		end
+		sub.Text = tabInfo.sub
+		-- вкладки
+		local tabs = Instance.new("Frame")
+		tabs.BackgroundTransparency = 1
+		tabs.Size = UDim2.new(1, 0, 0.12, 0)
+		tabs.ZIndex = 23
+		tabs.Parent = body
+		grid(tabs, UDim2.new(0.25, 0, 0.9, 0), UDim2.new(0.02, 0, 0, 0), 3)
+		for k, tb in ipairs(SHOP_TABS) do
+			local b = smallButton(tabs, tb.icon .. " " .. tb.name, tb.id == shopTab and tb.color or tb.color:Lerp(Color3.fromRGB(40, 36, 60), 0.65), UDim2.new(), UDim2.new())
+			b.LayoutOrder = k
+			if tb.id == shopTab then outline(b, 4, Color3.fromRGB(255, 245, 160)) end
+			b.MouseButton1Click:Connect(function()
+				if shopTab ~= tb.id then
+					shopTab = tb.id
+					renderShop()
+				end
+			end)
+		end
+		local area = Instance.new("Frame")
+		area.BackgroundTransparency = 1
+		area.Position = UDim2.new(0, 0, 0.15, 0)
+		area.Size = UDim2.new(1, 0, 0.85, 0)
+		area.ZIndex = 23
+		area.Parent = body
+		if shopTab == "weapon" then
+			local owned = csvSet("PicksOwned")
+			local equipped = player:GetAttribute("PickEquipped") or 1
+			grid(area, UDim2.new(0.155, 0, 0.46, 0), UDim2.new(0.012, 0, 0.04, 0), 6)
+			for i, pick in ipairs(catalog.picks) do
+				local has = owned[tostring(i)] == true
+				local unlocked = i == 1 or owned[tostring(i - 1)] == true
+				local card = panel(area, { LayoutOrder = i }, has and Color3.fromRGB(70, 110, 80) or Color3.fromRGB(60, 54, 95))
+				local ic = pickIcon(card, pick, not has and not unlocked)
+				ic.Position = UDim2.new(0.5, 0, 0.25, 0)
+				ic.Size = UDim2.new(0.95, 0, 0.44, 0)
+				cardText(card, pick.name, 0.47, 0.12, pick.color:Lerp(Color3.new(1, 1, 1), 0.45))
+				cardText(card, "⚔ Урон " .. fmt(pick.power), 0.61, 0.11, Color3.fromRGB(170, 220, 255))
+				if has and equipped == i then
+					cardButton(card, "В РУКАХ", Color3.fromRGB(120, 120, 135))
+				elseif has then
+					cardButton(card, "ВЗЯТЬ", Color3.fromRGB(60, 150, 255), function() R.EquipPick:FireServer(i) end)
+				elseif unlocked then
+					priceButton(card, pick.price, function() R.BuyPick:FireServer(i) end)
+				else
+					cardButton(card, "🔒 $" .. fmt(pick.price), Color3.fromRGB(90, 85, 110), function()
+						showNote("Сначала купи «" .. catalog.picks[i - 1].name .. "»", Color3.fromRGB(255, 200, 90))
+					end)
+				end
+			end
+		elseif shopTab == "rope" then
+			local owned = player:GetAttribute("RopeOwned") or 1
+			local eq = player:GetAttribute("RopeEquipped") or 1
+			local S = speed.Value
+			grid(area, UDim2.new(0.185, 0, 0.46, 0), UDim2.new(0.012, 0, 0.04, 0), 5)
+			for i, rope in ipairs(catalog.ropes) do
+				local has = i <= owned
+				local card = panel(area, { LayoutOrder = i }, has and Color3.fromRGB(60, 95, 130) or Color3.fromRGB(60, 54, 95))
+				local f = itemIcon(card, "🪢", rope.color, not has and i > owned + 1)
+				if rope.rainbow then
+					local g = Instance.new("UIGradient")
+					g.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(90, 255, 120)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 110, 255)) })
+					g.Parent = f
+				end
+				cardText(card, rope.name, 0.5, 0.11, rope.color:Lerp(Color3.new(1, 1, 1), 0.5))
+				cardText(card, "🛡 держит " .. fmt(rope.limit), 0.615, 0.075, Color3.fromRGB(170, 220, 255))
+				cardText(card, "🎯 чучело +" .. fmt(rope.train), 0.69, 0.065, Color3.fromRGB(255, 230, 150))
+				if has and eq == i then
+					cardButton(card, "В РУКАХ", Color3.fromRGB(120, 120, 135))
+				elseif has then
+					cardButton(card, "ВЗЯТЬ", Color3.fromRGB(60, 150, 255), function() R.EquipRope:FireServer(i) end)
+				elseif i == owned + 1 then
+					priceButton(card, rope.price, function() R.BuyRope:FireServer(i) end)
+				else
+					cardButton(card, "🔒 $" .. fmt(rope.price), Color3.fromRGB(90, 85, 110), function()
+						showNote("Сначала купи «" .. catalog.ropes[i - 1].name .. "»", Color3.fromRGB(255, 200, 90))
+					end)
+				end
+			end
+			sub.Text = "💪 Твоя сила броска " .. fmt(S) .. "  •  «" .. catalog.ropes[eq].name .. "» держит " .. fmt(catalog.ropes[eq].limit) .. ". Бросишь сильнее — трос порвётся!"
+		else
+			local counts = {}
+			for c in string.gmatch(player:GetAttribute("Baits") or "", "[^,]+") do table.insert(counts, tonumber(c) or 0) end
+			local sel = player:GetAttribute("BaitSel") or 1
+			grid(area, UDim2.new(0.23, 0, 0.46, 0), UDim2.new(0.015, 0, 0.04, 0), 4)
+			for i, bait in ipairs(catalog.baits) do
+				local n = counts[i] or 0
+				local card = panel(area, { LayoutOrder = i }, (i == sel and n > 0) and Color3.fromRGB(70, 115, 70) or Color3.fromRGB(60, 54, 95))
+				if i == sel then outline(card, 4, Color3.fromRGB(255, 235, 80)) end
+				itemIcon(card, bait.icon, bait.color, false)
+				cardText(card, bait.name, 0.5, 0.11, bait.color:Lerp(Color3.new(1, 1, 1), 0.4))
+				cardText(card, "🍀 удача ×" .. bait.luck .. "   •   есть: " .. n, 0.62, 0.075, Color3.fromRGB(170, 255, 170))
+				local buy = priceButton(card, bait.price * catalog.baitPack, function() R.BuyBait:FireServer(i) end, catalog.baitPack .. " шт • $" .. fmt(bait.price * catalog.baitPack))
+				buy.Size = UDim2.new(0.56, 0, 0.18, 0)
+				local pick = smallButton(card, i == sel and "✓" or "ВЫБРАТЬ", i == sel and Color3.fromRGB(255, 200, 40) or Color3.fromRGB(60, 150, 255), UDim2.new(0.66, 0, 0.77, 0), UDim2.new(0.28, 0, 0.18, 0))
+				pick.MouseButton1Click:Connect(function()
+					if n <= 0 then showNote("Сначала купи эту приманку", Color3.fromRGB(255, 200, 90)) return end
+					R.SelectBait:FireServer(i)
 				end)
 			end
 		end
 	end
-	local function openShop()
-		openMenu("shop", "МАГАЗИН КИРОК", Color3.fromRGB(255, 185, 40), "Сила удара = сила кирки. Кирки покупаются по порядку.")
+	local function openShop(tab)
+		if tab then shopTab = tab end
+		openMenu("shop", "МАГАЗИН", Color3.fromRGB(255, 185, 40), "")
 		renderShop()
 	end
 	refreshers.shop = renderShop
@@ -2219,7 +2326,7 @@ do
 		label(big, { Text = b.icon .. " " .. b.name, Size = UDim2.new(0.5, 0, 0.32, 0), Position = UDim2.new(0.04, 0, 0.08, 0), ZIndex = 24, TextXAlignment = Enum.TextXAlignment.Left })
 		eventTimer = label(big, { Text = "", Size = UDim2.new(0.4, 0, 0.3, 0), Position = UDim2.new(0.56, 0, 0.09, 0), ZIndex = 24, TextColor3 = Color3.fromRGB(255, 235, 120), TextXAlignment = Enum.TextXAlignment.Right })
 		label(big, { Text = "Яйцо локации: " .. egg.name .. "  •  прочность " .. fmt(egg.hp), Size = UDim2.new(0.92, 0, 0.2, 0), Position = UDim2.new(0.04, 0, 0.47, 0), ZIndex = 24, TextXAlignment = Enum.TextXAlignment.Left })
-		label(big, { Text = "Страж бегает со скоростью " .. egg.guardianSpeed .. " • Золотое яйцо есть всегда", Size = UDim2.new(0.92, 0, 0.17, 0), Position = UDim2.new(0.04, 0, 0.73, 0), ZIndex = 24, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(255, 225, 140) })
+		label(big, { Text = "Питомцы этой локации бегают в низине • иногда выбегает золотой", Size = UDim2.new(0.92, 0, 0.17, 0), Position = UDim2.new(0.04, 0, 0.73, 0), ZIndex = 24, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(255, 225, 140) })
 		local row = Instance.new("Frame")
 		row.BackgroundTransparency = 1
 		row.Position = UDim2.new(0, 0, 0.4, 0)
@@ -2247,11 +2354,13 @@ do
 		if current == kind then closeMenu() else opener() end
 	end
 	indexBtn.MouseButton1Click:Connect(function() toggle("index", openIndex) end)
-	shopBtn.MouseButton1Click:Connect(function() toggle("shop", openShop) end)
+	shopBtn.MouseButton1Click:Connect(function() toggle("shop", function() openShop() end) end)
 	petsBtn.MouseButton1Click:Connect(function() toggle("pets", openPets) end)
 	eventBtn.MouseButton1Click:Connect(function() toggle("event", openEvent) end)
 	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
-		if prompt.Name == "ShopPrompt" then openShop()
+		if prompt.Name == "ShopPrompt" then openShop("weapon")
+		elseif prompt.Name == "RopePrompt" then openShop("rope")
+		elseif prompt.Name == "BaitPrompt" then openShop("bait")
 		elseif prompt.Name == "IndexPrompt" then openIndex() end
 	end)
 	local function refreshIf(kind)
@@ -2261,6 +2370,9 @@ do
 	end
 	player:GetAttributeChangedSignal("PicksOwned"):Connect(refreshIf("shop"))
 	player:GetAttributeChangedSignal("PickEquipped"):Connect(refreshIf("shop"))
+	for _, attr in ipairs({ "RopeOwned", "RopeEquipped", "Baits", "BaitSel" }) do
+		player:GetAttributeChangedSignal(attr):Connect(refreshIf("shop"))
+	end
 	player:GetAttributeChangedSignal("Found"):Connect(refreshIf("index"))
 	player:GetAttributeChangedSignal("PetList"):Connect(refreshIf("pets"))
 	workspace:GetAttributeChangedSignal("Biome"):Connect(refreshIf("event"))
@@ -2272,133 +2384,14 @@ do
 		for i, pick in ipairs(catalog.picks) do
 			if not owned[tostring(i)] and money.Value >= pick.price then n = i end
 		end
+		-- следующий трос тоже считается
+		local nextRope = catalog.ropes[(player:GetAttribute("RopeOwned") or 1) + 1]
+		if nextRope and money.Value >= nextRope.price then n = n + 100 end
 		if n ~= lastAffordable then
 			lastAffordable = n
 			if current == "shop" then renderShop() end
 		end
 	end)
-
-	-------------------------------------------------------------------
-	-- ТРЕНИРОВКА НА БЕГОВОЙ ДОРОЖКЕ: авто-бег, панель, линии скорости, пот, пыль
-	-------------------------------------------------------------------
-	do
-	local train = Instance.new("Frame")
-	train.AnchorPoint = Vector2.new(0.5, 0)
-	train.Position = UDim2.new(0.5, 0, 0.1, 0)
-	train.Size = UDim2.new(0.3, 0, 0.11, 0)
-	train.BackgroundTransparency = 1
-	train.Visible = false
-	train.Parent = gui
-	local trainScale = withScale(train)
-	-- объёмная панель в стиле кнопок HUD
-	local trainFace = HUD.chunky(train, Color3.fromRGB(255, 145, 30), UDim.new(0.25, 0), 0.1)
-	HUD.thin(label(trainFace, { Text = "🏃 ТРЕНИРОВКА СКОРОСТИ", Size = UDim2.new(0.9, 0, 0.36, 0), Position = UDim2.new(0.05, 0, 0.08, 0), ZIndex = 4 }), 2.5)
-	local trainSub = HUD.thin(label(trainFace, { Text = "", Size = UDim2.new(0.9, 0, 0.22, 0), Position = UDim2.new(0.05, 0, 0.46, 0), TextColor3 = Color3.fromRGB(255, 250, 200), ZIndex = 4 }))
-	local tBack = Instance.new("Frame")
-	tBack.Position = UDim2.new(0.06, 0, 0.73, 0)
-	tBack.Size = UDim2.new(0.88, 0, 0.15, 0)
-	tBack.BackgroundColor3 = Color3.fromRGB(40, 30, 20)
-	tBack.ZIndex = 4
-	corner(tBack)
-	outline(tBack, 2)
-	tBack.Parent = trainFace
-	local tFill = Instance.new("Frame")
-	tFill.Size = UDim2.new(0, 0, 1, 0)
-	tFill.BackgroundColor3 = Color3.fromRGB(120, 255, 120)
-	tFill.ZIndex = 5
-	corner(tFill)
-	vgrad(tFill, Color3.new(1, 1, 1), Color3.fromRGB(170, 210, 170))
-	tFill.Parent = tBack
-	-- линии скорости по краям экрана
-	local streaks = {}
-	for k = 1, 14 do
-		local s = Instance.new("Frame")
-		s.BackgroundColor3 = Color3.new(1, 1, 1)
-		s.BorderSizePixel = 0
-		s.AnchorPoint = Vector2.new(0.5, 0.5)
-		s.Visible = false
-		s.Parent = gui
-		streaks[k] = { f = s, side = (k % 2 == 0) and 1 or -1, y = math.random(), p = math.random(), sp = 1.5 + math.random() * 1.5 }
-	end
-	local training, trainStart, lastGain, lastSweat, lastDust = nil, 0, 0, 0, 0
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	RunService:BindToRenderStep("EggTreadmill", Enum.RenderPriority.Character.Value + 1, function()
-		local char = player.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		local belt = nil
-		if root and hum and hum.Health > 0 and not carryDeadline then
-			params.FilterDescendantsInstances = { char, FX }
-			local res = workspace:Raycast(root.Position, Vector3.new(0, -7, 0), params)
-			if res and res.Instance.Name == "MillBelt" then belt = res.Instance end
-		end
-		if belt and hum.MoveDirection.Magnitude < 0.1 then
-			-- стоишь на дорожке — персонаж сам бежит вперёд (лента тянет назад)
-			hum:Move(belt.CFrame.LookVector, false)
-		end
-		if belt and not training then
-			trainStart = os.clock()
-			train.Visible = true
-			bounce(trainScale, 1.5)
-			trainSub.Text = "Беги! Скорость растёт каждую секунду"
-			TweenService:Create(camera, TweenInfo.new(0.5), { FieldOfView = 80 }):Play()
-		elseif not belt and training then
-			train.Visible = false
-			for _, s in ipairs(streaks) do s.f.Visible = false end
-			if not carryDeadline then TweenService:Create(camera, TweenInfo.new(0.5), { FieldOfView = 70 }):Play() end
-		end
-		training = belt
-		UI.training = belt
-	end)
-	R.Gain.OnClientEvent:Connect(function(amount)
-		lastGain = amount
-		if training then
-			trainSub.Text = "+" .. amount .. " скорости в секунду  •  всего " .. fmt(speed.Value)
-			bounce(trainScale, 1.12)
-			tFill.Size = UDim2.new(0, 0, 1, 0)
-		end
-	end)
-	UI.updateTraining = function(dt, t)
-		if not training then return end
-		local char = player.Character
-		local headPart = char and char:FindFirstChild("Head")
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		-- полоска заполняется за секунду (каждую секунду сервер даёт скорость)
-		local phase = (t - trainStart) % 1
-		tFill.Size = UDim2.new(phase, 0, 1, 0)
-		train.Rotation = math.sin(t * 14) * 1.5
-		for _, s in ipairs(streaks) do
-			s.p = s.p + dt * s.sp
-			if s.p > 1 then
-				s.p = 0
-				s.y = math.random()
-			end
-			local x = 0.5 + s.side * (0.3 + s.p * 0.25)
-			s.f.Visible = true
-			s.f.Position = UDim2.new(x, 0, 0.15 + s.y * 0.7, 0)
-			s.f.Size = UDim2.new(0.06 + s.p * 0.08, 0, 0, 3)
-			s.f.BackgroundTransparency = 0.35 + s.p * 0.6
-		end
-		-- капельки пота
-		if headPart and t - lastSweat > 0.35 then
-			lastSweat = t
-			local drop = fxPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.35, 0.35, 0.35), Color = Color3.fromRGB(140, 210, 255), Material = Enum.Material.Glass, Transparency = 0.2,
-				CFrame = headPart.CFrame * CFrame.new((math.random() - 0.5) * 1.4, 0.6, 0) })
-			TweenService:Create(drop, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ CFrame = drop.CFrame * CFrame.new((math.random() - 0.5) * 2, 1.2, 1.5), Transparency = 1 }):Play()
-			Debris:AddItem(drop, 0.7)
-		end
-		-- пыль из-под ног
-		if root and t - lastDust > 0.12 then
-			lastDust = t
-			local puff = fxPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.8, 0.8, 0.8), Color = Color3.fromRGB(235, 230, 220), Transparency = 0.3,
-				CFrame = root.CFrame * CFrame.new((math.random() - 0.5) * 1.2, -2.6, 1.2) })
-			TweenService:Create(puff, TweenInfo.new(0.5), { Size = Vector3.new(2.2, 2.2, 2.2), Transparency = 1, CFrame = puff.CFrame * CFrame.new(0, 0.6, 2.5) }):Play()
-			Debris:AddItem(puff, 0.55)
-		end
-	end
-	end
 
 	-------------------------------------------------------------------
 	-- БАННЕР «НОВАЯ ЛОКАЦИЯ»: выезжает сверху, значок крутится, конфетти цветов локации
@@ -2468,7 +2461,6 @@ do
 	-- ОТТЕНОК ЛОКАЦИИ, СТРЕЛКА, ПОДСКАЗКИ, ТАЙМЕР
 	-------------------------------------------------------------------
 	do
-	local training = nil
 	local tint = Instance.new("ColorCorrectionEffect")
 	tint.Name = "BiomeTint"
 	tint.Parent = game:GetService("Lighting")
@@ -2491,8 +2483,6 @@ do
 	end)
 	local hintTimer, lastHint = 0, ""
 	UI.update = function(dt, t)
-		UI.updateTraining(dt, t)
-		training = UI.training
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		local inZone = root and root.Position.Z > (workspace:GetAttribute("GateZ") or 66)
@@ -2509,14 +2499,14 @@ do
 		badgeText.Text = mmss(left)
 		badge.BackgroundColor3 = (left < 30 and (t % 0.6) < 0.3) and Color3.fromRGB(255, 200, 40) or Color3.fromRGB(235, 50, 60)
 		if current == "event" and eventTimer then eventTimer.Text = "⏱ " .. mmss(left) end
-		-- можно купить кирку — на кнопке магазина мигает «!»
+		-- можно купить оружие или трос — на кнопке магазина мигает «!»
 		shopDot.Visible = lastAffordable > 0
 		if shopDot.Visible then
 			shopDot.Rotation = math.sin(t * 6) * 12
 			shopSub.Text = "можно купить!"
 			shopSub.TextColor3 = Color3.fromRGB(150, 255, 140)
 		else
-			shopSub.Text = "кирки и сила"
+			shopSub.Text = "оружие, тросы"
 			shopSub.TextColor3 = Color3.fromRGB(255, 245, 190)
 		end
 		-- подсказка
@@ -2525,10 +2515,10 @@ do
 			hintTimer = 0.4
 			local text
 			if carryDeadline then text = nil
-			elseif training then text = "Бегай на дорожке — качай скорость!"
-			elseif inZone then text = "Ударьте по яйцу!"
-			elseif lastAffordable > 0 then text = "Купи новую кирку в магазине!"
-			elseif (player:GetAttribute("PetCount") or 0) == 0 then text = "Иди по стрелке ▼ в локацию"
+			elseif UI.hintOverride then text = UI.hintOverride
+			elseif inZone then text = "Оглуши питомца оружием ⚔ и лови тросом 🪢"
+			elseif lastAffordable > 0 then text = "В магазине можно купить новое оружие или трос!"
+			elseif (player:GetAttribute("PetCount") or 0) == 0 then text = "Кидай трос в чучело 🎯, потом спускайся по стрелке ▼"
 			else text = "Локация: " .. (catalog.biomes[bi] and catalog.biomes[bi].name or "") .. " • новое яйцо!" end
 			hint.Visible = text ~= nil
 			if text and text ~= lastHint then
@@ -2542,21 +2532,24 @@ do
 end
 
 ---------------------------------------------------------------------
--- ПРОДАВЕЦ, ОРЕОЛ ЯИЦ, НОВАЯ КИРКА
+-- ПРОДАВЦЫ, ОРЕОЛ ЯИЦ, ПОКУПКИ
 ---------------------------------------------------------------------
-local keeperArm, keeperArmBase, keeperWave
-task.spawn(function()
-	local shop = world:WaitForChild("PickaxeShop", 30)
-	local keeper = shop and shop:WaitForChild("Shopkeeper", 30)
-	local arm = keeper and keeper:WaitForChild("RightArm", 10)
-	if not arm then return end
-	task.wait(1)
-	local list = {}
-	for _, p in ipairs(keeper:GetDescendants()) do
-		if p:IsA("BasePart") and p:GetAttribute("Wave") then table.insert(list, { part = p, base = p.CFrame }) end
-	end
-	keeperArm, keeperArmBase, keeperWave = arm, arm.CFrame, list
-end)
+-- три продавца (оружие, тросы, приманки) по очереди машут руками
+local keepers = {}
+for k, shopName in ipairs({ "WeaponShop", "RopeShop", "BaitShop" }) do
+	task.spawn(function()
+		local shop = world:WaitForChild(shopName, 30)
+		local keeper = shop and shop:WaitForChild("Shopkeeper", 30)
+		local arm = keeper and keeper:WaitForChild("RightArm", 10)
+		if not arm then return end
+		task.wait(1)
+		local list = {}
+		for _, p in ipairs(keeper:GetDescendants()) do
+			if p:IsA("BasePart") and p:GetAttribute("Wave") then table.insert(list, { part = p, base = p.CFrame }) end
+		end
+		table.insert(keepers, { base = arm.CFrame, wave = list, offset = k * 1.3 })
+	end)
+end
 
 -- гирлянды на обрывах спавна мигают «бегущим огоньком»
 task.spawn(function()
@@ -2592,18 +2585,668 @@ task.spawn(function()
 	end
 end)
 
-R.Upgraded.OnClientEvent:Connect(function(newPower)
+R.Upgraded.OnClientEvent:Connect(function(value, index, kind)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if root then
-		popup3D(root.Position + Vector3.new(0, 4, 0), "НОВАЯ КИРКА! Сила " .. fmt(newPower), Color3.fromRGB(120, 220, 255), 230, 5, 1.4)
+		local text, color = "НОВОЕ ОРУЖИЕ! Урон " .. fmt(value), Color3.fromRGB(120, 220, 255)
+		if kind == "rope" then
+			text, color = "НОВЫЙ ТРОС! Держит " .. fmt(value), Color3.fromRGB(255, 220, 120)
+		elseif kind == "bait" then
+			text, color = "ПРИМАНКИ КУПЛЕНЫ! Удача ×" .. tostring(value), Color3.fromRGB(150, 255, 140)
+		end
+		popup3D(root.Position + Vector3.new(0, 4, 0), text, color, 230, 5, 1.4)
 		debrisBurst(root.Position + Vector3.new(0, 2, 0), Color3.fromRGB(255, 220, 80), 14, 22, 0.5)
 		local ring = fxPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 2, 2), CFrame = CFrame.new(root.Position - Vector3.new(0, 2.8, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = Color3.fromRGB(120, 220, 255), Material = Enum.Material.Neon })
+			Color = color, Material = Enum.Material.Neon })
 		TweenService:Create(ring, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.3, 18, 18), Transparency = 1 }):Play()
 		Debris:AddItem(ring, 0.7)
 	end
 	playSound(SND_PING, 0.6, 1.3)
 end)
+
+---------------------------------------------------------------------
+-- ЛОВЛЯ ПИТОМЦЕВ (v15): дикие питомцы в низине, шкала броска, верёвка, перетягивание, чучела
+---------------------------------------------------------------------
+local CATCH = { wild = {}, dummies = {}, ropes = {}, LASSO_RANGE = 46 }
+do
+	local UIS = game:GetService("UserInputService")
+	local wildFolder = world:WaitForChild("WildPets", 30)
+	local YELLOW = Color3.fromRGB(255, 225, 60)
+
+	-- дикие питомцы: сервер шлёт позицию 10 раз в секунду, а здесь модель плавно бежит,
+	-- подпрыгивает, машет лапами и хвостом; оглушённый лежит на боку, над ним кружат звёздочки
+	local function trackWild(model)
+		if not model:IsA("Model") then return end
+		task.wait()
+		if not model.Parent then return end
+		local pivot = model:GetPivot()
+		local parts = {}
+		for _, part in ipairs(model:GetDescendants()) do
+			if part:IsA("BasePart") then
+				table.insert(parts, { p = part, off = pivot:ToObjectSpace(part.CFrame), kind = part.Name, swing = part:GetAttribute("Swing") or 0, h = part.Size.Y })
+			end
+		end
+		local _, yaw = pivot:ToOrientation()
+		CATCH.wild[model] = { model = model, pos = pivot.Position, yaw = yaw, parts = parts, phase = math.random() * 6, scale = model:GetAttribute("Scale") or 1,
+			stars = {}, flash = 0, lastState = model:GetAttribute("State") }
+	end
+	local function untrack(model)
+		local a = CATCH.wild[model]
+		if a then
+			for _, s in ipairs(a.stars) do s:Destroy() end
+			CATCH.wild[model] = nil
+		end
+	end
+	if wildFolder then
+		for _, m in ipairs(wildFolder:GetChildren()) do task.spawn(trackWild, m) end
+		wildFolder.ChildAdded:Connect(trackWild)
+		wildFolder.ChildRemoved:Connect(untrack)
+	end
+
+	local function setStars(a, on)
+		if on and #a.stars == 0 then
+			for k = 1, 4 do
+				a.stars[k] = fxPart({ Shape = (k % 2 == 0) and Enum.PartType.Ball or Enum.PartType.Block, Size = Vector3.new(0.55, 0.55, 0.55), Color = YELLOW, Material = Enum.Material.Neon })
+			end
+		elseif not on and #a.stars > 0 then
+			for _, s in ipairs(a.stars) do s:Destroy() end
+			a.stars = {}
+		end
+	end
+
+	local function updateWild(a, dt, t)
+		local model = a.model
+		local target = model:GetAttribute("Pos")
+		local wantYaw = model:GetAttribute("Yaw") or a.yaw
+		local st = model:GetAttribute("State") or "walk"
+		if target then
+			local before = a.pos
+			a.pos = a.pos:Lerp(target, math.min(1, dt * 10))
+			a.speed = (Vector3.new(a.pos.X - before.X, 0, a.pos.Z - before.Z)).Magnitude / math.max(dt, 1e-3)
+		end
+		local diff = (wantYaw - a.yaw + math.pi) % (math.pi * 2) - math.pi
+		a.yaw = a.yaw + diff * math.min(1, dt * 10)
+		if st ~= a.lastState then
+			a.lastState = st
+			if st == "stun" then
+				debrisBurst(a.pos + Vector3.new(0, 1.5, 0), YELLOW, 10, 18, 0.4)
+				popup3D(a.pos + Vector3.new(0, 4 * a.scale, 0), "💫 ОГЛУШЁН!", YELLOW, 170, 3, 1.2)
+			elseif st == "flee" then
+				popup3D(a.pos + Vector3.new(0, 4 * a.scale, 0), "!", Color3.fromRGB(255, 90, 90), 120, 2, 0.6)
+			elseif st == "eat" then
+				popup3D(a.pos + Vector3.new(0, 4 * a.scale, 0), "😋", Color3.new(1, 1, 1), 110, 2, 0.8)
+			end
+		end
+		local moving = (a.speed or 0) > 1
+		local rate = (st == "flee") and 16 or ((st == "lure") and 13 or 9)
+		if moving then a.phase = a.phase + dt * rate end
+		local hop = moving and math.abs(math.sin(a.phase)) * (st == "flee" and 0.7 or 0.4) * a.scale or 0
+		local extra = CFrame.new()
+		local downY = 0
+		if st == "stun" then
+			-- лежит на боку и чуть подрагивает
+			extra = CFrame.Angles(0, 0, math.rad(82) + math.sin(t * 9) * 0.04)
+			downY = -0.7 * a.scale
+		elseif st == "tug" then
+			-- упирается назад и трясётся
+			extra = CFrame.Angles(math.rad(-18) + math.sin(t * 30) * 0.06, 0, math.sin(t * 24) * 0.08)
+		elseif st == "eat" then
+			extra = CFrame.Angles(math.rad(14) + math.sin(t * 12) * 0.12, 0, 0)
+		elseif moving then
+			extra = CFrame.Angles(0, 0, math.sin(a.phase) * 0.07)
+		end
+		a.flash = math.max(0, a.flash - dt * 4)
+		local shake = a.flash > 0 and CFrame.new((math.random() - 0.5) * a.flash * 0.6, 0, (math.random() - 0.5) * a.flash * 0.6) or CFrame.new()
+		local pivot = CFrame.new(a.pos + Vector3.new(0, hop + downY, 0)) * shake * CFrame.Angles(0, a.yaw, 0) * extra
+		local legSwing = moving and math.sin(a.phase) * 0.8 or 0
+		local wag = math.sin(t * (moving and 16 or 6)) * 0.5
+		for _, info in ipairs(a.parts) do
+			if info.kind == "Leg" then
+				local half = info.h / 2
+				info.p.CFrame = pivot * info.off * CFrame.new(0, half, 0) * CFrame.Angles(legSwing * info.swing, 0, 0) * CFrame.new(0, -half, 0)
+			elseif info.kind == "Tail" then
+				info.p.CFrame = pivot * info.off * CFrame.Angles(0, wag, 0)
+			else
+				info.p.CFrame = pivot * info.off
+			end
+		end
+		setStars(a, st == "stun")
+		for k, s in ipairs(a.stars) do
+			local ang = t * 4 + k * math.pi / 2
+			s.CFrame = CFrame.new(a.pos + Vector3.new(math.cos(ang) * 1.6 * a.scale, 1.6 * a.scale + math.sin(t * 6 + k) * 0.2, math.sin(ang) * 1.6 * a.scale)) * CFrame.Angles(t * 3, t * 2, 0)
+		end
+	end
+
+	-- удар оружием по питомцу или Стражу
+	R.PetHit.OnClientEvent:Connect(function(target, dmg, kind)
+		if not target then return end
+		if kind == "guard" then
+			local pos = target.Position
+			popup3D(pos + Vector3.new(0, 9, 0), "💫 СТРАЖ ОГЛУШЁН!", YELLOW, 220, 4, 1.4)
+			debrisBurst(pos + Vector3.new(0, 5, 0), YELLOW, 16, 26, 0.6)
+			playSound(SND_HIT, 0.8, 0.7)
+			return
+		end
+		local a = CATCH.wild[target]
+		if not a then return end
+		a.flash = 1
+		popup3D(a.pos + Vector3.new((math.random() - 0.5) * 2, 3.2 * a.scale, 0), "-" .. fmt(dmg), Color3.fromRGB(255, 90, 80), 140, 3, 0.8)
+		debrisBurst(a.pos + Vector3.new(0, 1, 0), Color3.fromRGB(255, 255, 255), 5, 14, 0.35)
+		playSound(SND_HIT, 0.5, 1.2)
+	end)
+
+	-- чучела для тренировки силы броска
+	local function addDummy(m)
+		if m:IsA("Model") and m:GetAttribute("Dummy") and not CATCH.dummies[m] then
+			task.wait()
+			-- подставка стоит, всё остальное качается вокруг её верха
+			local baseP = m:FindFirstChild("DummyBase")
+			local base = baseP and (baseP.CFrame * CFrame.new(0, baseP.Size.Y / 2, 0)) or m:GetPivot()
+			local parts = {}
+			for _, p in ipairs(m:GetDescendants()) do
+				if p:IsA("BasePart") and p ~= baseP and p.Name ~= "DummyRing" then table.insert(parts, { p = p, off = base:ToObjectSpace(p.CFrame) }) end
+			end
+			CATCH.dummies[m] = { model = m, parts = parts, pivot = m:GetPivot(), base = base, wob = 0, phase = 0 }
+		end
+	end
+	for _, d in ipairs(world:GetDescendants()) do
+		if d:IsA("Model") and d:GetAttribute("Dummy") then task.spawn(addDummy, d) end
+	end
+
+	local function findTarget(root)
+		local best, bestD, kind = nil, CATCH.LASSO_RANGE + 4, nil
+		for model, a in pairs(CATCH.wild) do
+			if model:GetAttribute("State") == "stun" then
+				local d = (a.pos - root.Position).Magnitude
+				if d < bestD then best, bestD, kind = model, d, "pet" end
+			end
+		end
+		if best then return best, kind end
+		bestD = CATCH.LASSO_RANGE
+		for model, d in pairs(CATCH.dummies) do
+			local dist = (d.pivot.Position - root.Position).Magnitude
+			if dist < bestD then best, bestD, kind = model, dist, "dummy" end
+		end
+		if best then return best, kind end
+		-- не оглушённый питомец рядом — тоже цель (сервер скажет «сначала оглуши»)
+		bestD = CATCH.LASSO_RANGE
+		for model, a in pairs(CATCH.wild) do
+			local d = (a.pos - root.Position).Magnitude
+			if d < bestD then best, bestD, kind = model, d, "pet" end
+		end
+		return best, kind
+	end
+
+	-------------------------------------------------------------------
+	-- ВЕРЁВКА: петля летит из руки к цели, за ней тянется луч-канат
+	-------------------------------------------------------------------
+	local function handOf(p)
+		local char = p.Character
+		if not char then return nil end
+		local tool = char:FindFirstChild("Трос")
+		return (tool and tool:FindFirstChild("Handle")) or char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm") or char:FindFirstChild("HumanoidRootPart")
+	end
+	local function ropeColor(p)
+		local idx = p:GetAttribute("RopeEquipped") or 1
+		local rope = UI.catalog and UI.catalog.ropes and UI.catalog.ropes[idx]
+		return rope and rope.color or Color3.fromRGB(190, 150, 90), rope and (rope.glow or rope.rainbow)
+	end
+	local function clearRope(p)
+		local r = CATCH.ropes[p]
+		if r then
+			for _, obj in ipairs(r.objs) do obj:Destroy() end
+			CATCH.ropes[p] = nil
+		end
+	end
+	local function makeRope(p, targetPart, outcome)
+		clearRope(p)
+		local hand = handOf(p)
+		if not hand or not targetPart then return end
+		local color, glow = ropeColor(p)
+		local a0 = Instance.new("Attachment")
+		a0.Parent = hand
+		local loop = fxPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.35, 2.6, 2.6), Color = color, Material = glow and Enum.Material.Neon or Enum.Material.Fabric,
+			CFrame = hand.CFrame })
+		local hole = fxPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 1.9, 1.9), Color = Color3.fromRGB(40, 35, 30), Transparency = 0.6, CFrame = hand.CFrame })
+		local a1 = Instance.new("Attachment")
+		a1.Parent = loop
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = a0
+		beam.Attachment1 = a1
+		beam.Width0 = 0.32
+		beam.Width1 = 0.32
+		beam.Segments = 16
+		beam.FaceCamera = true
+		beam.Color = ColorSequence.new(color)
+		beam.LightEmission = glow and 1 or 0.1
+		beam.LightInfluence = glow and 0 or 1
+		beam.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		beam.TextureMode = Enum.TextureMode.Wrap
+		beam.TextureLength = 1.2
+		beam.TextureSpeed = 0
+		beam.Transparency = NumberSequence.new(0)
+		beam.Parent = loop
+		local r = { objs = { a0, loop, hole }, loop = loop, hole = hole, beam = beam, hand = hand, target = targetPart, outcome = outcome, t = 0, fly = 0.32,
+			from = hand.Position, keep = outcome == "catch" or outcome == "hit", life = (outcome == "catch") and 60 or 0.9 }
+		-- недолёт — петля падает на полпути; рвётся — долетает и лопается
+		if outcome == "short" or outcome == "miss" then
+			local tp = targetPart.Position
+			r.dest = hand.Position:Lerp(tp, outcome == "short" and 0.55 or 1.15) - Vector3.new(0, outcome == "short" and 3 or 0, 0)
+		end
+		CATCH.ropes[p] = r
+		if p == player then playSound(SND_TICK, 0.7, 0.7) end
+	end
+	local function snapFx(r)
+		local pos = r.loop.Position
+		debrisBurst(pos, r.loop.Color, 12, 26, 0.45)
+		popup3D(pos + Vector3.new(0, 2.5, 0), "ТРОС ПОРВАЛСЯ!", Color3.fromRGB(255, 80, 70), 190, 3, 1)
+		playSound(SND_OOF, 0.5, 1.3)
+	end
+	local function updateRopes(dt, t)
+		for p, r in pairs(CATCH.ropes) do
+			r.t = r.t + dt
+			if not r.hand.Parent or not r.target.Parent then
+				clearRope(p)
+			else
+				local k = math.min(1, r.t / r.fly)
+				local dest = r.dest or (r.target.Position + Vector3.new(0, 0.5, 0))
+				-- петля летит по дуге и крутится
+				local pos = r.from:Lerp(dest, k) + Vector3.new(0, math.sin(k * math.pi) * 4, 0)
+				if k >= 1 and r.keep then
+					-- петля на цели: затягивается и сидит на шее
+					local tight = math.max(0.55, 1 - (r.t - r.fly) * 2)
+					r.loop.Size = Vector3.new(0.35, 2.6 * tight, 2.6 * tight)
+					r.hole.Size = Vector3.new(0.4, 1.9 * tight, 1.9 * tight)
+					pos = r.target.Position + Vector3.new(0, 0.6, 0)
+					r.loop.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+					-- при перетягивании канат натянут и подрагивает
+					r.beam.CurveSize0 = (r.outcome == "catch") and math.sin(t * 25) * 0.25 or 0
+					r.beam.CurveSize1 = 0
+					if r.outcome == "hit" and r.t > r.fly + 0.5 then clearRope(p) end
+				else
+					r.loop.CFrame = CFrame.new(pos) * CFrame.Angles(0, t * 14, math.rad(90) - (1 - k) * 0.8)
+					r.beam.CurveSize0 = (1 - k) * 3
+					r.beam.CurveSize1 = -(1 - k) * 2
+					if k >= 1 and not r.done then
+						r.done = true
+						if r.outcome == "snap" then
+							snapFx(r)
+							clearRope(p)
+						elseif r.outcome == "short" or r.outcome == "miss" then
+							popup3D(dest + Vector3.new(0, 2.5, 0), r.outcome == "short" and "НЕ ДОЛЕТЕЛ" or "МИМО!", Color3.fromRGB(255, 220, 90), 150, 2, 0.8)
+						end
+					end
+				end
+				if CATCH.ropes[p] == r then
+					r.hole.CFrame = r.loop.CFrame
+					if r.t > r.fly + r.life then clearRope(p) end
+				end
+			end
+		end
+	end
+
+	-------------------------------------------------------------------
+	-- ШКАЛА СИЛЫ БРОСКА: бегунок ходит туда-сюда, жмёшь ещё раз — бросок.
+	-- Красное слева — не долетит до тяжёлого питомца, красное справа — трос порвётся.
+	-------------------------------------------------------------------
+	local meter = Instance.new("Frame")
+	meter.AnchorPoint = Vector2.new(0.5, 0)
+	meter.Position = UDim2.new(0.5, 0, 0.6, 0)
+	meter.Size = UDim2.new(0.42, 0, 0.1, 0)
+	meter.BackgroundTransparency = 1
+	meter.Visible = false
+	meter.Parent = gui
+	local meterScale = withScale(meter)
+	local mFace = HUD.chunky(meter, Color3.fromRGB(70, 140, 255), UDim.new(0.25, 0), 0.1)
+	local mTitle = HUD.thin(label(mFace, { Text = "🪢 СИЛА БРОСКА", Size = UDim2.new(0.6, 0, 0.3, 0), Position = UDim2.new(0.04, 0, 0.06, 0), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 }), 2.5)
+	local mInfo = HUD.thin(label(mFace, { Text = "", Size = UDim2.new(0.42, 0, 0.24, 0), Position = UDim2.new(0.55, 0, 0.09, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4, TextColor3 = Color3.fromRGB(255, 245, 190) }))
+	local track = Instance.new("Frame")
+	track.Position = UDim2.new(0.04, 0, 0.44, 0)
+	track.Size = UDim2.new(0.92, 0, 0.32, 0)
+	track.BackgroundColor3 = Color3.fromRGB(80, 210, 90)
+	track.ZIndex = 4
+	corner(track, UDim.new(0.4, 0))
+	outline(track, 3)
+	track.ClipsDescendants = true
+	track.Parent = mFace
+	local function zone(color)
+		local z = Instance.new("Frame")
+		z.BorderSizePixel = 0
+		z.BackgroundColor3 = color
+		z.ZIndex = 5
+		z.Parent = track
+		return z
+	end
+	local zShort = zone(Color3.fromRGB(150, 150, 170))
+	local zSnap = zone(Color3.fromRGB(235, 60, 55))
+	local zLabels = {}
+	for k, txt in ipairs({ "НЕ ДОЛЕТИТ", "ОТЛИЧНО", "ПОРВЁТСЯ" }) do
+		zLabels[k] = HUD.thin(label(track, { Text = txt, Size = UDim2.new(0.3, 0, 0.62, 0), Position = UDim2.new(0, 0, 0.19, 0), ZIndex = 6 }), 1.5)
+	end
+	local needle = Instance.new("Frame")
+	needle.AnchorPoint = Vector2.new(0.5, 0.5)
+	needle.Size = UDim2.new(0.018, 0, 1.6, 0)
+	needle.Position = UDim2.new(0, 0, 0.6, 0)
+	needle.BackgroundColor3 = Color3.new(1, 1, 1)
+	needle.ZIndex = 8
+	corner(needle)
+	outline(needle, 2)
+	needle.Parent = mFace
+	local mHint = HUD.thin(label(mFace, { Text = "Нажми ещё раз — бросок!", Size = UDim2.new(0.9, 0, 0.18, 0), Position = UDim2.new(0.05, 0, 0.8, 0), ZIndex = 4, TextColor3 = Color3.fromRGB(255, 240, 170) }))
+	local aim = { open = false, t = 0, value = 0, target = nil, kind = nil, lo = 0, hi = 1 }
+
+	local function layoutZones()
+		local S = math.max(1, speed.Value)
+		local limit = player:GetAttribute("RopeLimit") or 20
+		local lo = 0
+		if aim.kind == "pet" and aim.target then lo = math.clamp((aim.target:GetAttribute("Weight") or 0) / S, 0, 1) end
+		local hi = math.clamp(limit / S, 0, 1)
+		aim.lo, aim.hi = lo, hi
+		zShort.Position = UDim2.new(0, 0, 0, 0)
+		zShort.Size = UDim2.new(lo, 0, 1, 0)
+		zSnap.Position = UDim2.new(hi, 0, 0, 0)
+		zSnap.Size = UDim2.new(1 - hi, 0, 1, 0)
+		zLabels[1].Visible = lo > 0.18
+		zLabels[1].Size = UDim2.new(lo, 0, 0.62, 0)
+		zLabels[2].Position = UDim2.new(lo, 0, 0.19, 0)
+		zLabels[2].Size = UDim2.new(math.max(0, hi - lo), 0, 0.62, 0)
+		zLabels[2].Visible = hi - lo > 0.12
+		zLabels[2].Text = (hi <= lo) and "" or "ОТЛИЧНО"
+		zLabels[3].Visible = 1 - hi > 0.15
+		zLabels[3].Position = UDim2.new(hi, 0, 0.19, 0)
+		zLabels[3].Size = UDim2.new(1 - hi, 0, 0.62, 0)
+		if aim.kind == "pet" then
+			local w = aim.target and aim.target:GetAttribute("Weight") or 0
+			mTitle.Text = "🪢 ЛОВИ: " .. aim.target.Name
+			mInfo.Text = "вес " .. fmt(w) .. " • сила " .. fmt(S) .. " • трос " .. fmt(limit)
+			if S < w then mHint.Text = "Слишком тяжёлый! Качай силу броска на чучеле 🎯" end
+		else
+			mTitle.Text = "🎯 ЧУЧЕЛО: КАЧАЙ СИЛУ"
+			mInfo.Text = "сила " .. fmt(S) .. " • трос держит " .. fmt(limit)
+			mHint.Text = "Чем сильнее бросок (но не в красное), тем больше прирост"
+		end
+	end
+	local function closeMeter()
+		aim.open = false
+		meter.Visible = false
+		UI.hintOverride = nil
+	end
+	local function openMeter(target, kind)
+		aim.open, aim.t, aim.target, aim.kind = true, 0, target, kind
+		mHint.Text = "Нажми ещё раз — бросок!"
+		layoutZones()
+		meter.Visible = true
+		bounce(meterScale, 0.6)
+		UI.hintOverride = "Лови момент: бегунок в зелёной зоне — бросай!"
+	end
+	CATCH.tug = nil
+	local function onRope()
+		if CATCH.tug then return end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not root then return end
+		if not aim.open then
+			local target, kind = findTarget(root)
+			if not target then
+				showNote("Подойди к чучелу 🎯 или к оглушённому питомцу 💫", Color3.fromRGB(255, 220, 90))
+				return
+			end
+			openMeter(target, kind)
+			return
+		end
+		-- бросок
+		local value = aim.value
+		closeMeter()
+		local target = aim.target
+		if not target or not target.Parent then return end
+		local tool = char:FindFirstChild("Трос")
+		if tool then
+			local anim = Instance.new("StringValue")
+			anim.Name = "toolanim"
+			anim.Value = "Slash"
+			anim.Parent = tool
+		end
+		R.Lasso:FireServer("throw", target, value)
+	end
+	local hooked = {}
+	local function hookRope(tool)
+		if tool:IsA("Tool") and tool.Name == "Трос" and not hooked[tool] then
+			hooked[tool] = true
+			tool.Activated:Connect(onRope)
+			tool.Unequipped:Connect(closeMeter)
+		end
+	end
+	local function watchRope(container)
+		for _, c in ipairs(container:GetChildren()) do hookRope(c) end
+		container.ChildAdded:Connect(hookRope)
+	end
+	watchRope(player:WaitForChild("Backpack"))
+	if player.Character then watchRope(player.Character) end
+	player.CharacterAdded:Connect(function(char)
+		closeMeter()
+		watchRope(char)
+		watchRope(player:WaitForChild("Backpack"))
+	end)
+
+	-------------------------------------------------------------------
+	-- ПЕРЕТЯГИВАНИЕ: держи «ТЯНИ!» (или кнопку мыши / палец) — натяжение растёт, отпусти — падает.
+	-- Держи стрелку в зелёной зоне, пока не заполнится полоса. Питомец дёргает — следи!
+	-------------------------------------------------------------------
+	local tugUI = Instance.new("Frame")
+	tugUI.AnchorPoint = Vector2.new(0.5, 0)
+	tugUI.Position = UDim2.new(0.5, 0, 0.5, 0)
+	tugUI.Size = UDim2.new(0.44, 0, 0.17, 0)
+	tugUI.BackgroundTransparency = 1
+	tugUI.Visible = false
+	tugUI.Parent = gui
+	local tugScale = withScale(tugUI)
+	local tFace = HUD.chunky(tugUI, Color3.fromRGB(255, 120, 40), UDim.new(0.2, 0), 0.08)
+	local tTitle = HUD.thin(label(tFace, { Text = "", Size = UDim2.new(0.92, 0, 0.2, 0), Position = UDim2.new(0.04, 0, 0.05, 0), ZIndex = 4 }), 2.5)
+	local tens = Instance.new("Frame")
+	tens.Position = UDim2.new(0.04, 0, 0.3, 0)
+	tens.Size = UDim2.new(0.92, 0, 0.2, 0)
+	tens.BackgroundColor3 = Color3.fromRGB(150, 150, 170)
+	tens.ZIndex = 4
+	tens.ClipsDescendants = true
+	corner(tens, UDim.new(0.4, 0))
+	outline(tens, 3)
+	tens.Parent = tFace
+	local tGreen = Instance.new("Frame")
+	tGreen.BorderSizePixel = 0
+	tGreen.BackgroundColor3 = Color3.fromRGB(80, 215, 90)
+	tGreen.ZIndex = 5
+	tGreen.Parent = tens
+	local tRed = Instance.new("Frame")
+	tRed.BorderSizePixel = 0
+	tRed.BackgroundColor3 = Color3.fromRGB(235, 60, 55)
+	tRed.ZIndex = 5
+	tRed.Parent = tens
+	HUD.thin(label(tens, { Text = "НАТЯЖЕНИЕ", Size = UDim2.new(0.4, 0, 0.6, 0), Position = UDim2.new(0.3, 0, 0.2, 0), ZIndex = 6 }), 1.5)
+	local tNeedle = Instance.new("Frame")
+	tNeedle.AnchorPoint = Vector2.new(0.5, 0.5)
+	tNeedle.Size = UDim2.new(0.018, 0, 0.34, 0)
+	tNeedle.Position = UDim2.new(0, 0, 0.4, 0)
+	tNeedle.BackgroundColor3 = Color3.new(1, 1, 1)
+	tNeedle.ZIndex = 8
+	corner(tNeedle)
+	outline(tNeedle, 2)
+	tNeedle.Parent = tFace
+	local prog = Instance.new("Frame")
+	prog.Position = UDim2.new(0.04, 0, 0.58, 0)
+	prog.Size = UDim2.new(0.6, 0, 0.14, 0)
+	prog.BackgroundColor3 = Color3.fromRGB(40, 30, 20)
+	prog.ZIndex = 4
+	corner(prog)
+	outline(prog, 2)
+	prog.Parent = tFace
+	local progFill = Instance.new("Frame")
+	progFill.Size = UDim2.new(0, 0, 1, 0)
+	progFill.BackgroundColor3 = Color3.fromRGB(255, 220, 60)
+	progFill.ZIndex = 5
+	corner(progFill)
+	vgrad(progFill, Color3.new(1, 1, 1), Color3.fromRGB(200, 190, 140))
+	progFill.Parent = prog
+	local tSub = HUD.thin(label(tFace, { Text = "", Size = UDim2.new(0.6, 0, 0.16, 0), Position = UDim2.new(0.04, 0, 0.78, 0), ZIndex = 4, TextColor3 = Color3.fromRGB(255, 245, 190) }))
+	-- большая кнопка «ТЯНИ!» (для телефона; на компьютере можно держать мышь)
+	local pullBtn = Instance.new("TextButton")
+	pullBtn.Text = ""
+	pullBtn.AutoButtonColor = false
+	pullBtn.BackgroundTransparency = 1
+	pullBtn.Position = UDim2.new(0.68, 0, 0.55, 0)
+	pullBtn.Size = UDim2.new(0.28, 0, 0.4, 0)
+	pullBtn.ZIndex = 6
+	pullBtn.Parent = tFace
+	local pullFace = HUD.chunky(pullBtn, Color3.fromRGB(70, 200, 80), UDim.new(0.3, 0), 0.14)
+	HUD.thin(label(pullFace, { Text = "💪 ТЯНИ!", Size = UDim2.new(0.86, 0, 0.7, 0), Position = UDim2.new(0.07, 0, 0.15, 0), ZIndex = 8 }), 2)
+	HUD.press(pullBtn, pullFace, 0.14, 1.04)
+
+	local tug = nil
+	local function finishTug(ok)
+		if not tug then return end
+		tug = nil
+		CATCH.tug = nil
+		tugUI.Visible = false
+		UI.hintOverride = nil
+		R.Lasso:FireServer("tug", ok)
+		if ok then
+			screenFlash(Color3.fromRGB(255, 240, 150), 0.35, 0.5)
+			confetti(30)
+			playSound(SND_PING, 0.7, 1.1)
+		else
+			screenFlash(Color3.fromRGB(255, 40, 40), 0.4, 0.5)
+			local r = CATCH.ropes[player]
+			if r then snapFx(r) end
+			clearRope(player)
+		end
+	end
+	pullBtn.MouseButton1Down:Connect(function() if tug then tug.btn = true end end)
+	pullBtn.MouseButton1Up:Connect(function() if tug then tug.btn = false end end)
+	pullBtn.MouseLeave:Connect(function() if tug then tug.btn = false end end)
+	UIS.InputBegan:Connect(function(input, processed)
+		if not tug then return end
+		if input.KeyCode == Enum.KeyCode.Space or (not processed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch)) then
+			tug.hold = true
+		end
+	end)
+	UIS.InputEnded:Connect(function(input)
+		if not tug then return end
+		if input.KeyCode == Enum.KeyCode.Space or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			tug.hold = false
+		end
+	end)
+
+	R.Lasso.OnClientEvent:Connect(function(action, a, b, c, d, e)
+		if action == "rope" then
+			-- a = игрок, b = часть цели, c = исход
+			if typeof(a) == "Instance" and a:IsA("Player") then makeRope(a, b, c) end
+			if c == "hit" and b then
+				local dm = CATCH.dummies[b.Parent] or CATCH.dummies[b:FindFirstAncestorOfClass("Model")]
+				if dm then task.delay(0.3, function() dm.wob = 1 end) end
+			end
+		elseif action == "ropeEnd" then
+			if a and a ~= player then
+				if b == "snap" and CATCH.ropes[a] then snapFx(CATCH.ropes[a]) end
+				clearRope(a)
+			elseif a == player then
+				clearRope(player)
+			end
+		elseif action == "tug" then
+			-- a = модель питомца, b = граница зелёной зоны, c = длительность, d = редкость, e = имя
+			closeMeter()
+			tug = { model = a, limit = b or 0.8, dur = c or 3, rarity = d or 1, name = e or "", tension = 0.2, progress = 0, hold = false, btn = false,
+				nextJerk = os.clock() + 0.8, started = os.clock() }
+			CATCH.tug = tug
+			tTitle.Text = "🪢 ТЯНИ «" .. tug.name .. "»!"
+			tGreen.Position = UDim2.new(0.35, 0, 0, 0)
+			tGreen.Size = UDim2.new(tug.limit - 0.35, 0, 1, 0)
+			tRed.Position = UDim2.new(tug.limit, 0, 0, 0)
+			tRed.Size = UDim2.new(1 - tug.limit, 0, 1, 0)
+			tugUI.Visible = true
+			bounce(tugScale, 0.5)
+			UI.hintOverride = "Держи натяжение в зелёной зоне!"
+		end
+	end)
+
+	local function updateTug(dt, t)
+		if not tug then return end
+		local pulling = tug.hold or tug.btn
+		tug.tension = tug.tension + (pulling and 0.95 or -0.8) * dt
+		-- питомец дёргается: чем реже питомец, тем сильнее рывки
+		if os.clock() > tug.nextJerk then
+			tug.nextJerk = os.clock() + 0.5 + math.random() * (1.1 - math.min(0.5, tug.rarity * 0.06))
+			local jerk = 0.07 + math.random() * (0.08 + tug.rarity * 0.025)
+			tug.tension = tug.tension + jerk
+			tTitle.Rotation = (math.random() - 0.5) * 6
+			bounce(tugScale, 1.04)
+		end
+		tug.tension = math.clamp(tug.tension, 0, 1.05)
+		local inGreen = tug.tension >= 0.35 and tug.tension <= tug.limit
+		if inGreen then
+			tug.progress = tug.progress + dt / tug.dur
+			tSub.Text = "Отлично, тяни!"
+			tSub.TextColor3 = Color3.fromRGB(170, 255, 160)
+		elseif tug.tension < 0.35 then
+			tug.progress = math.max(0, tug.progress - dt * 0.25 / tug.dur)
+			tSub.Text = "Слабо! Питомец вырывается"
+			tSub.TextColor3 = Color3.fromRGB(255, 220, 90)
+		else
+			tSub.Text = "ОСТОРОЖНО — трос порвётся!"
+			tSub.TextColor3 = Color3.fromRGB(255, 110, 100)
+		end
+		tNeedle.Position = UDim2.new(0.04 + 0.92 * math.min(1, tug.tension), 0, 0.4, 0)
+		tNeedle.Rotation = math.sin(t * 40) * tug.tension * 8
+		progFill.Size = UDim2.new(math.clamp(tug.progress, 0, 1), 0, 1, 0)
+		tTitle.Rotation = tTitle.Rotation * 0.85
+		if tug.tension > tug.limit + 0.04 then
+			finishTug(false)
+		elseif tug.progress >= 1 then
+			finishTug(true)
+		elseif os.clock() - tug.started > 25 or not (tug.model and tug.model.Parent) then
+			finishTug(false)
+		end
+	end
+
+	CATCH.update = function(dt, t)
+		local camPos = camera.CFrame.Position
+		for model, a in pairs(CATCH.wild) do
+			if model.Parent then
+				if (a.pos - camPos).Magnitude < 220 then updateWild(a, dt, t) end
+			else
+				untrack(model)
+			end
+		end
+		for _, d in pairs(CATCH.dummies) do
+			if d.wob > 0.01 then
+				d.wob = d.wob * math.max(0, 1 - dt * 2.2)
+				d.phase = d.phase + dt * 14
+				local cf = d.base * CFrame.Angles(math.sin(d.phase) * d.wob * 0.35, 0, math.cos(d.phase * 0.7) * d.wob * 0.15)
+				for _, info in ipairs(d.parts) do info.p.CFrame = cf * info.off end
+			end
+		end
+		updateRopes(dt, t)
+		if aim.open then
+			aim.t = aim.t + dt
+			-- бегунок ходит туда-сюда (треугольная волна), скорость ~1 проход в 0.8 с
+			local x = (aim.t / 0.8) % 2
+			aim.value = (x > 1) and (2 - x) or x
+			needle.Position = UDim2.new(0.04 + 0.92 * aim.value, 0, 0.6, 0)
+			local good = aim.value >= aim.lo and aim.value <= aim.hi
+			needle.BackgroundColor3 = good and Color3.new(1, 1, 1) or Color3.fromRGB(255, 200, 200)
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if not root or not aim.target or not aim.target.Parent then
+				closeMeter()
+			else
+				local tp = aim.target:GetPivot().Position
+				if (tp - root.Position).Magnitude > CATCH.LASSO_RANGE + 12 then
+					closeMeter()
+					showNote("Цель слишком далеко", Color3.fromRGB(255, 200, 90))
+				end
+			end
+		end
+		updateTug(dt, t)
+	end
+end
 
 ---------------------------------------------------------------------
 -- ГЛАВНЫЙ ЦИКЛ АНИМАЦИЙ
@@ -2640,13 +3283,14 @@ RunService.RenderStepped:Connect(function(dt)
 	auto.aura.BackgroundTransparency = autoOn and (0.62 + math.sin(t * 5) * 0.18) or 1
 	if autoOn then auto.icon.Rotation = math.sin(t * 9) * 28 end
 
-	-- продавец машет рукой каждые 4 секунды
-	if keeperArm then
-		local w = (t % 4) < 1.6 and (2.6 + math.sin(t * 9) * 0.35) or 0
+	-- продавцы машут рукой каждые 4 секунды
+	for _, kp in ipairs(keepers) do
+		local tk = t + kp.offset
+		local w = (tk % 4) < 1.6 and (2.6 + math.sin(tk * 9) * 0.35) or 0
 		-- все детали правой руки поворачиваются вокруг плеча
-		local shoulder = keeperArmBase * CFrame.new(0, 1, 0)
+		local shoulder = kp.base * CFrame.new(0, 1, 0)
 		local move = shoulder * CFrame.Angles(0, 0, w) * shoulder:Inverse()
-		for _, item in ipairs(keeperWave) do item.part.CFrame = move * item.base end
+		for _, item in ipairs(kp.wave) do item.part.CFrame = move * item.base end
 	end
 
 	-- кристаллики вокруг яиц
@@ -2686,11 +3330,8 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- полосы беговых дорожек
-	for part, s in pairs(stripes) do
-		local off = ((s.off + s.len / 2 + t * s.speed) % s.len) - s.len / 2
-		part.CFrame = s.cf * CFrame.new(0, 0.01, off)
-	end
+	-- дикие питомцы, верёвки, чучела, шкала броска, перетягивание
+	CATCH.update(dt, t)
 
 	-- «БЕГИ!!»
 	if carryDeadline then
