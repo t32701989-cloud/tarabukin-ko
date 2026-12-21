@@ -1615,19 +1615,90 @@ local function fence(a, b, color, h)
 	end
 end
 
--- ПЛОЩАДЬ (за спиной у каньона): земля, дорожка, арка, спавн
+-- СТЕНЫ ТРАНШЕИ: высокие земляные стены, трава сверху и «сосульки» травы с края
+local WALL_H = 24                -- на сколько стены поднимаются над площадью
+local HUB_X = 100                -- полуширина площади
+local EARTH = C(128, 106, 92)
+local TURF = C(92, 204, 58)
+local function rimOut(k) return zoneW(k) + 36 end    -- где у зоны k кончается бровка и встаёт стена
+-- Грань стены — плоскость: axis "z" — это x = fixed (тянется вдоль z), axis "x" — это z = fixed.
+-- out (+1/-1) — в какую сторону от грани уходит земля.
+local function drips(axis, fixed, from, to, out, ytop, color)
+	local dark = shade(color, -0.14)
+	local p = from
+	while p < to - 0.5 do
+		local w = math.min(2, to - p)
+		local r = rng:NextNumber()
+		local l = (r < 0.3) and 1 or ((r < 0.58) and 2 or ((r < 0.78) and 3 or rng:NextInteger(4, 8)))
+		local pos
+		if axis == "z" then pos = Vector3.new(fixed - out * 0.6, ytop - l / 2, p + w / 2) else pos = Vector3.new(p + w / 2, ytop - l / 2, fixed - out * 0.6) end
+		deco({ Name = "GrassDrip", Size = (axis == "z") and Vector3.new(1.2, l, w) or Vector3.new(w, l, 1.2), Position = pos,
+			Color = (rng:NextNumber() < 0.55) and color or dark, Material = Enum.Material.Plastic })
+		p = p + w
+	end
+end
+local function cliff(axis, fixed, from, to, out, yb, top, earth, turf)
+	earth = earth or EARTH
+	turf = turf or TURF
+	local len = to - from
+	local mid = (from + to) / 2
+	local T = 8
+	local function box(name, thick, height, y, off, color, isDeco)
+		local props = { Name = name, Color = color, Material = Enum.Material.Plastic,
+			Size = (axis == "z") and Vector3.new(thick, height, len) or Vector3.new(len, height, thick),
+			Position = (axis == "z") and Vector3.new(fixed + out * off, y, mid) or Vector3.new(mid, y, fixed + out * off) }
+		if isDeco then return deco(props) end
+		return newPart(props)
+	end
+	box("CliffWall", T, top - 3 - yb, (yb + top - 3) / 2, T / 2, earth)
+	-- грань стены вся в «шпильках», как обычная земля Roblox
+	local plate = box("WallFace", 0.4, top - 3 - yb, (yb + top - 3) / 2, -0.2, earth, true)
+	if axis == "z" then
+		if out > 0 then plate.LeftSurface = Enum.SurfaceType.Studs else plate.RightSurface = Enum.SurfaceType.Studs end
+	else
+		if out > 0 then plate.FrontSurface = Enum.SurfaceType.Studs else plate.BackSurface = Enum.SurfaceType.Studs end
+	end
+	-- травяная плита сверху чуть нависает над краем
+	box("CliffTurf", T + 1.2, 3.2, top - 1.4, (T - 1.2) / 2, turf)
+	drips(axis, fixed, from, to, out, top - 3, turf)
+end
+-- деревья наверху, за краем стены
+local function topTrees(axis, fixed, from, to, out, kind, step)
+	for p = from + 6, to - 6, step or 15 do
+		for _, d in ipairs({ rng:NextNumber(8, 18), rng:NextNumber(30, 70) }) do
+			local q = p + rng:NextNumber(-4, 4)
+			local pos = (axis == "z") and Vector3.new(fixed + out * d, WALL_H, q) or Vector3.new(q, WALL_H, fixed + out * d)
+			tree(pos, rng:NextNumber(0.75, 1.15), kind)
+		end
+	end
+end
+
+-- ПЛОЩАДЬ: светлый пол в низине, кругом высокие стены
 do
 	local depth = -CFG.HUB_Z
-	newPart({ Name = "HubGround", Size = Vector3.new(CFG.WORLD_X * 2, 24, depth), CFrame = CFrame.new(0, -13, CFG.HUB_Z / 2), Color = ZONES[1].wall, Material = Enum.Material.Plastic,
-		BackSurface = Enum.SurfaceType.Studs })
-	newPart({ Name = "HubGrass", Size = Vector3.new(CFG.WORLD_X * 2, 1, depth), CFrame = CFrame.new(0, -0.5, CFG.HUB_Z / 2), Color = C(110, 205, 70), Material = Enum.Material.Grass })
-	-- полосы земли на торцевой стене каньона
+	newPart({ Name = "HubGround", Size = Vector3.new(HUB_X * 2, 24, depth), CFrame = CFrame.new(0, -13, CFG.HUB_Z / 2), Color = EARTH, Material = Enum.Material.Plastic })
+	local floor = newPart({ Name = "HubFloor", Size = Vector3.new(HUB_X * 2, 1, depth), CFrame = CFrame.new(0, -0.5, CFG.HUB_Z / 2), Color = C(232, 235, 240), Material = Enum.Material.Plastic })
+	floor.TopSurface = Enum.SurfaceType.Studs
+	-- стены площади: слева, справа, сзади и спереди по бокам от входа в каньон
+	local O1 = rimOut(1)
+	cliff("z", -HUB_X, CFG.HUB_Z, 0, -1, -1, WALL_H)
+	cliff("z", HUB_X, CFG.HUB_Z, 0, 1, -1, WALL_H)
+	cliff("x", CFG.HUB_Z, -HUB_X - 8, HUB_X + 8, -1, -1, WALL_H)
+	cliff("x", 0, -HUB_X - 8, -O1, 1, -1, WALL_H)
+	cliff("x", 0, O1, HUB_X + 8, 1, -1, WALL_H)
+	topTrees("z", -HUB_X, CFG.HUB_Z, 0, -1, "round")
+	topTrees("z", HUB_X, CFG.HUB_Z, 0, 1, "round")
+	topTrees("x", CFG.HUB_Z, -HUB_X - 30, HUB_X + 30, -1, "round")
+	-- песчаный уступ в клетку: обрыв от площади к дну первой зоны
 	local W1, D1 = zoneW(1), zoneD(1)
-	for j = 0, math.floor(D1 / 3) do
-		newPart({ Name = "WallBand", Size = Vector3.new(W1 * 2, 3, 0.4), CFrame = CFrame.new(0, -1.5 - j * 3, 0.2), Color = shade(ZONES[1].wall, (j % 2 == 0) and 0.06 or -0.05),
-			Material = Enum.Material.Plastic, BackSurface = Enum.SurfaceType.Studs, CanCollide = false })
+	for ix = 0, W1 * 2 / 4 - 1 do
+		for iy = 0, math.ceil((D1 + 2) / 4) - 1 do
+			local blk = newPart({ Name = "SandLedge", Size = Vector3.new(4, 4, 1), CFrame = CFrame.new(-W1 + 2 + ix * 4, -2 - iy * 4, 0.5),
+				Color = ((ix + iy) % 2 == 0) and C(238, 208, 135) or C(222, 188, 110), Material = Enum.Material.Sand })
+			blk.BackSurface = Enum.SurfaceType.Studs
+		end
 	end
-	newPart({ Name = "Path", Size = Vector3.new(12, 0.3, depth - 12), CFrame = CFrame.new(0, 0.1, CFG.HUB_Z / 2 - 6), Color = C(215, 200, 170), Material = Enum.Material.Slate })
+	newPart({ Name = "Path", Size = Vector3.new(12, 0.3, depth - 12), CFrame = CFrame.new(0, 0.1, CFG.HUB_Z / 2 - 6), Color = C(226, 206, 160), Material = Enum.Material.Sand })
 	for z = -150, -14, 9 do
 		for _, sd in ipairs({ -1, 1 }) do
 			deco({ Name = "PathStone", Size = Vector3.new(1.4, 0.45, 1.1), CFrame = CFrame.new(sd * 6.8, 0.2, z + rng:NextNumber(-1, 1)) * CFrame.Angles(0, rng:NextNumber(0, 3), 0), Color = C(175, 170, 165), Material = Enum.Material.Slate })
@@ -1651,15 +1722,14 @@ do
 	spawn.Duration = 0
 	spawn.Neutral = true
 	spawn.Parent = MAP
-	-- конец каньона: высокая стена с горой
-	newPart({ Name = "EndGround", Size = Vector3.new(CFG.WORLD_X * 2, 30, 44), CFrame = CFrame.new(0, -15.5, CFG.END_Z + 22), Color = ZONES[ZONE_COUNT].wall, Material = Enum.Material.Plastic,
-		FrontSurface = Enum.SurfaceType.Studs })
-	newPart({ Name = "EndTop", Size = Vector3.new(CFG.WORLD_X * 2, 1, 44), CFrame = CFrame.new(0, -0.5, CFG.END_Z + 22), Color = ZONES[ZONE_COUNT].top, Material = Enum.Material.Slate })
+	-- конец каньона: глухая стена во всю высоту, за ней гора
+	local O8, D8 = rimOut(ZONE_COUNT), zoneD(ZONE_COUNT)
+	cliff("x", CFG.END_Z, -O8 - 8, O8 + 8, 1, -D8 - 2, WALL_H)
 	for k = 0, 6 do
 		local w = 70 - k * 9
-		deco({ Name = "Mountain", Size = Vector3.new(w, 8, 26 - k * 2.5), Position = Vector3.new(0, 4 + k * 8, CFG.END_Z + 28), Color = shade(C(80, 70, 110), k * 0.04), Material = Enum.Material.Slate })
+		deco({ Name = "Mountain", Size = Vector3.new(w, 8, 26 - k * 2.5), Position = Vector3.new(0, WALL_H + 4 + k * 8, CFG.END_Z + 34), Color = shade(C(80, 70, 110), k * 0.04), Material = Enum.Material.Slate })
 	end
-	deco({ Name = "MountainGlow", Size = Vector3.new(8, 6, 8), Position = Vector3.new(0, 60, CFG.END_Z + 28), Color = C(255, 120, 220), Material = Enum.Material.Neon })
+	deco({ Name = "MountainGlow", Size = Vector3.new(8, 6, 8), Position = Vector3.new(0, WALL_H + 60, CFG.END_Z + 34), Color = C(255, 120, 220), Material = Enum.Material.Neon })
 end
 
 -- КАНЬОН: 8 зон, у каждой свои цвета, глубина и ширина
@@ -1674,7 +1744,7 @@ for k = 1, ZONE_COUNT do
 	BUILD_PARENT = model
 	local topMat = (th.tree == "snow") and Enum.Material.Snow or ((th.tree == "acacia") and Enum.Material.Sand or ((th.tree == "crystal") and Enum.Material.Slate or Enum.Material.Grass))
 	for _, sd in ipairs({ -1, 1 }) do
-		local width = CFG.WORLD_X - W
+		local width = rimOut(k) - W
 		newPart({ Name = "Cliff", Size = Vector3.new(width, D + 6, L), CFrame = CFrame.new(sd * (W + width / 2), -1 - (D + 6) / 2, z0 + L / 2), Color = th.wall, Material = Enum.Material.Plastic })
 		newPart({ Name = "Rim", Size = Vector3.new(width, 1, L), CFrame = CFrame.new(sd * (W + width / 2), -0.5, z0 + L / 2), Color = th.top, Material = topMat })
 		-- полосы земли со «шпильками» на стене обрыва
@@ -1686,8 +1756,18 @@ for k = 1, ZONE_COUNT do
 		-- травяной козырёк над обрывом
 		deco({ Name = "Lip", Size = Vector3.new(1.4, 1.3, L), CFrame = CFrame.new(sd * (W - 0.4), -0.55, z0 + L / 2), Color = shade(th.top, -0.05), Material = topMat })
 		-- край обрыва: низкий заборчик и невидимая стена (в каньон не упасть)
+		drips("z", sd * W, z0 + 9, z0 + L, sd, -1.2, shade(th.top, -0.05))
+		-- высокая стена траншеи за бровкой
+		cliff("z", sd * rimOut(k), z0, z0 + L, sd, -1, WALL_H)
+		topTrees("z", sd * rimOut(k), z0, z0 + L, sd, th.tree, 16)
 		fence(Vector3.new(sd * (W + 0.9), 0, z0 + 10), Vector3.new(sd * (W + 0.9), 0, z0 + L), shade(th.wall, -0.25), 2.6)
 		wall(Vector3.new(1, 16, L - 9), CFrame.new(sd * (W + 0.5), 8, z0 + 9 + (L - 9) / 2), "EdgeWall")
+	end
+	-- ступенька стены там, где каньон становится шире
+	if k > 1 then
+		local Op, Ok = rimOut(k - 1), rimOut(k)
+		cliff("x", z0, -Ok - 8, -Op, -1, -1, WALL_H)
+		cliff("x", z0, Op, Ok + 8, -1, -1, WALL_H)
 	end
 	-- дно в клетку
 	for ix = 0, W * 2 / 8 - 1 do
@@ -1733,7 +1813,7 @@ for k = 1, ZONE_COUNT do
 		local Wp = ZW[k - 1].W
 		GATES[k] = {}
 		for _, sd in ipairs({ -1, 1 }) do
-			local width = CFG.WORLD_X - Wp
+			local width = rimOut(k - 1) - Wp
 			local field = newPart({ Name = "ZoneGate", Size = Vector3.new(width, 16, 1), CFrame = CFrame.new(sd * (Wp + width / 2), 8, z0 - 1),
 				Color = C(255, 70, 70), Material = Enum.Material.ForceField, Transparency = 0.2 })
 			field.CanTouch = false
@@ -1764,21 +1844,21 @@ for k = 1, ZONE_COUNT do
 	end
 	-- деревья, камни и цветы на краях
 	for _, sd in ipairs({ -1, 1 }) do
-		for _ = 1, 7 do
-			local x = sd * rng:NextNumber(W + 10, CFG.WORLD_X - 6)
+		for _ = 1, 3 do
+			local x = sd * rng:NextNumber(W + 10, rimOut(k) - 5)
 			local z = z0 + rng:NextNumber(14, L - 6)
 			tree(Vector3.new(x, 0, z), rng:NextNumber(0.9, 1.4), th.tree)
 		end
 		for _ = 1, 3 do
-			rock(Vector3.new(sd * rng:NextNumber(W + 6, CFG.WORLD_X - 6), 0, z0 + rng:NextNumber(12, L - 4)), rng:NextNumber(0.8, 1.6), shade(th.wall, 0.15))
+			rock(Vector3.new(sd * rng:NextNumber(W + 6, rimOut(k) - 4), 0, z0 + rng:NextNumber(12, L - 4)), rng:NextNumber(0.8, 1.6), shade(th.wall, 0.15))
 		end
 		if th.tree ~= "snow" and th.tree ~= "crystal" then flowers(Vector3.new(sd * (W + 7), 0, z0 + rng:NextNumber(16, L - 8)), 5) end
 	end
 	if th.tree == "fern" then      -- вулкан вдалеке в долине динозавров
 		for j = 0, 4 do
-			deco({ Name = "Volcano", Size = Vector3.new(30 - j * 5, 6, 30 - j * 5), Position = Vector3.new(-CFG.WORLD_X + 22, 3 + j * 6, z0 + 36), Color = shade(C(90, 70, 60), j * 0.03), Material = Enum.Material.Slate })
+			deco({ Name = "Volcano", Size = Vector3.new(30 - j * 5, 6, 30 - j * 5), Position = Vector3.new(-rimOut(k) - 45, WALL_H + 3 + j * 6, z0 + 36), Color = shade(C(90, 70, 60), j * 0.03), Material = Enum.Material.Slate })
 		end
-		deco({ Name = "Lava", Size = Vector3.new(6, 1, 6), Position = Vector3.new(-CFG.WORLD_X + 22, 30.4, z0 + 36), Color = C(255, 110, 20), Material = Enum.Material.Neon })
+		deco({ Name = "Lava", Size = Vector3.new(6, 1, 6), Position = Vector3.new(-rimOut(k) - 45, WALL_H + 30.4, z0 + 36), Color = C(255, 110, 20), Material = Enum.Material.Neon })
 	end
 	BUILD_PARENT = nil
 	model.Parent = MAP
@@ -1788,70 +1868,119 @@ wall(Vector3.new(2, 120, CFG.END_Z + 60 - CFG.HUB_Z), CFrame.new(-CFG.WORLD_X - 
 wall(Vector3.new(2, 120, CFG.END_Z + 60 - CFG.HUB_Z), CFrame.new(CFG.WORLD_X + 1, 50, (CFG.END_Z + 60 + CFG.HUB_Z) / 2))
 wall(Vector3.new(CFG.WORLD_X * 2, 120, 2), CFrame.new(0, 50, CFG.HUB_Z - 1))
 wall(Vector3.new(CFG.WORLD_X * 2, 120, 2), CFrame.new(0, 50, CFG.END_Z + 40))
--- луга за краем мира: карта не висит в небе
+-- луга наверху, за краем траншеи: карта не висит в небе
 do
-	local len = CFG.END_Z + 60 - CFG.HUB_Z
-	local cz = (CFG.END_Z + 60 + CFG.HUB_Z) / 2
-	for _, sd in ipairs({ -1, 1 }) do
-		newPart({ Name = "Outskirts", Size = Vector3.new(400, 1, len + 800), CFrame = CFrame.new(sd * (CFG.WORLD_X + 200), -0.5, cz), Color = C(100, 190, 65), Material = Enum.Material.Grass })
-		newPart({ Name = "Outskirts", Size = Vector3.new(CFG.WORLD_X * 2, 1, 400), CFrame = CFrame.new(0, -0.5, (sd < 0) and (CFG.HUB_Z - 200) or (CFG.END_Z + 260)), Color = C(100, 190, 65), Material = Enum.Material.Grass })
+	local function top(cx, cz, sx, sz, color)
+		newPart({ Name = "Outskirts", Size = Vector3.new(sx, 1, sz), CFrame = CFrame.new(cx, WALL_H - 0.5, cz), Color = color or TURF, Material = Enum.Material.Grass })
 	end
-end
--- лес по краю мира
-for z = CFG.HUB_Z + 8, CFG.END_Z + 30, 14 do
-	local k = math.clamp(math.floor(z / CFG.ZL) + 1, 1, ZONE_COUNT)
-	local kind = z < 0 and "round" or ZONES[k].tree
 	for _, sd in ipairs({ -1, 1 }) do
-		tree(Vector3.new(sd * (CFG.WORLD_X - 4 + rng:NextNumber(-1.5, 1.5)), 0, z + rng:NextNumber(-3, 3)), rng:NextNumber(1.2, 1.7), kind)
+		top(sd * (HUB_X + 200), CFG.HUB_Z / 2, 400, -CFG.HUB_Z)
+		for k = 1, ZONE_COUNT do top(sd * (rimOut(k) + 200), zoneZ0(k) + CFG.ZL / 2, 400, CFG.ZL) end
 	end
+	top(0, CFG.HUB_Z - 200, HUB_X * 2 + 800, 400)
+	top(0, CFG.END_Z + 200, rimOut(ZONE_COUNT) * 2 + 800, 400)
 end
 
--- ЗАГОНЫ ИГРОКОВ: 6 штук по бокам площади
+-- ЗАГОНЫ ИГРОКОВ: 6 участков рядом друг с другом у правой стены (2 ряда по 3)
 local PENS = {}
 local PEN_SLOTS = {}
 for row = 0, 3 do
 	for col = 0, 4 do table.insert(PEN_SLOTS, Vector3.new(-12 + col * 6, 0.4, -10 + row * 6)) end
 end
-for i, spot in ipairs({ { -1, -40 }, { -1, -85 }, { -1, -130 }, { 1, -40 }, { 1, -85 }, { 1, -130 } }) do
-	local center = Vector3.new(spot[1] * 72, 0, spot[2])
-	local cf = CFrame.lookAt(center, Vector3.new(0, 0, spot[2]))     -- -Z смотрит на дорожку
+local FENCE = C(168, 142, 116)
+for i, spot in ipairs({ { 39, -34 }, { 39, -72 }, { 39, -110 }, { 81, -34 }, { 81, -72 }, { 81, -110 } }) do
+	local center = Vector3.new(spot[1], 0, spot[2])
+	local cf = CFrame.lookAt(center, center - Vector3.new(1, 0, 0))     -- вход (-Z) смотрит к дорожке
 	local model = Instance.new("Model")
 	model.Name = "Pen" .. i
 	BUILD_PARENT = model
 	local accent = ({ C(235, 75, 75), C(70, 140, 255), C(255, 200, 50), C(80, 200, 100), C(170, 100, 255), C(255, 145, 50) })[i]
-	newPart({ Name = "PenGround", Size = Vector3.new(40, 0.4, 40), CFrame = cf * CFrame.new(0, 0.2, 0), Color = C(135, 215, 85), Material = Enum.Material.Grass })
+	deco({ Name = "PenStripe", Size = Vector3.new(30, 0.32, 0.8), CFrame = cf * CFrame.new(0, 0.16, -15.6), Color = accent, Material = Enum.Material.SmoothPlastic })
 	local function L(x, z) return (cf * CFrame.new(x, 0, z)).Position end
-	fence(L(-20, -20), L(-4, -20), C(245, 240, 230))
-	fence(L(4, -20), L(20, -20), C(245, 240, 230))
-	fence(L(20, -20), L(20, 20), C(245, 240, 230))
-	fence(L(20, 20), L(-20, 20), C(245, 240, 230))
-	fence(L(-20, 20), L(-20, -20), C(245, 240, 230))
+	fence(L(-18, -17), L(-4, -17), FENCE)
+	fence(L(4, -17), L(18, -17), FENCE)
+	fence(L(18, -17), L(18, 17), FENCE)
+	fence(L(18, 17), L(-18, 17), FENCE)
+	fence(L(-18, 17), L(-18, -17), FENCE)
 	for _, sx in ipairs({ -5, 5 }) do
-		newPart({ Name = "GatePost", Size = Vector3.new(1.4, 8, 1.4), CFrame = cf * CFrame.new(sx, 4, -20), Color = accent, Material = Enum.Material.WoodPlanks })
+		newPart({ Name = "GatePost", Size = Vector3.new(1.4, 8, 1.4), CFrame = cf * CFrame.new(sx, 4, -17), Color = accent, Material = Enum.Material.WoodPlanks })
 	end
-	local sign = newPart({ Name = "PenSign", Size = Vector3.new(12, 2.4, 0.6), CFrame = cf * CFrame.new(0, 8.6, -20), Color = WOOD, Material = Enum.Material.WoodPlanks })
+	local sign = newPart({ Name = "PenSign", Size = Vector3.new(12, 2.4, 0.6), CFrame = cf * CFrame.new(0, 8.6, -17), Color = shade(accent, -0.25), Material = Enum.Material.WoodPlanks })
 	local signText = surfaceText(sign, Enum.NormalId.Front, "🏡 Свободный загон", Color3.new(1, 1, 1), 30)
-	-- сарайчик, корыто и сено
-	newPart({ Name = "Shed", Size = Vector3.new(14, 6, 5), CFrame = cf * CFrame.new(0, 3.4, 16.5), Color = C(205, 60, 50), Material = Enum.Material.WoodPlanks })
-	for _, sd in ipairs({ -1, 1 }) do
-		newPart({ Name = "ShedRoof", Wedge = true, Size = Vector3.new(15, 2.4, 3), CFrame = cf * CFrame.new(0, 7.6, 16.5 + sd * 1.5) * CFrame.Angles(0, sd > 0 and math.pi or 0, 0), Color = C(150, 40, 35), Material = Enum.Material.WoodPlanks })
-	end
-	newPart({ Name = "ShedDoor", Size = Vector3.new(4, 4.4, 0.3), CFrame = cf * CFrame.new(0, 2.6, 13.9), Color = C(245, 240, 230), Material = Enum.Material.WoodPlanks })
-	newPart({ Name = "Trough", Size = Vector3.new(5, 1.2, 1.6), CFrame = cf * CFrame.new(-15, 1, 10), Color = WOOD, Material = Enum.Material.WoodPlanks })
-	deco({ Name = "Water", Size = Vector3.new(4.4, 0.2, 1.1), CFrame = cf * CFrame.new(-15, 1.55, 10), Color = C(80, 170, 240), Material = Enum.Material.Glass, Transparency = 0.2 })
-	newPart({ Name = "Hay", Size = Vector3.new(3, 2, 2), CFrame = cf * CFrame.new(15, 1.4, 12), Color = C(240, 205, 100), Material = Enum.Material.Fabric })
-	newPart({ Name = "Hay", Size = Vector3.new(3, 2, 2), CFrame = cf * CFrame.new(15.6, 3.4, 12.3) * CFrame.Angles(0, 0.3, 0), Color = C(230, 195, 90), Material = Enum.Material.Fabric })
+	newPart({ Name = "Trough", Size = Vector3.new(5, 1.2, 1.6), CFrame = cf * CFrame.new(-14, 0.9, 14), Color = WOOD, Material = Enum.Material.WoodPlanks })
+	deco({ Name = "Water", Size = Vector3.new(4.4, 0.2, 1.1), CFrame = cf * CFrame.new(-14, 1.45, 14), Color = C(80, 170, 240), Material = Enum.Material.Glass, Transparency = 0.2 })
+	newPart({ Name = "Hay", Size = Vector3.new(3, 2, 2), CFrame = cf * CFrame.new(15, 1.3, 14), Color = C(240, 205, 100), Material = Enum.Material.Fabric })
+	-- ЗОЛОТАЯ МЕТКА над участком: голова хозяина в круге
+	local anchor = deco({ Name = "PenMarker", Size = Vector3.new(1, 1, 1), CFrame = cf * CFrame.new(0, 17, 0), Transparency = 1 })
+	local marker = Instance.new("BillboardGui")
+	marker.Size = UDim2.new(10, 0, 12.5, 0)
+	marker.LightInfluence = 0
+	marker.MaxDistance = 260
+	marker.Enabled = false
+	local mName = Instance.new("TextLabel")
+	mName.BackgroundTransparency = 1
+	mName.Size = UDim2.new(1.6, 0, 0.16, 0)
+	mName.Position = UDim2.new(-0.3, 0, 0, 0)
+	mName.Font = FONT
+	mName.TextScaled = true
+	mName.TextColor3 = Color3.new(1, 1, 1)
+	mName.Text = ""
+	local mStroke = Instance.new("UIStroke")
+	mStroke.Thickness = 2
+	mStroke.Color = C(20, 18, 30)
+	mStroke.Parent = mName
+	mName.Parent = marker
+	local arrow = Instance.new("TextLabel")
+	arrow.BackgroundTransparency = 1
+	arrow.Size = UDim2.new(1, 0, 0.14, 0)
+	arrow.Position = UDim2.new(0, 0, 0.17, 0)
+	arrow.Font = FONT
+	arrow.TextScaled = true
+	arrow.Text = "▼"
+	arrow.TextColor3 = C(255, 200, 40)
+	arrow.Parent = marker
+	local ring = Instance.new("Frame")
+	ring.Size = UDim2.new(0.8, 0, 0.64, 0)
+	ring.Position = UDim2.new(0.1, 0, 0.33, 0)
+	ring.BackgroundColor3 = C(255, 196, 40)
+	local ratio = Instance.new("UIAspectRatioConstraint")
+	ratio.Parent = ring
+	local ringCorner = Instance.new("UICorner")
+	ringCorner.CornerRadius = UDim.new(1, 0)
+	ringCorner.Parent = ring
+	local ringStroke = Instance.new("UIStroke")
+	ringStroke.Thickness = 3
+	ringStroke.Color = C(255, 245, 200)
+	ringStroke.Parent = ring
+	ring.Parent = marker
+	local face = Instance.new("ImageLabel")
+	face.Size = UDim2.new(0.82, 0, 0.82, 0)
+	face.Position = UDim2.new(0.09, 0, 0.09, 0)
+	face.BackgroundColor3 = C(255, 236, 190)
+	local faceCorner = Instance.new("UICorner")
+	faceCorner.CornerRadius = UDim.new(1, 0)
+	faceCorner.Parent = face
+	face.Parent = ring
+	marker.Parent = anchor
 	BUILD_PARENT = nil
 	model.Parent = MAP
 	local slots = {}
 	for s, v in ipairs(PEN_SLOTS) do slots[s] = cf * CFrame.new(v) end
-	PENS[i] = { index = i, cf = cf, signText = signText, slots = slots, models = {},
-		spawnCF = cf * CFrame.new(0, 3, -25) * CFrame.Angles(0, math.pi, 0) }
+	PENS[i] = { index = i, cf = cf, signText = signText, slots = slots, models = {}, marker = marker, markerName = mName, markerFace = face,
+		spawnCF = cf * CFrame.new(0, 3, -21) * CFrame.Angles(0, math.pi, 0) }
+end
+-- метка хозяина над загоном (nil — убрать)
+local function setPenMarker(pen, player)
+	pen.marker.Enabled = player ~= nil
+	if player then
+		pen.markerName.Text = "Загон игрока " .. player.DisplayName
+		pen.markerFace.Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150"
+	end
 end
 
 -- ЛАВКА НОЖЕЙ (слева от дорожки)
 do
-	local cf = CFrame.lookAt(Vector3.new(-30, 0, -78), Vector3.new(0, 0, -78))
+	local cf = CFrame.lookAt(Vector3.new(-78, 0, -50), Vector3.new(0, 0, -50))
 	local model = Instance.new("Model")
 	model.Name = "KnifeShop"
 	BUILD_PARENT = model
@@ -1927,7 +2056,7 @@ end
 -- ТРЕНИРОВКА ДАЛЬНОСТИ: коврик и 4 манекена всё дальше
 local DUMMY_POS = {}
 do
-	local mat = Vector3.new(30, 0, -60)
+	local mat = Vector3.new(-45, 0, -96)
 	newPart({ Name = "ThrowMat", Size = Vector3.new(16, 0.3, 6), CFrame = CFrame.new(mat + Vector3.new(0, 0.15, 0)), Color = C(70, 140, 230), Material = Enum.Material.Fabric })
 	deco({ Name = "MatLine", Size = Vector3.new(16, 0.32, 0.5), CFrame = CFrame.new(mat + Vector3.new(0, 0.16, -3)), Color = Color3.new(1, 1, 1) })
 	local board = newPart({ Name = "TrainSign", Size = Vector3.new(14, 4, 0.6), CFrame = CFrame.new(mat + Vector3.new(0, 7, 5)) * CFrame.Angles(0, math.pi, 0), Color = C(70, 140, 230), Material = Enum.Material.WoodPlanks })
@@ -1977,7 +2106,7 @@ for i, info in ipairs({ { "💰 БОГАЧИ", C(80, 200, 70) }, { "🐾 ЗВЕ�
 	BOARDS[i] = list
 end
 -- деревья и цветы на площади
-for _, p in ipairs({ { -20, -150 }, { 20, -150 }, { -45, -150 }, { 45, -152 }, { -20, -112 }, { -44, -26 }, { 44, -22 }, { -42, -112 }, { 18, -34 } }) do
+for _, p in ipairs({ { -88, -150 }, { -20, -154 }, { -88, -18 }, { -62, -22 }, { -86, -100 } }) do
 	tree(Vector3.new(p[1], 0, p[2]), rng:NextNumber(1, 1.4), "round")
 end
 for _, p in ipairs({ { -10, -40 }, { 10, -40 }, { -10, -100 }, { 10, -120 }, { -14, -24 }, { 14, -24 } }) do flowers(Vector3.new(p[1], 0, p[2]), 6) end
@@ -2133,6 +2262,7 @@ local function assignPen(player)
 		if not pen.owner then
 			pen.owner = player
 			G.penOf[player] = pen
+			setPenMarker(pen, player)
 			return pen
 		end
 	end
@@ -2144,6 +2274,7 @@ local function releasePen(player)
 	for _, m in pairs(pen.models) do m:Destroy() end
 	pen.models = {}
 	pen.owner = nil
+	setPenMarker(pen, nil)
 	pen.signText.Text = "🏡 Свободный загон"
 	G.penOf[player] = nil
 end
