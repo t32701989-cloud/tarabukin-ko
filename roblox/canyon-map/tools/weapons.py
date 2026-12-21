@@ -31,6 +31,7 @@ I3 = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
 class Weapon:
     def __init__(self, name, tip, accent):
         self.name, self.tip, self.accent = name, tip, accent
+        self.tilt = TILT
         self.parts = []
 
     def put(self, shape, size, pos, rot, color, name="Part"):
@@ -292,7 +293,10 @@ def build():
 
 
 def shop():
-    return [f() for f in SHOP]
+    """ten weapons in the order of their price: five knives from here, five guns from gear.py"""
+    import gear
+    knives, guns = [f() for f in SHOP], gear.guns()
+    return [w for pair in ((knives[0], guns[0]), (knives[1], guns[1]), (knives[2], guns[2]), (knives[3], guns[3]), (knives[4], guns[4])) for w in pair]
 
 
 if __name__ == "__main__":

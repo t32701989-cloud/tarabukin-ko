@@ -1,0 +1,293 @@
+-- PlayerData: everything the server knows about a player, and saving. Used by ShopServer and GameServer.
+--   * money and strength are player attributes Money and Strength (or leaderstats with the same names)
+--   * bought things are names in session.items; the chosen rope and bait are attributes Rope and Bait
+--   * pets are Folders in player.Pets with attributes Index, Slot, SellPrice
+--   * clients see the list of bought things in the attribute Gear: names with "|" between them
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shop = ReplicatedStorage:WaitForChild("Shop")
+local Config = require(Shop:WaitForChild("Config"))
+local Items = Shop:WaitForChild("Items")
+
+local SAVE_EVERY = 120
+local FIRST_ROPE, FIRST_BAIT = Config.Goods.rope[1].name, Config.Goods.bait[1].name
+
+local Data = {}
+
+-- not available in Studio until "Enable Studio Access to API Services" is on, and in an unpublished place
+local store = nil
+pcall(function()
+	store = DataStoreService:GetDataStore("Shop_v1")
+end)
+
+local sessions = {}        -- player -> { items = { name = true }, ready, saves, busy }
+
+-- the session of a player whose progress is already loaded
+function Data.get(player)
+	local session = sessions[player]
+	return session and session.ready and session or nil
+end
+
+local function statValue(player, name)
+	local stats = player:FindFirstChild("leaderstats")
+	local value = stats and stats:FindFirstChild(name)
+	return value and value:IsA("ValueBase") and value or nil
+end
+
+function Data.stat(player, name)
+	local value = statValue(player, name)
+	local n = value and value.Value or player:GetAttribute(name)
+	return type(n) == "number" and n == n and n or 0
+end
+
+function Data.add(player, name, amount)
+	local value = statValue(player, name)
+	if value then
+		value.Value = value.Value + amount
+	else
+		player:SetAttribute(name, Data.stat(player, name) + amount)
+	end
+end
+
+function Data.toolsNamed(player, name)
+	local found = {}
+	for _, container in ipairs({ player:FindFirstChildOfClass("Backpack") or false, player.Character or false }) do
+		if container then
+			for _, tool in ipairs(container:GetChildren()) do
+				if tool:IsA("Tool") and tool.Name == name then
+					table.insert(found, tool)
+				end
+			end
+		end
+	end
+	return found
+end
+
+-- every bought weapon and the chosen rope that are not in the backpack or in the hands
+function Data.giveTools(player)
+	local session = Data.get(player)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not (session and backpack) then
+		return
+	end
+	local rope = player:GetAttribute("Rope")
+	for _, item in ipairs(Config.Goods.rope) do
+		if item.name ~= rope then
+			for _, tool in ipairs(Data.toolsNamed(player, item.name)) do
+				tool:Destroy()
+			end
+		end
+	end
+	local wanted = { rope }
+	for _, item in ipairs(Config.Goods.weapon) do
+		if session.items[item.name] then
+			table.insert(wanted, item.name)
+		end
+	end
+	for _, name in ipairs(wanted) do
+		local model = Items:FindFirstChild(name)
+		if model and #Data.toolsNamed(player, name) == 0 then
+			model:Clone().Parent = backpack
+		end
+	end
+end
+
+local function owned(session, kind)
+	local names = {}
+	for _, item in ipairs(Config.Goods[kind]) do
+		if session.items[item.name] then
+			table.insert(names, item.name)
+		end
+	end
+	return names
+end
+
+function Data.setItem(player, name, has)
+	local session = sessions[player]
+	session.items[name] = has or nil
+	local names = {}
+	for _, kind in ipairs({ "weapon", "rope", "bait" }) do
+		for _, n in ipairs(owned(session, kind)) do
+			table.insert(names, n)
+		end
+	end
+	player:SetAttribute("Gear", table.concat(names, "|"))
+end
+
+-- chooses a bought rope or bait
+function Data.choose(player, item)
+	player:SetAttribute(item.kind == "rope" and "Rope" or "Bait", item.name)
+	Data.giveTools(player)
+end
+
+-- ------------------------------------------------------------------ pets
+
+function Data.pets(player)
+	local folder = player:FindFirstChild("Pets")
+	return folder and folder:GetChildren() or {}
+end
+
+-- false when the pen is full
+function Data.addPet(player, pet)
+	local folder = player:FindFirstChild("Pets")
+	local taken, count = {}, 0
+	for _, other in ipairs(Data.pets(player)) do
+		taken[other:GetAttribute("Slot") or 0] = true
+		count = count + 1
+	end
+	if not folder or count >= Config.PenPlaces then
+		return false
+	end
+	local slot = 1
+	while taken[slot] do
+		slot = slot + 1
+	end
+	local object = Instance.new("Folder")
+	object.Name = pet.name
+	object:SetAttribute("Index", pet.index)
+	object:SetAttribute("Slot", slot)
+	object:SetAttribute("SellPrice", pet.price)
+	object.Parent = folder
+	return true
+end
+
+-- ------------------------------------------------------------------ loading and saving
+
+local function number(value, default)
+	return type(value) == "number" and value == value and math.abs(value) < math.huge and value or default
+end
+
+local function names(value)
+	local list = {}
+	for _, name in ipairs(type(value) == "table" and value or {}) do
+		if type(name) == "string" then
+			table.insert(list, name)
+		end
+	end
+	return list
+end
+
+local function load(player)
+	local session = { items = {}, ready = false, saves = false, busy = false }
+	sessions[player] = session
+	local data, ok = nil, false
+	if store then
+		for try = 1, 3 do
+			ok = pcall(function()
+				data = store:GetAsync("p" .. player.UserId)
+			end)
+			if ok or sessions[player] ~= session then
+				break
+			end
+			task.wait(try)
+		end
+	end
+	if sessions[player] ~= session then
+		return                                  -- the player has already left
+	end
+	-- if reading failed, nothing is written either: old progress must not be replaced by an empty one
+	session.saves = ok
+	local old = type(data) == "table"
+	data = old and data or {}
+	Data.add(player, "Money", old and number(data.money, 0) or Config.StartMoney)
+	Data.add(player, "Strength", number(data.strength, 0))
+	Data.setItem(player, FIRST_ROPE, true)
+	Data.setItem(player, FIRST_BAIT, true)
+	for _, list in ipairs({ names(data.knives), names(data.gear) }) do
+		for _, name in ipairs(list) do
+			if Config.find(name) then
+				Data.setItem(player, name, true)
+			end
+		end
+	end
+	local function chosen(name, kind, default)
+		local item = Config.find(name)
+		return item and item.kind == kind and session.items[name] and name or default
+	end
+	player:SetAttribute("Rope", chosen(data.rope, "rope", FIRST_ROPE))
+	player:SetAttribute("Bait", chosen(data.bait, "bait", FIRST_BAIT))
+	for _, name in ipairs(names(data.pets)) do
+		if Config.petByName[name] then
+			Data.addPet(player, Config.petByName[name])
+		end
+	end
+	session.ready = true
+	Data.giveTools(player)
+end
+
+local function save(player, session)
+	if not (session and session.ready and session.saves) then
+		return
+	end
+	local gear = owned(session, "rope")
+	for _, name in ipairs(owned(session, "bait")) do
+		table.insert(gear, name)
+	end
+	local pets = {}
+	for _, pet in ipairs(Data.pets(player)) do
+		if Config.petByName[pet.Name] then
+			table.insert(pets, pet.Name)
+		end
+	end
+	local data = {
+		money = Data.stat(player, "Money"), strength = Data.stat(player, "Strength"), knives = owned(session, "weapon"),
+		gear = gear, rope = player:GetAttribute("Rope"), bait = player:GetAttribute("Bait"), pets = pets,
+	}
+	local ok, message = pcall(function()
+		store:SetAsync("p" .. player.UserId, data)
+	end)
+	if not ok then
+		warn("PlayerData: progress of " .. player.Name .. " was not saved: " .. tostring(message))
+	end
+end
+
+local function join(player)
+	if sessions[player] then
+		return
+	end
+	if not player:FindFirstChild("Pets") then
+		local pets = Instance.new("Folder")
+		pets.Name = "Pets"
+		pets.Parent = player
+	end
+	player.CharacterAdded:Connect(function()
+		task.wait()                             -- the new Backpack is filled from StarterPack first
+		Data.giveTools(player)
+	end)
+	load(player)
+end
+
+Players.PlayerAdded:Connect(join)
+Players.PlayerRemoving:Connect(function(player)
+	local session = sessions[player]
+	sessions[player] = nil
+	save(player, session)
+end)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(join, player)
+end
+game:BindToClose(function()
+	local waiting = 0
+	for player, session in pairs(sessions) do
+		waiting = waiting + 1
+		task.spawn(function()
+			save(player, session)
+			waiting = waiting - 1
+		end)
+	end
+	while waiting > 0 do
+		task.wait()
+	end
+end)
+task.spawn(function()
+	while true do
+		task.wait(SAVE_EVERY)
+		for _, player in ipairs(Players:GetPlayers()) do
+			task.spawn(save, player, sessions[player])
+		end
+	end
+end)
+
+return Data

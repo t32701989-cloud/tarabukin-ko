@@ -6,7 +6,7 @@ const [,, dumps, out, fonts, backs] = process.argv;
 fs.mkdirSync(out, { recursive: true });
 const cache = {};
 const font = w => ['cyrillic', 'latin'].map((s, i) => `@font-face{font-family:G;font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(`${fonts}/montserrat-${s}-${w}-normal.woff2`).toString('base64')}) format('woff2');${i ? '' : 'unicode-range:U+0400-04FF;'}}`).join('');
-const BACK = { pc_shop: 'farm', pc_: 'w1', weapons: 'w1', phone: 'w5', tablet: 'w5', fullhd: 'w10', window: 'w10' };
+const BACK = { pc_shop: 'farm', pc_play: 'w1', pc_: 'w1', weapons: 'w1', phone: 'w5', tablet: 'w5', fullhd: 'w10', window: 'w10' };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] });
   const view = await require('./view3d.js').open(b, path.resolve(fonts, '../../..'));
@@ -52,16 +52,16 @@ const BACK = { pc_shop: 'farm', pc_: 'w1', weapons: 'w1', phone: 'w5', tablet: '
     await page.evaluate(() => document.fonts.ready);
     const long = await page.evaluate(() => [...document.querySelectorAll('.t')].filter(t => { const s = t.firstChild, p = t.getBoundingClientRect(); return s.scrollWidth > Math.ceil(p.width) + 1 || s.scrollHeight > s.clientHeight + 3 || s.scrollHeight > p.height + 3 }).map(t => t.dataset.n + ' «' + t.textContent + '»'));
     const over = await page.evaluate(() => {
-      const t = [...document.querySelectorAll('.t')].filter(e => e.dataset.n.startsWith('GameWindows') && !e.dataset.n.includes('.Toast') && !e.dataset.n.includes('.List.')).map(e => [e.textContent, e.firstChild.getBoundingClientRect()]);
+      const t = [...document.querySelectorAll('.t')].filter(e => /^Game(Windows|Hud\.Play)/.test(e.dataset.n) && !e.dataset.n.includes('.Toast') && !e.dataset.n.includes('.List.')).map(e => [e.textContent, e.firstChild.getBoundingClientRect(), e.dataset.n.split('.')[0]]);
       const out = [];
-      t.forEach(([a, p], i) => t.slice(i + 1).forEach(([b, q]) => { if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2) out.push(a + ' / ' + b); }));
+      t.forEach(([a, p, g], i) => t.slice(i + 1).forEach(([b, q, h]) => { if (g === h && Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2) out.push(a + ' / ' + b); }));
       return out;
     });
     over.forEach(t => { bad++; console.log(`${name}: texts overlap: ${t}`); });
     long.forEach(t => console.log(`${name}: text is cut: ${t}`));
     const get = n => d.items.find(i => i.n === n);
     const hit = (p, q) => p && q && p.x < q.x + q.w - 0.5 && q.x < p.x + p.w - 0.5 && p.y < q.y + q.h - 0.5 && q.y < p.y + p.h - 0.5;
-    const main = ['GameHud.TopBar.Gear', 'GameHud.TopBar.Bag', 'GameHud.TopBar.Main', 'GameHud.Stats.Strength', 'GameHud.Stats.Coins', 'GameHud.Stats.Money', 'GameHud.Hotbar', 'GameHud.Hotbar.Equipped'].map(n => [n, get(n)]).filter(x => x[1]);
+    const main = ['GameHud.TopBar.Gear', 'GameHud.TopBar.Bag', 'GameHud.TopBar.Main', 'GameHud.Stats.Strength', 'GameHud.Stats.Coins', 'GameHud.Stats.Money', 'GameHud.Hotbar', 'GameHud.Hotbar.Equipped', 'GameHud.Play'].map(n => [n, get(n)]).filter(x => x[1]);
     for (const j of ['jump', 'stick']) { const r = await page.evaluate(j => { const e = document.querySelector(`[data-c=${j}]`); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } }, j); if (r) main.push(['Roblox ' + j, r]); }
     for (let x = 0; x < main.length; x++) {
       const [n, p] = main[x];

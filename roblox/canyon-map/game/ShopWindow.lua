@@ -1,4 +1,4 @@
--- ShopWindow: one window for all stalls. It uses the same windows, buttons and item pictures as the rest of the
+-- ShopWindow: one window for all stalls: buying weapons, ropes and baits, selling weapons and pets. It uses the same windows, buttons and item pictures as the rest of the
 -- interface (ReplicatedStorage.GameGui).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,13 +13,14 @@ local NumberFormat = require(Gui:WaitForChild("NumberFormat"))
 local ItemIcon = require(Gui:WaitForChild("Components"):WaitForChild("ItemIcon"))
 local ItemStyle = require(Gui.Components:WaitForChild("ItemStyle"))
 local Layout = require(Gui:WaitForChild("Controllers"):WaitForChild("Layout"))
-local Equipment = require(Gui.Controllers:WaitForChild("Equipment"))
+local PetModel = require(Shop:WaitForChild("PetModel"))
 local StatSource = require(Gui.Controllers:WaitForChild("StatSource"))
 
 local T = Config.Text
 local I = Look.Item
-local CELL_W, CELL_H, GAP = 128, 178, 10
+local CELL_W, CELL_H, GAP = 128, 194, 10
 local GRAY = Color3.fromRGB(104, 112, 134)
+local TAKE = Color3.fromRGB(70, 146, 246)
 local SELL = Color3.fromRGB(246, 160, 52)
 
 local ShopWindow = {}
@@ -28,7 +29,7 @@ function ShopWindow.create(gui)
 	local player = Players.LocalPlayer
 	local window = Kit.window(gui, "Shop", "", "cash")
 	local body = window.body
-	local mode = "buy"
+	local mode, kind = "buy", nil
 	local money = 0
 	local waiting = false
 	local moneyText = T.money
@@ -62,13 +63,18 @@ function ShopWindow.create(gui)
 		TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top,
 	})
 
+	-- the server keeps the names of all bought things in one attribute
 	local function has(name)
-		for _, item in ipairs(Equipment.items()) do
-			if item.name == name then
-				return true
-			end
+		return string.find("|" .. (player:GetAttribute("Gear") or "") .. "|", "|" .. name .. "|", 1, true) ~= nil
+	end
+
+	local function info(item)
+		if item.kind == "weapon" then
+			return string.format(T.weaponInfo, NumberFormat.short(item.power))
+		elseif item.kind == "rope" then
+			return string.format(T.ropeInfo, NumberFormat.short(item.power))
 		end
-		return false
+		return string.format(T.baitInfo, NumberFormat.short(item.power), tostring(item.luck))
 	end
 
 	local update
@@ -84,7 +90,7 @@ function ShopWindow.create(gui)
 		end)
 		waiting = false
 		if ok and done then
-			Kit.toast(info and string.format(T.sold, NumberFormat.short(info)) or string.format(T.bought, name))
+			Kit.toast(type(info) == "string" and string.format(T[info], name) or string.format(T.sold, NumberFormat.short(info)))
 		else
 			Kit.toast(ok and T[info] or T.wait)
 		end
@@ -93,25 +99,36 @@ function ShopWindow.create(gui)
 
 	local cards = {}            -- key -> { frame, button, price }
 
-	-- what this stall shows now: { key, what, name, price, tool, state }
+	-- what this stall shows now: { key, what, name, price, tool, info, state }
 	local function entries()
 		local list = {}
 		if mode == "sellPet" then
 			local pets = player:FindFirstChild("Pets")
-			for _, pet in ipairs(pets and pets:GetChildren() or {}) do
-				local price = Config.petPrice(pet)
-				if price then
-					table.insert(list, { key = pet, what = pet, name = pet.Name, price = price })
+			for _, object in ipairs(pets and pets:GetChildren() or {}) do
+				local pet = Config.petByName[object.Name]
+				if pet then
+					table.insert(list, { key = object, what = object, name = pet.name, price = pet.price, pet = pet, info = Config.income(pet, NumberFormat.short) })
 				end
 			end
+			table.sort(list, function(a, b)
+				if a.price ~= b.price then
+					return a.price > b.price
+				end
+				return (a.key:GetAttribute("Slot") or 0) < (b.key:GetAttribute("Slot") or 0)
+			end)
 			return list
 		end
-		for _, item in ipairs(Config.Goods) do
+		for _, item in ipairs(Config.Goods[mode == "buy" and kind or "weapon"]) do
 			local tool = Shop.Items:FindFirstChild(item.name)
-			if mode == "buy" and tool then
-				table.insert(list, { key = item.name, what = item.name, name = item.name, price = item.price, tool = tool, owned = has(item.name) })
-			elseif mode == "sellKnife" and has(item.name) then
-				table.insert(list, { key = item.name, what = item.name, name = item.name, price = Config.sellPrice(item), tool = tool })
+			local owned = has(item.name)
+			if tool and (mode == "buy" or owned) then
+				local entry = { key = item.name, what = item.name, name = item.name, tool = tool, info = info(item), owned = owned }
+				entry.price = mode == "buy" and item.price or Config.sellPrice(item)
+				entry.free = item.price == 0
+				if owned and item.kind ~= "weapon" then
+					entry.chosen = player:GetAttribute(item.kind == "rope" and "Rope" or "Bait") == item.name
+				end
+				table.insert(list, entry)
 			end
 		end
 		return list
@@ -119,26 +136,25 @@ function ShopWindow.create(gui)
 
 	local function card(entry)
 		local frame = Kit.make("Frame", { Name = "Card" }, grid)
+		local tool = entry.tool or PetModel.tool(entry.pet)
 		Kit.corner(frame, 13)
 		local color = ItemStyle.gradient(frame, I.Top, I.Bottom)
-		color.Color = ItemStyle.cellColors(ItemStyle.accent(entry.tool))
+		color.Color = ItemStyle.cellColors(ItemStyle.accent(tool))
 		Kit.stroke(frame, 0, I.Outline, 2)
 		local box = Kit.make("Frame", {
 			Name = "IconBox", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(78, 78),
 		}, frame)
-		if entry.tool then
-			ItemIcon(entry.tool, 78, box)
-		else
-			local icon = Icons.new("box", 56, box)
-			icon.AnchorPoint = Vector2.new(0.5, 0.5)
-			icon.Position = UDim2.fromScale(0.5, 0.5)
-		end
+		ItemIcon(tool, 78, box)
 		ItemStyle.text(frame, {
-			Name = "ItemName", Text = entry.name, TextSize = 12, Position = UDim2.fromOffset(2, 85), Size = UDim2.new(1, -4, 0, 17),
+			Name = "ItemName", Text = entry.name, TextSize = utf8.len(entry.name) > 15 and 10 or 12, Position = UDim2.fromOffset(2, 85), Size = UDim2.new(1, -4, 0, 17),
 			TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd,
 		})
+		Kit.label(frame, {
+			Name = "Info", Text = entry.info, TextSize = 11, TextColor3 = Color3.fromRGB(206, 214, 236), Position = UDim2.fromOffset(2, 102),
+			Size = UDim2.new(1, -4, 0, 14), TextXAlignment = Enum.TextXAlignment.Center,
+		})
 		local price = ItemStyle.text(frame, {
-			Name = "Price", Text = "", TextSize = 16, Position = UDim2.fromOffset(5, 104), Size = UDim2.new(1, -10, 0, 20),
+			Name = "Price", Text = "", TextSize = 16, Position = UDim2.fromOffset(5, 118), Size = UDim2.new(1, -10, 0, 20),
 			TextXAlignment = Enum.TextXAlignment.Center,
 		})
 		local button = ItemStyle.button(frame, {
@@ -166,11 +182,15 @@ function ShopWindow.create(gui)
 				cards[entry.key] = c
 			end
 			c.frame.LayoutOrder = i
-			c.price.Text = (mode == "buy" and "$" or "+$") .. NumberFormat.short(entry.price)
+			c.price.Text = entry.free and T.free or (mode == "buy" and "$" or "+$") .. NumberFormat.short(entry.price)
 			c.price.TextColor3 = Color3.fromRGB(255, 226, 120)
 			local text, color = T.sell, SELL
 			if mode == "buy" then
-				if entry.owned then
+				if entry.chosen then
+					text, color = T.taken, GRAY
+				elseif entry.chosen == false then
+					text, color = T.take, TAKE
+				elseif entry.owned then
 					text, color = T.owned, GRAY
 				elseif money < entry.price then
 					text, color = T.expensive, I.Unequip
@@ -189,27 +209,29 @@ function ShopWindow.create(gui)
 		end
 		empty.Visible = #list == 0
 		grid.Visible = #list > 0
-		emptyTitle.Text = mode == "sellPet" and T.noPets or T.noKnives
-		emptyHint.Text = mode == "sellPet" and T.noPetsHint or T.noKnivesHint
+		emptyTitle.Text = mode == "sellPet" and T.noPets or T.noWeapons
+		emptyHint.Text = mode == "sellPet" and T.noPetsHint or T.noWeaponsHint
 		local columns = math.max(1, math.floor((grid.Size.X.Offset - 14 + GAP) / (CELL_W + GAP)))
 		grid.CanvasSize = UDim2.fromOffset(0, math.ceil(#list / columns) * (CELL_H + GAP) - GAP + 10)
 	end
 
 	function window.show(stall)
-		if mode ~= stall.mode then
+		if mode ~= stall.mode or kind ~= stall.kind then
 			for key, c in pairs(cards) do
 				c.frame:Destroy()
 				cards[key] = nil
 			end
 		end
-		mode = stall.mode
+		mode, kind = stall.mode, stall.kind
 		window.title.Text = stall.title
 		window.open()
 		update()
 	end
 	window.onOpen = update
 
-	Equipment.onChanged(update)
+	for _, name in ipairs({ "Gear", "Rope", "Bait" }) do
+		player:GetAttributeChangedSignal(name):Connect(update)
+	end
 	StatSource.watch(player, "Money", function(value)
 		money = value or 0
 		update()
@@ -230,7 +252,7 @@ function ShopWindow.create(gui)
 		moneyText = narrow and T.moneyShort or T.money
 		balance.Size = UDim2.new(0, narrow and 76 or 150, 1, 0)
 		window.title.Size = UDim2.new(1, narrow and -190 or -264, 1, 0)
-		window.title.TextSize = narrow and 17 or 19
+		window.title.TextSize = narrow and 15 or 19
 		update()
 	end)
 	return window

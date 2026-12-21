@@ -27,8 +27,8 @@ def sources():
             if f.endswith(".lua"):
                 s[os.path.join(sub, f[:-4])] = read(os.path.join(d, f))
     s["server/GuiServer"] = read(os.path.join(GUI, "server", "GuiServer.server.lua"))
-    for f in ("Config.lua", "ShopWindow.lua", "ShopServer.server.lua", "ShopClient.client.lua", "WinterClient.client.lua"):
-        s["shop/" + f.split(".")[0]] = read(os.path.join(GUI, "..", "shop", f))
+    for f in sorted(os.listdir(os.path.join(GUI, "..", "game"))):
+        s["shop/" + f.split(".")[0]] = read(os.path.join(GUI, "..", "game", f))
     s["client/GuiClient"] = read(os.path.join(GUI, "client", "GuiClient.client.lua"))
     import build
     s["map/MapConfig"] = build.map_config({})
@@ -40,11 +40,12 @@ for k, v in sources().items():
     base += "SOURCES[%s] = function(script)\n%s\nend\n" % (json.dumps(k), v)
 import build_gui
 base += "INSTALL = function()\n%s\nend\n" % build_gui.INSTALL
+import gear
 import weapons
 base += "WEAPONS = {\n"
-for w in weapons.build() + list(weapons.shop()):
+for w in weapons.build() + weapons.shop() + gear.ropes() + gear.baits():
     base += "[%s] = { tip = %s, accent = Color3.fromRGB(%d,%d,%d), grip = CFrame.Angles(math.rad(%d), 0, 0), parts = {\n" % (
-        json.dumps(w.name, ensure_ascii=False), json.dumps(w.tip, ensure_ascii=False), *w.accent, weapons.TILT)
+        json.dumps(w.name, ensure_ascii=False), json.dumps(w.tip, ensure_ascii=False), *w.accent, w.tilt)
     for q in w.parts:
         rows = ",".join("{%r,%r,%r}" % tuple(float(v) for v in r) for r in q["rot"])
         base += '{shape=%s,name=%s,size=Vector3.new(%f,%f,%f),color=Color3.fromRGB(%d,%d,%d),cf=CFrame.rows(%f,%f,%f,{%s})},\n' % (
@@ -56,9 +57,9 @@ names = re.findall(r"^function SCENARIO\.(\w+)", scenario, re.M)
 
 
 def scenario_run(job):
-    deferred, name = job
+    deferred, name, seed = job
     with tempfile.NamedTemporaryFile("w", suffix=".lua", encoding="utf-8", delete=False) as f:
-        f.write(base + "NAME, DEFERRED, SHOTS = %s, %s, %s\n" % (json.dumps(name), str(deferred).lower(), str(bool(out) and not deferred).lower()) + scenario)
+        f.write(base + "math.randomseed(%d)\n" % seed + "NAME, DEFERRED, SHOTS = %s, %s, %s\n" % (json.dumps(name), str(deferred).lower(), str(bool(out) and not deferred).lower()) + scenario)
     try:
         r = subprocess.run([luau, f.name], capture_output=True, text=True, timeout=300)
     finally:
@@ -74,11 +75,17 @@ def scenario_run(job):
             lines.append(line[:600])
     if r.returncode or r.stderr:
         lines.append("%s CRASHED %s" % (name, r.stderr[:1500]))
-    return "\n".join(lines), bool(r.returncode or ", 0 failed" not in r.stdout)
+    bad = bool(r.returncode or ", 0 failed" not in r.stdout)
+    if bad:
+        lines.append("%s has problems with SEEDS=%d-%d ONLY=%s" % (name, seed, seed, name))
+    return "\n".join(lines), bad
 
 
+# pets walk at random: SEEDS=1-40 ONLY=play_ repeats the chosen scenarios with other random numbers
+first, last = (int(v) for v in os.environ.get("SEEDS", "1-1").split("-"))
+jobs = [(d, n, seed) for seed in range(first, last + 1) for d in (False, True) for n in names if n.startswith(os.environ.get("ONLY", ""))]
 with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
-    results = list(pool.map(scenario_run, [(d, n) for d in (False, True) for n in names]))
+    results = list(pool.map(scenario_run, jobs))
 print("\n".join(r[0] for r in results))
 bad = sum(r[1] for r in results)
 print("scenarios with problems:", bad)

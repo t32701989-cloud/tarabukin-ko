@@ -1,9 +1,9 @@
-"""Puts the interface (../gui), the shops and the snow (../shop) into the place.
+"""Puts the interface (../gui) and the game itself (../game) into the place.
 
 python3 build_gui.py
-  ../CanyonGame.rbxlx   copy of CanyonMap.rbxlx + the interface + the shops; the map itself stays byte for byte the same
+  ../CanyonGame.rbxlx   copy of CanyonMap.rbxlx + the interface + the game; the map itself stays byte for byte the same
   ../GameGui.rbxmx      only the interface and the weapons, for a place that was already edited in Studio (see INSTALL)
-  ../FarmSpawn.rbxmx    the spawn area + the shops, for the same case (see INSTALL_SPAWN)
+  ../FarmSpawn.rbxmx    the spawn area + the game, for the same case (see INSTALL_SPAWN)
 """
 import math
 import os
@@ -12,13 +12,15 @@ from xml.sax.saxutils import escape
 
 import build
 import farm
+import gear
 import rbx
 import weapons
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GUI = os.path.join(ROOT, "gui")
-SHOP = os.path.join(ROOT, "shop")
+GAME = os.path.join(ROOT, "game")
+MODULES = ("Config", "PetData", "PetModel", "PlayHud", "ShopWindow")
 
 # one line for the Command Bar after "Insert from File" of GameGui.rbxmx
 INSTALL = (
@@ -45,7 +47,7 @@ INSTALL_SPAWN = (
     'local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) '
     'for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end '
     'if item:IsA("BaseScript") then item.Enabled = true end item.Parent = to end end '
-    'box:Destroy() print("Спавн и магазины установлены")'
+    'box:Destroy() print("Спавн, магазины и игра установлены")'
 ) % ", ".join("%g" % v for v in farm.spawn_position())
 
 
@@ -70,21 +72,26 @@ def read(*path):
 
 
 def shop_source(name):
-    with open(os.path.join(SHOP, name), encoding="utf-8") as f:
+    with open(os.path.join(GAME, name), encoding="utf-8") as f:
         return f.read()
 
 
 def shop_folder(x):
-    return x.item("Folder", "Shop", x.item("ModuleScript", "Config", source=shop_source("Config.lua")) + x.item("ModuleScript", "ShopWindow", source=shop_source("ShopWindow.lua"))
-                  + x.item("RemoteFunction", "Action") + x.item("Folder", "Items", "".join(tool(x, w) for w in weapons.shop())))
+    return x.item("Folder", "Shop", "".join(x.item("ModuleScript", n, source=shop_source(n + ".lua")) for n in MODULES)
+                  + x.item("RemoteFunction", "Action") + x.item("RemoteEvent", "Play") + x.item("Folder", "Items", "".join(tool(x, w) for w in goods())))
+
+
+def goods():
+    return weapons.shop() + gear.ropes() + gear.baits()
 
 
 def shop_server(x, off=False):
-    return x.item("Script", "ShopServer", source=shop_source("ShopServer.server.lua"), off=off)
+    return x.item("ModuleScript", "PlayerData", source=shop_source("PlayerData.lua")) + "".join(
+        x.item("Script", n, source=shop_source(n + ".server.lua"), off=off) for n in ("ShopServer", "GameServer"))
 
 
 def shop_client(x, off=False):
-    return "".join(x.item("LocalScript", n, source=shop_source(n + ".client.lua"), off=off) for n in ("ShopClient", "WinterClient"))
+    return "".join(x.item("LocalScript", n, source=shop_source(n + ".client.lua"), off=off) for n in ("ShopClient", "PlayClient", "WinterClient"))
 
 
 def modules(x, sub=""):
@@ -133,7 +140,7 @@ def tool(x, weapon):
         x.n = keep
     out += x.item("Color3Value", "GuiColor", extra='<Color3 name="Value"><R>%.4f</R><G>%.4f</G><B>%.4f</B></Color3>' % tuple(c / 255 for c in weapon.accent))
     return x.item("Tool", weapon.name, out, extra='<string name="ToolTip">%s</string><bool name="CanBeDropped">false</bool><bool name="RequiresHandle">true</bool>' % escape(weapon.tip)
-                  + frame("Grip", rbx.RX(math.radians(weapons.TILT))))
+                  + frame("Grip", rbx.RX(math.radians(weapon.tilt))))
 
 
 def tools(x):
@@ -208,9 +215,9 @@ def main():
     added = [k for k in b if k not in a]
     ET.fromstring(build_model().encode())
     print("place: %d old instances unchanged, %d added" % (len(a), len(added)))
-    check_tools(ET.fromstring(new.encode()), weapons.build() + weapons.shop())
+    check_tools(ET.fromstring(new.encode()), weapons.build() + goods())
     check_tools(ET.fromstring(build_model().encode()), weapons.build())
-    check_tools(ET.parse(spawn).getroot(), weapons.shop())
+    check_tools(ET.parse(spawn).getroot(), goods())
     with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
         assert INSTALL_SPAWN in f.read(), "README.md has an old line for the Command Bar:\n" + INSTALL_SPAWN
 
@@ -230,7 +237,7 @@ def check_tools(root, wanted):
             place = [v.text for v in p.find("Properties/CoordinateFrame[@name='CFrame']")]
             assert place == [v.text for v in weld.find("CoordinateFrame[@name='C0']")], "the weld would move the part"
             assert all(abs(float(a) - b) < 1e-3 for a, b in zip(place, want["pos"]))
-        print("  %s: %d parts, welds are right" % (w.name, len(parts)))
+    print("  %d tools, welds are right" % len(wanted))
 
 
 if __name__ == "__main__":

@@ -28,6 +28,11 @@ V3.__add = function(a, b) return Vector3.new(a.X + b.X, a.Y + b.Y, a.Z + b.Z) en
 V3.__sub = function(a, b) return Vector3.new(a.X - b.X, a.Y - b.Y, a.Z - b.Z) end
 V3.__mul = function(a, k) return Vector3.new(a.X * k, a.Y * k, a.Z * k) end
 V3.__div = function(a, k) return Vector3.new(a.X / k, a.Y / k, a.Z / k) end
+V3.__unm = function(a) return a * -1 end
+V3.Dot = function(a, b) return a.X * b.X + a.Y * b.Y + a.Z * b.Z end
+V3.Cross = function(a, b) return Vector3.new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X) end
+V3.Lerp = function(a, b, t) return a + (b - a) * t end
+Vector3.zero = Vector3.new()
 V3.__index = function(v, k)
 	if k == "Magnitude" then return math.sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z) end
 	if k == "Unit" then return v / v.Magnitude end
@@ -73,6 +78,18 @@ CFrame = {
 		return cf(Vector3.new(), times(times({ { 1, 0, 0 }, { 0, cx, -sx }, { 0, sx, cx } }, { { cy, 0, sy }, { 0, 1, 0 }, { -sy, 0, cy } }), { { cz, -sz, 0 }, { sz, cz, 0 }, { 0, 0, 1 } }))
 	end,
 }
+CFrame.lookAt = function(from, to)
+	assert((to - from).Magnitude > 1e-6, "lookAt needs two different points")
+	local back = (from - to).Unit
+	local right = Vector3.new(0, 1, 0):Cross(back)
+	right = right.Magnitude > 1e-4 and right.Unit or Vector3.new(1, 0, 0)
+	local up = back:Cross(right)
+	return cf(from, { { right.X, up.X, back.X }, { right.Y, up.Y, back.Y }, { right.Z, up.Z, back.Z } })
+end
+local RND = datatype("Random", {})
+Random = { new = function(seed) return setmetatable({}, RND) end }
+function RND:NextNumber(a, b) a, b = a or 0, b or 1 assert(b >= a) return a + (b - a) * math.random() end
+function RND:NextInteger(a, b) return math.random(a, b) end
 local UD = datatype("UDim", { "Scale", "Offset" })
 UDim = { new = function(s, o) return setmetatable({ Scale = s or 0, Offset = o or 0 }, UD) end }
 local UD2 = datatype("UDim2", { "X", "Y" })
@@ -236,7 +253,11 @@ local function rawSet(o, key, value)
 	local d = data[o]
 	if get(o, key) == value then return end
 	d.p[key] = value
-	version += 1
+	if isA(d.class, "BasePart") then                 -- two names of one place
+		if key == "CFrame" then d.p.Position = value.Position elseif key == "Position" then d.p.CFrame = cf(value, (d.p.CFrame or CFrame.new()).R) end
+	else
+		version += 1
+	end
 	if d.changed[key] then d.changed[key]:Fire() end
 end
 M.rawSet = rawSet
@@ -299,7 +320,10 @@ local function check(o, key, value)
 	elseif value == nil then
 		ok = string.find(t, "undefined") ~= nil
 	elseif have == "Instance" then
-		ok = isA(data[value].class, (string.gsub(t, " | undefined", "")))
+		ok = false
+		for one in string.gmatch(t, "%w+") do
+			ok = ok or isA(data[value].class, one) or one == "PVInstance" and (isA(data[value].class, "BasePart") or isA(data[value].class, "Model"))
+		end
 	elseif t == "number" then
 		ok = have == "number" and value == value
 	else
@@ -384,7 +408,13 @@ function methods.GetPropertyChangedSignal(o, key)
 	return changedSignal(data[o], key)
 end
 function methods.GetAttribute(o, k) return data[o].attrs[k] end
+function methods.PivotTo(o, c)
+	local root = methods.FindFirstChild(o, "HumanoidRootPart")
+	rawSet(root, "CFrame", c)
+end
 function methods.SetAttribute(o, k, v)
+	assert(v == nil or ({ string = 1, number = 1, boolean = 1 })[realType(v)], "bad attribute " .. k)
+	assert(v == v, "NaN in the attribute " .. k)
 	if data[o].attrs[k] ~= v then
 		data[o].attrs[k] = v
 		if data[o].attrSignals[k] then data[o].attrSignals[k]:Fire() end
@@ -410,7 +440,8 @@ local function service(name, m)
 	data[s].methods = m
 	return s
 end
-local Players = service("Players", { GetPlayers = function() return M.player and { M.player } or {} end })
+local Players = service("Players", { GetPlayers = function() return M.player and M.player.Parent and { M.player } or {} end,
+	GetPlayerByUserId = function(_, id) return M.player and id == 1 and M.player or nil end })
 M.input = { last = Enum.UserInputType.None }
 local UIS = service("UserInputService", {
 	GetLastInputType = function() return M.input.last end,
@@ -438,11 +469,22 @@ local shopStore = {                     -- like the real one: only plain data, a
 		task.wait(M.shopDelay or 0.2)
 		if M.shopDown then error("403 no access") end
 		local d = M.shopSaved
-		return d and { money = d.money, knives = d.knives and table.clone(d.knives) }
+		local c = d and table.clone(d)
+		for key, v in pairs(c or {}) do if realType(v) == "table" then c[key] = table.clone(v) end end
+		return c
 	end,
 	SetAsync = function(_, k, v)
-		assert(k == "p1" and realType(v.money) == "number" and #v.knives <= 5)
-		local c = { money = v.money, knives = table.clone(v.knives) }
+		assert(k == "p1" and realType(v.money) == "number" and #v.knives <= 10 and #v.gear <= 20 and #v.pets <= 18)
+		local c = {}
+		for key, x in pairs(v) do
+			if realType(x) == "table" then
+				for i, name in pairs(x) do assert(realType(i) == "number" and realType(name) == "string") end
+				x = table.clone(x)
+			else
+				assert(realType(x) == "number" or realType(x) == "string", "cannot save " .. key)
+			end
+			c[key] = x
+		end
 		task.wait(0.1)
 		if M.shopDown then error("403 no access") end
 		M.shopWrites += 1
@@ -465,10 +507,11 @@ local function mix(a, b, t)
 	if k == "UDim2" then
 		return UDim2.new(mix(a.X.Scale, b.X.Scale, t), mix(a.X.Offset, b.X.Offset, t), mix(a.Y.Scale, b.Y.Scale, t), mix(a.Y.Offset, b.Y.Offset, t))
 	end
+	if k == "Vector3" then return a:Lerp(b, t) end
 	error("cannot tween " .. k)
 end
 service("TweenService", { Create = function(_, o, info, props)
-	for k, v in pairs(props) do check(o, k, v) assert(({ number = 1, Color3 = 1, UDim2 = 1 })[typeof(v)], "cannot tween " .. k) end
+	for k, v in pairs(props) do check(o, k, v) assert(({ number = 1, Color3 = 1, UDim2 = 1, Vector3 = 1 })[typeof(v)], "cannot tween " .. k) end
 	local t = { o = o, info = info, props = props }
 	function t:Play()
 		t.start, t.from = now, {}
@@ -725,7 +768,8 @@ function M.spawnCharacter(z, tools)
 	for _, t in ipairs(tools or {}) do M.tool(t[1], t[2], t[3]) end
 	local character = create("Model", player.Name)
 	local root = create("Part", "HumanoidRootPart", character)
-	rawSet(root, "Position", Vector3.new(0, 3, z))
+	rawSet(root, "CFrame", CFrame.lookAt(Vector3.new(0, 3, z), Vector3.new(0, 3, z + 1)))
+	rawSet(create("Part", "RightHand", character), "Position", Vector3.new(-1.5, 3, z + 1))
 	setParent(humanoidFor(character), character)
 	setParent(character, workspace)
 	rawSet(player, "Character", character)
@@ -774,6 +818,8 @@ function M.join()
 	rawSet(p, "UserId", 1)
 	rawSet(p, "DisplayName", "Игрок")
 	M.player = p
+	M.mouse = { Hit = CFrame.new(0, 0, 0) }
+	data[p].methods = { GetMouse = function() return M.mouse end }
 	rawSet(Players, "LocalPlayer", p)
 	M.playerGui = create("PlayerGui", "PlayerGui", p)
 	sig(Players, "PlayerAdded"):Fire(p)
@@ -806,6 +852,24 @@ function M.remotes(folder)
 		local r = table.pack(data[fn].invoke(M.player))
 		return copy(r[1]), r[2]
 	end }
+end
+-- the event Play goes both ways; M.wishes counts what the client sent
+M.wishes = {}
+function M.play(folder)
+	local ev = create("RemoteEvent", "Play", folder)
+	local function toClient(...)
+		local args = table.pack(...)
+		task.delay(0.05, function() sig(ev, "OnClientEvent"):Fire(unpack(args, 1, args.n)) end)
+	end
+	data[ev].methods = {
+		FireServer = function(_, name, what)
+			M.wishes[tostring(name)] = (M.wishes[tostring(name)] or 0) + 1
+			task.delay(0.05, function() sig(ev, "OnServerEvent"):Fire(M.player, name, what) end)
+		end,
+		FireClient = function(_, p, ...) assert(p == M.player) toClient(...) end,
+		FireAllClients = function(_, ...) toClient(...) end,
+	}
+	return ev
 end
 function M.action(folder)
 	local fn = create("RemoteFunction", "Action", folder)

@@ -147,6 +147,11 @@ def main():
         print("%s: %d cells to stand in the circle" % (shop.name, len(near)))
         if len(near) < 30:
             errs.append(shop.name + " is hard to reach")
+    for bar in folders["Gym"].children:
+        (x0, x1), _, (z0, z1) = bbox([next(p for p in bar.children if p.name == "Spot")])
+        near = [c for c in reach if math.hypot(c[0] - (x0 + x1) / 2, c[1] - (z0 + z1) / 2) < 8]
+        if len(near) < 20:
+            errs.append(bar.name + " is hard to reach")
     if not inside(-40, 40, -4, 6):
         errs.append("no way into world 1")
     print("cells reached: %d, way into world 1: %s" % (len(reach), bool(inside(-40, 40, -4, 6))))
@@ -188,7 +193,7 @@ def main():
             errs.append(n + " stands in the middle")
     # faces that flicker
     kinds = {}
-    for f in ("Decorations", "Pens", "Shops", "Leaderboards"):
+    for f in ("Decorations", "Pens", "Shops", "Leaderboards", "Gym"):
         for m in folders[f].children:
             kinds.setdefault(m.name.rstrip("0123456789"), m)
     for name, node in list(kinds.items()) + [("Terrain+Spawn", None)]:

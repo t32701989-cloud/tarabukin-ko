@@ -1,15 +1,16 @@
-"""The spawn area in front of world 1 (z < 0): an open snowy lawn between high walls with six empty pens and three glowing shops.
+"""The spawn area in front of world 1 (z < 0): an open snowy lawn between high walls with six pens, pull-up bars and five glowing shops.
 
 Players appear at z = -168 and look toward +Z: pens on both sides, the shops and the red line ahead, then the canyon.
 Looking toward +Z, the player's left hand is +X and the right hand is -X.
 
   z -308..-120  pens, x = 56..150 on both sides, entrances open to the middle
-  z  -76..-14   knife shop and leader boards on the left, two selling stalls on the right
+  z -108..-90   six pull-up bars (folder Gym), three on each side of the way to the canyon
+  z  -99..-14   shops of weapons, ropes and baits and leader boards on the left, two selling stalls on the right
   z  -34        red line: the end of the safe zone
   z  -12        sign over the entrance; world 1 starts at z = 0
 Everything lies in CanyonMap/00_FarmSpawn, so ApplyTextures works here too (textures of worlds 1, 2 and 6).
-Falling snow is made on the client: shop/WinterClient.client.lua.
-The stalls are Shops/KnifeShop, SellKnives, SellPets; the shop scripts look for the part Zone in each of them.
+Falling snow is made on the client: game/WinterClient.client.lua.
+The stalls are Shops/WeaponShop, RopeShop, BaitShop, SellWeapons, SellPets; the shop scripts look for the part Zone in each of them.
 """
 import math
 import random
@@ -103,6 +104,17 @@ def lying(x, y, z):
     return T(x, y, z) * RX(PI / 2)
 
 
+# name, text under it, colors of posts, bar and details; the numbers are in game/Config.lua (Config.Bars)
+BARS = (
+    ("Деревянный турник", "Сила 0 – 1K · +2", (178, 112, 62), (214, 158, 96), (112, 201, 92)),
+    ("Железный турник", "Сила 1K – 10K · +10", (128, 136, 156), (190, 198, 214), (240, 92, 80)),
+    ("Ледяной турник", "Сила 10K – 100K · +70", (120, 196, 246), (190, 240, 255), (60, 130, 230)),
+    ("Лавовый турник", "Сила 100K – 1M · +500", (82, 56, 60), (255, 130, 50), (255, 176, 60)),
+    ("Кристальный турник", "Сила 1M – 10M · +3.5K", (124, 92, 200), (150, 236, 255), (255, 130, 230)),
+    ("Драконий турник", "Сила от 10M · +25K", (150, 36, 50), (255, 224, 110), (255, 204, 72)),
+)
+
+
 class Farm:
     def __init__(self, ids=None):
         self.tex = TexRef(ids)
@@ -111,6 +123,7 @@ class Farm:
         self.ground = self.root.folder("Terrain")
         self.pens = self.root.folder("Pens")
         self.shops = self.root.folder("Shops")
+        self.gym = self.root.folder("Gym")
         self.boards = self.root.folder("Leaderboards")
         self.deco = self.root.folder("Decorations")
         self.spawn = self.root.folder("Spawn")
@@ -315,9 +328,13 @@ class Farm:
                 m.b((r * 2 * k, r * 0.828 * k, t), (x, y, z), c, rot=RZ(i * PI / 4) if rot is None else rot * RZ(i * PI / 4), plain=True)
 
     def build_shops(self):
+        import gear
         import weapons
-        knives = {w.name: w for w in weapons.shop()}
-        names = list(knives)
+        shop = weapons.shop()
+        knives = {w.name: w for w in shop}
+        names = [w.name for w in shop if w.tilt]                 # the blades; guns lie flat
+        guns = [w for w in shop if not w.tilt]
+        ropes, baits = gear.ropes(), gear.baits()
         side = RY(-PI / 2)                                       # flat side of a blade to the player
 
         def knife_goods(m):
@@ -325,10 +342,28 @@ class Farm:
                 self.weapon(m, knives[n], -5.2 + i * 3.45, 6.4, 2.9, 1.25, side)
             m.b((3.4, 1.4, 2.2), (-5, 5.6, -2.2), (92, 104, 132), plain=True)       # whetstone and an anvil block
             m.b((1.6, 0.5, 1.6), (-5, 6.5, -2.2), (164, 176, 200), plain=True)
-            self.weapon(m, knives[names[4]], 3.4, 5.5, -2.4, 1.5, RZ(PI / 2) * RY(PI / 2))
+            self.weapon(m, guns[2], 2.2, 5.6, -2.6, 1.7, side)                        # the shotgun lies on the counter
 
         def knife_emblem(m):
             self.weapon(m, knives[names[2]], 1.5, -1.6, 0, 2.3, RZ(0.62) * side)
+            self.weapon(m, guns[2], -0.4, -1.4, -0.9, 1.7, RZ(0.5) * side)
+
+        def rope_goods(m):
+            for i, w in enumerate(ropes[1:5]):
+                self.weapon(m, w, -5.2 + i * 3.45, 6.6, 2.9, 1.35, side)
+            for x, w in ((-4.6, ropes[2]), (4.6, ropes[6])):                          # two drums of rope
+                a, b = w.parts[0]["color"], w.parts[1]["color"]
+                for y in (5.2, 7.0):
+                    m.b((2.6, 0.3, 2.6), (x, y, -2.3), F.WOOD_L, plain=True)
+                for k in range(5):
+                    m.b((1.9, 0.3, 1.9), (x, 5.5 + k * 0.3, -2.3), a if k % 2 else b, rot=RY(0.1 * (k % 2)), plain=True)
+
+        def bait_goods(m):
+            for i, w in enumerate((baits[7], baits[6], baits[9], baits[3])):
+                self.weapon(m, w, -5.1 + i * 3.4, 6.55 if i % 2 else 6.5, 3.0, 1.35, side)
+            for x, c, w in ((-4.9, (232, 70, 66), baits[1]), (0, BLUE, baits[4]), (4.9, GREEN, baits[2])):       # crates of food
+                m.b((3.6, 0.9, 2.4), (x, 5.4, -2.3), c, plain=True)
+                self.weapon(m, w, x, 5.8, -2.5, 1.15, side)
 
         def coins_goods(m):
             for x, h in ((-5.6, 3), (-3.8, 5), (4.2, 4), (5.9, 2)):
@@ -366,10 +401,68 @@ class Farm:
             paw(m, 0, 11.0, 4.2, 0.55, lt(ORANGE, 0.45))
 
         RED_BOWL = (232, 70, 66)
-        self.stall("KnifeShop", 64, -58, 0.22, BLUE, "МАГАЗИН НОЖЕЙ", "Новые клинки", knife_goods, knife_emblem)
-        self.stall("SellKnives", -64, -58, -0.22, GREEN, "ПРОДАТЬ НОЖИ", "Ножи в деньги", coins_goods, coin_emblem)
+        self.stall("WeaponShop", 64, -58, 0.22, BLUE, "МАГАЗИН ОРУЖИЯ", "Ножи, дробовик и не только", knife_goods, knife_emblem)
+        self.stall("RopeShop", 102, -68, 0.36, (240, 92, 96), "МАГАЗИН ТРОСОВ", "Чем крепче, тем легче ловить", rope_goods,
+                   lambda m: self.weapon(m, ropes[9], 0, -1.9, 0, 2.3, side))
+        self.stall("BaitShop", 139, -84, 0.52, (176, 104, 240), "МАГАЗИН ПРИМАНОК", "Редкие питомцы любят вкусное", bait_goods,
+                   lambda m: self.weapon(m, baits[7], 0, -2.2, 0, 2.5, side))
+        self.stall("SellWeapons", -64, -58, -0.22, GREEN, "ПРОДАТЬ ОРУЖИЕ", "Оружие в деньги", coins_goods, coin_emblem)
         self.stall("SellPets", -108, -68, -0.36, ORANGE, "ПРОДАТЬ ПИТОМЦЕВ", "Питомцы в деньги", pets_goods,
                    lambda m: paw(m, 0, 0.6, 0, 1.35, (255, 214, 158)))
+
+    # ------------------------------------------------------------ pull-up bars
+    def build_gym(self):
+        """Bar1..Bar3 on the left, Bar4..Bar6 on the right, easier ones closer to the way; the part Spot is where the player hangs"""
+        for i, (name, sub, post, bar, trim) in enumerate(BARS):
+            s = 1 if i < 3 else -1
+            x, z = s * (20 + (i % 3) * 15.5), -102 + (i % 3) * 3
+            node = self.gym.model("Bar%d" % (i + 1))
+            disc(node, "Pad", x, G, z, 5.6, 0.16, lt(trim, 0.2), 0.35)
+            disc(node, "PadInside", x, G, z, 5.05, 0.24, dk(trim, 0.45), neon=False)
+            m = M(node, "Frame", T(x, G, z))
+            for sx in (-1, 1):
+                m.b((2.4, 0.7, 3.4), (sx * 3.7, 0.4, 0), dk(post, 0.35))
+                m.b((1.0, 9.4, 1.0), (sx * 3.7, 5.0, 0), post, plain=True)
+                for y in (1.6, 6.2):
+                    m.b((1.3, 0.5, 1.3), (sx * 3.7, y, 0), trim, plain=True)
+                m.b((0.6, 3.6, 0.6), (sx * 3.7, 1.9, 1.1), dk(post, 0.2), rot=RX(-0.5), plain=True)
+                m.b((1.5, 1.0, 1.5), (sx * 3.7, 9.6, 0), trim, plain=True)
+            m.b((7.4, 0.55, 0.55), (0, 8.7, 0), bar, neon=i >= 2, plain=True)
+            for sx in (-1, 1):                                                       # soft grips
+                m.b((1.3, 0.72, 0.72), (sx * 1.5, 8.7, 0), trim, plain=True)
+            m.b((6.4, 0.5, 0.6), (0, 10.0, 0), dk(post, 0.2), plain=True)
+            if i == 0:
+                for sx in (-1, 1):
+                    m.b((1.9, 0.5, 1.9), (sx * 3.7, 10.3, 0), W.SNOW, plain=True, name="Snow")
+            elif i == 1:                                                             # round weights of a barbell
+                for sx in (-1, 1):
+                    m.b((0.5, 2.6, 2.6), (sx * 4.7, 8.7, 0), (58, 62, 80), plain=True)
+                    m.b((0.7, 1.6, 1.6), (sx * 4.8, 8.7, 0), trim, plain=True)
+            elif i == 2:
+                for k in range(6):
+                    m.b((0.5, 0.8 + 0.5 * (k % 2), 0.5), (-2.6 + k * 1.04, 9.5 - 0.25 * (k % 2), 0), W.ICE_L, plain=True, name="Icicle")
+            elif i == 3:
+                for sx in (-1, 1):
+                    for w, y, c in ((1.3, 10.5, (255, 104, 40)), (0.9, 11.3, (255, 160, 50)), (0.5, 12.0, (255, 226, 110))):
+                        m.b((w, 0.9, w), (sx * 3.7, y, 0), c, rot=RY(PI / 4), neon=True)
+            elif i == 4:
+                for sx in (-1, 1):
+                    for dx, h, a in ((0, 2.6, 0), (0.7, 1.7, -0.35), (-0.7, 1.5, 0.35)):
+                        m.b((0.7, h, 0.7), (sx * 3.7 + dx, 9.9 + h / 2, 0), (190, 120, 255) if dx else (120, 236, 255), rot=RZ(a) * RY(PI / 4), neon=True)
+            else:                                                                    # dragon head over the bar
+                m.b((2.6, 1.7, 2.2), (0, 11.0, -0.2), (232, 60, 56), plain=True)
+                m.b((1.8, 0.8, 1.2), (0, 10.7, -1.6), (232, 60, 56), plain=True)
+                for sx in (-1, 1):
+                    m.b((0.5, 0.6, 0.2), (sx * 0.7, 11.3, -1.35), (255, 244, 150), neon=True)
+                    m.b((0.45, 1.6, 0.45), (sx * 0.9, 12.3, 0.4), trim, rot=RX(0.5), plain=True)
+                    m.b((3.0, 0.3, 1.6), (sx * 2.6, 11.2, 0.4), (255, 160, 60), rot=RZ(sx * 0.35), plain=True)
+            for sx in (-1, 1):
+                self.solid(node, x + sx * 3.7 - 0.6, x + sx * 3.7 + 0.6, G, G + 10, z - 0.6, z + 0.6)
+            spot = self.solid(node, x - 0.5, x + 0.5, G + 4.4, G + 6.4, z - 0.5, z + 0.5, "Spot")
+            spot.props["collide"] = False
+            spot.add(Node("ProximityPrompt", "Train", raw='<string name="ActionText">Тренироваться</string><string name="ObjectText">%s</string>'
+                          '<float name="MaxActivationDistance">9</float><bool name="RequiresLineOfSight">false</bool><float name="HoldDuration">0</float>' % escape(name)))
+            floating(spot, name.split()[0].upper(), lt(trim, 0.35), sub, w=12.5, h=4.4, up=8.6)
 
     # ------------------------------------------------------------ leader boards, red line, sign over the entrance
     def build_boards(self):
@@ -447,11 +540,11 @@ class Farm:
         glow(m, (255, 214, 130), 40)
         self.put("SnowmanBig", W.snowman, -58, -21, 0.12, 1.75, size=(20, 16), solid=(11, 22, 11))
         self.put("Gifts", W.gifts, -79, -23, -0.4, 1.25, size=(9, 9), solid=(7, 3, 6))
-        # frozen pond on the left, a sleigh with a small camp on the right
-        self.put("Rink", W.rink, 116, -99, 0, 1.0, size=(54, 32))
+        # frozen pond by the wall, a sleigh with a small camp; both on the right
+        self.put("Rink", W.rink, -143, -52, PI / 2, 0.82, size=(27, 45))
         self.put("Sleigh", W.sleigh, -92, -103, -0.9, 1.25, size=(20, 20), solid=(10, 6, 11))
         self.put("Snowman", W.snowman, -122, -104, -0.35, 0.8, size=(12, 12), solid=(5, 11, 5))
-        self.put("Snowman", W.snowman, 84, -84, 0.5, 0.7, size=(10, 10), solid=(4, 9, 4))
+        self.put("Snowman", W.snowman, 80, -106, 0.5, 0.7, size=(10, 10), solid=(4, 9, 4))
         self.put("Gifts", W.gifts, -108, -112, 0.8, 1.0, size=(9, 9), solid=(7, 3, 6))
         for s in (-1, 1):
             m = self.put("IceCrystals", W.ice_crystals, s * 158, -20, 0.3 * s, 1.2, size=(12, 12), solid=(6, 8, 6))
@@ -463,7 +556,8 @@ class Farm:
                 self.put("CandyCane", W.candy_cane, s * 50, z, PI if s > 0 else 0, 1.0, size=(6, 6), solid=(1.6, 9, 1.6))
             self.put("CandyCane", W.candy_cane, s * 86, -46, 0 if s > 0 else PI, 1.15, size=(6, 6), solid=(1.8, 10, 1.8))
             self.put("Fir", W.fir, s * 156, -108, 0.2, 1.0, size=(14, 14), solid=(3, 9, 3))
-            self.put("Fir", W.fir, s * 157, -78, 0.5, 0.85, size=(12, 12), solid=(3, 9, 3))
+            if s < 0:
+                self.put("Fir", W.fir, -157, -88, 0.5, 0.85, size=(12, 12), solid=(3, 9, 3))
             for z in (-298, -240, -180):
                 self.put("FirSmall", W.fir, s * 158, z, 0.4, 0.7, size=(10, 10), solid=(2, 6, 2))
             for z in (-272, -210, -150, -54):
@@ -497,6 +591,7 @@ class Farm:
         self.build_ground()
         self.build_pens()
         self.build_shops()
+        self.build_gym()
         self.build_boards()
         self.build_deco()
         return self.root
