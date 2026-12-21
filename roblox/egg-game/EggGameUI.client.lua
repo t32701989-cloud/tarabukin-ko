@@ -1,5 +1,5 @@
 --[[
-	«ЯЙЦЕЛОМ» — версия 15 (клиент: интерфейс, меню и все анимации)
+	«ЯЙЦЕЛОМ» — версия 16 (клиент: интерфейс, меню и все анимации)
 	Куда положить: StarterPlayer → StarterPlayerScripts → LocalScript.
 
 	Анимации:
@@ -1136,109 +1136,6 @@ end)
 ---------------------------------------------------------------------
 -- РАСКРЫТИЕ ПИТОМЦА
 ---------------------------------------------------------------------
--- та же 3D-модель меча, что и на сервере (для витрины в меню магазина)
-local buildWeapon
-do
-	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
-	-- 3D-модель меча: рукоять с обмоткой и навершием, крестовина, клинок с долом и острым концом,
-	-- у дорогих — камни и частицы. Рукоять вдоль Z, клинок на -Z.
-	local RAINBOW = { C(255, 70, 70), C(255, 160, 40), C(255, 230, 60), C(80, 230, 100), C(60, 170, 255), C(150, 90, 255) }
-	local PICK_LAYOUT = {
-		{ "Handle", Vector3.new(0.36, 0.36, 1.7), CFrame.new(), "handle" },
-		{ "Grip", Vector3.new(0.44, 0.44, 0.18), CFrame.new(0, 0, 0.5), "grip" },
-		{ "Grip", Vector3.new(0.44, 0.44, 0.18), CFrame.new(0, 0, 0.05), "grip" },
-		{ "Grip", Vector3.new(0.44, 0.44, 0.18), CFrame.new(0, 0, -0.4), "grip" },
-		{ "Pommel", Vector3.new(0.62, 0.62, 0.62), CFrame.new(0, 0, 1.05), "metal", Enum.PartType.Ball },
-		{ "Guard", Vector3.new(2.3, 0.42, 0.46), CFrame.new(0, 0, -1.0), "metal" },
-		{ "GuardEnd", Vector3.new(0.58, 0.58, 0.58), CFrame.new(1.2, 0, -1.0), "metal", Enum.PartType.Ball },
-		{ "GuardEnd", Vector3.new(0.58, 0.58, 0.58), CFrame.new(-1.2, 0, -1.0), "metal", Enum.PartType.Ball },
-		{ "Blade", Vector3.new(0.72, 0.2, 4.2), CFrame.new(0, 0, -3.3), "head" },
-		{ "BladeEdge", Vector3.new(0.14, 0.22, 4.1), CFrame.new(0.37, 0, -3.3), "tip" },
-		{ "BladeEdge", Vector3.new(0.14, 0.22, 4.1), CFrame.new(-0.37, 0, -3.3), "tip" },
-		{ "Fuller", Vector3.new(0.14, 0.24, 3.1), CFrame.new(0, 0, -2.95), "metal" },
-		{ "BladeTip", Vector3.new(0.6, 0.2, 0.6), CFrame.new(0, 0, -5.38) * CFrame.Angles(0, math.rad(45), 0), "tip" },
-		{ "Gem", Vector3.new(0.4, 0.4, 0.4), CFrame.new(0, 0.12, -1.0), "gem", Enum.PartType.Ball },
-		{ "Gem", Vector3.new(0.34, 0.34, 0.34), CFrame.new(0, 0, 1.38), "gem", Enum.PartType.Ball },
-	}
-	local function pickLook(pick, role, k)
-		if role == "handle" then
-			if pick.gem then return C(55, 50, 70), Enum.Material.Metal end
-			return C(135, 88, 52), Enum.Material.Wood
-		elseif role == "grip" then
-			return pick.gem and pick.color:Lerp(C(20, 15, 30), 0.6) or C(75, 42, 28), Enum.Material.Fabric
-		elseif role == "metal" then
-			if pick.gem then return C(255, 205, 70), Enum.Material.Foil end
-			return C(160, 160, 170), Enum.Material.Metal
-		elseif role == "gem" then
-			return pick.color:Lerp(Color3.new(1, 1, 1), 0.45), Enum.Material.Neon
-		end
-		if pick.rainbow then return RAINBOW[(k - 1) % #RAINBOW + 1], Enum.Material.Neon end
-		if role == "tip" then return pick.color:Lerp(Color3.new(1, 1, 1), 0.35), pick.mat end
-		return pick.color, pick.mat
-	end
-	-- cf — где ручка; anchored = декор (магазин), иначе всё приваривается к ручке (инструмент)
-	buildWeapon = function(pick, cf, scale, parent, anchored, handle)
-		if handle then cf = handle.CFrame end
-		local center
-		for k, item in ipairs(PICK_LAYOUT) do
-			local role = item[4]
-			if role ~= "gem" or pick.gem then
-				local p
-				if role == "handle" and handle then
-					p = handle
-				else
-					p = Instance.new("Part")
-					if item[5] then p.Shape = item[5] end
-					p.Name = item[1]
-					p.Size = item[2] * scale
-					p.CFrame = cf * CFrame.new(item[3].Position * scale) * item[3].Rotation
-					p.CanCollide = false
-					p.CanTouch = false
-					p.CanQuery = false
-					p.Massless = true
-					p.Anchored = anchored == true
-					p.TopSurface = Enum.SurfaceType.Smooth
-					p.BottomSurface = Enum.SurfaceType.Smooth
-					p:SetAttribute("PickPart", true)
-				end
-				p.Color, p.Material = pickLook(pick, role, k)
-				if role == "handle" then
-					handle = p
-					if not p.Parent then p.Parent = parent end
-				else
-					if not anchored then
-						local w = Instance.new("WeldConstraint")
-						w.Part0 = handle
-						w.Part1 = p
-						w.Parent = p
-					end
-					p.Parent = parent
-				end
-				if item[1] == "Blade" then center = p end
-			end
-		end
-		if center and (pick.fire or pick.stars or pick.rainbow or pick.mat == Enum.Material.Neon) then
-			local pe = Instance.new("ParticleEmitter")
-			pe.Texture = pick.fire and "rbxasset://textures/particles/fire_main.dds" or "rbxasset://textures/particles/sparkles_main.dds"
-			pe.Color = pick.rainbow and ColorSequence.new({ ColorSequenceKeypoint.new(0, RAINBOW[1]), ColorSequenceKeypoint.new(0.5, RAINBOW[4]), ColorSequenceKeypoint.new(1, RAINBOW[6]) })
-				or ColorSequence.new(pick.color, Color3.new(1, 1, 1))
-			pe.LightEmission = 1
-			pe.Size = NumberSequence.new((pick.fire and 0.7 or 0.35) * scale, 0)
-			pe.Rate = pick.fire and 30 or 14
-			pe.Lifetime = NumberRange.new(0.4, 0.9)
-			pe.Speed = NumberRange.new(1, 3)
-			pe.SpreadAngle = Vector2.new(180, 180)
-			pe.Parent = center
-			local pl = Instance.new("PointLight")
-			pl.Color = pick.color
-			pl.Range = 8
-			pl.Brightness = 1.5
-			pl.Parent = center
-		end
-		return handle
-	end
-
-end
 
 local function buildPet(def, scale)
 	scale = scale or 1
@@ -1990,32 +1887,82 @@ do
 		return g
 	end
 
-	-- вьюпорт с 3D-моделью меча (та же модель, что в руках и на витрине)
-	local function pickIcon(parent, pick, locked)
+	-- РЕДКОСТЬ предмета в магазине: цвет плитки и звёздочки (чем дальше в списке, тем круче)
+	local ITEM_RARITY = {
+		Color3.fromRGB(150, 158, 175), Color3.fromRGB(80, 200, 90), Color3.fromRGB(60, 145, 255),
+		Color3.fromRGB(170, 85, 255), Color3.fromRGB(255, 175, 30), Color3.fromRGB(255, 60, 130),
+	}
+	local function itemTier(i, n) return math.clamp(math.ceil(i / n * 6), 1, 6) end
+	-- плитка под картинкой предмета: градиент цвета редкости, блик, звёздочки
+	local function rarityTile(card, i, n, locked)
+		local tier = itemTier(i, n)
+		local c = ITEM_RARITY[tier]
+		local tile = Instance.new("Frame")
+		tile.Position = UDim2.new(0.06, 0, 0.035, 0)
+		tile.Size = UDim2.new(0.88, 0, 0.43, 0)
+		tile.BackgroundColor3 = locked and c:Lerp(Color3.fromRGB(25, 22, 40), 0.7) or c
+		tile.ZIndex = 24
+		corner(tile)
+		outline(tile, 2, Color3.fromRGB(20, 16, 32))
+		local g = Instance.new("UIGradient")
+		g.Rotation = 90
+		g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(120, 120, 140))
+		g.Parent = tile
+		tile.Parent = card
+		local glow = Instance.new("Frame")
+		glow.AnchorPoint = Vector2.new(0.5, 0.5)
+		glow.Position = UDim2.new(0.5, 0, 0.5, 0)
+		glow.Size = UDim2.new(0.8, 0, 0.8, 0)
+		glow.SizeConstraint = Enum.SizeConstraint.RelativeYY
+		glow.BackgroundColor3 = Color3.new(1, 1, 1)
+		glow.BackgroundTransparency = locked and 1 or 0.72
+		glow.ZIndex = 24
+		local gc = Instance.new("UICorner")
+		gc.CornerRadius = UDim.new(1, 0)
+		gc.Parent = glow
+		glow.Parent = tile
+		label(tile, { Text = string.rep("★", tier), Size = UDim2.new(0.6, 0, 0.2, 0), Position = UDim2.new(0.04, 0, 0.78, 0), ZIndex = 26,
+			TextColor3 = Color3.fromRGB(255, 240, 150), TextXAlignment = Enum.TextXAlignment.Left })
+		return tile
+	end
+	-- вьюпорт с 3D-моделью предмета: копия образца из ReplicatedStorage.ItemArt (его строит сервер).
+	-- Камера сама подбирает расстояние и чуть покачивается — модель «живая».
+	UI.artSpin = UI.artSpin or {}
+	local function artIcon(parent, name, locked)
 		local vp = Instance.new("ViewportFrame")
 		vp.BackgroundTransparency = 1
 		vp.AnchorPoint = Vector2.new(0.5, 0.5)
-		vp.ZIndex = 24
-		vp.Ambient = Color3.fromRGB(190, 190, 205)
+		vp.Position = UDim2.new(0.5, 0, 0.25, 0)
+		vp.Size = UDim2.new(0.88, 0, 0.43, 0)
+		vp.ZIndex = 25
+		vp.Ambient = Color3.fromRGB(185, 185, 200)
 		vp.LightColor = Color3.new(1, 1, 1)
-		vp.LightDirection = Vector3.new(-0.5, -1, -0.4)
+		vp.LightDirection = Vector3.new(-0.4, -1, -0.6)
 		vp.Parent = parent
-		local m = Instance.new("Model")
-		buildWeapon(pick, CFrame.Angles(math.rad(-42), 0, 0), 1, m, true)
+		local folder = ReplicatedStorage:FindFirstChild("ItemArt")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return vp end
+		local m = src:Clone()
 		if locked then
 			for _, p in ipairs(m:GetDescendants()) do
-				if p:IsA("BasePart") then
+				if p:IsA("BasePart") and p.Transparency < 1 then
 					p.Color = Color3.fromRGB(20, 18, 32)
 					p.Material = Enum.Material.SmoothPlastic
+					p.Transparency = 0
 				end
 			end
 		end
 		m.Parent = vp
+		local box, size = m:GetBoundingBox()
 		local cam = Instance.new("Camera")
-		cam.FieldOfView = 42
-		cam.CFrame = CFrame.lookAt(Vector3.new(9, 0.6, -0.3), Vector3.new(0, 0.3, -0.3))
+		cam.FieldOfView = 30
+		local half = math.max(size.X, size.Y) / 2 * 1.06
+		local dist = half / math.tan(math.rad(15)) + size.Z / 2
+		local rec = { cam = cam, vp = vp, c = box.Position, d = dist, h = half * 0.3, ph = #UI.artSpin * 0.9 }
+		cam.CFrame = CFrame.lookAt(rec.c + Vector3.new(0, rec.h, dist), rec.c)
 		cam.Parent = vp
 		vp.CurrentCamera = cam
+		table.insert(UI.artSpin, rec)
 		return vp
 	end
 
@@ -2058,22 +2005,6 @@ do
 		{ id = "bait", icon = "🥕", name = "ПРИМАНКИ", color = Color3.fromRGB(90, 200, 80), sub = "Положи приманку в низине — прибегут питомцы. Чем дороже приманка, тем больше удача." },
 	}
 	local shopTab = "weapon"
-	-- круглая «монетка» со значком товара (для тросов и приманок)
-	local function itemIcon(parent, icon, color, locked)
-		local f = Instance.new("Frame")
-		f.SizeConstraint = Enum.SizeConstraint.RelativeXX
-		f.AnchorPoint = Vector2.new(0.5, 0.5)
-		f.Position = UDim2.new(0.5, 0, 0.25, 0)
-		f.Size = UDim2.new(0.62, 0, 0.62, 0)
-		f.BackgroundColor3 = locked and Color3.fromRGB(30, 26, 45) or color
-		f.ZIndex = 24
-		corner(f)
-		outline(f, 3, Color3.new(1, 1, 1))
-		vgrad(f, Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 175))
-		f.Parent = parent
-		local l = label(f, { Text = locked and "🔒" or icon, Size = UDim2.new(0.7, 0, 0.7, 0), Position = UDim2.new(0.15, 0, 0.15, 0), ZIndex = 25 })
-		return f, l
-	end
 	local function priceButton(card, price, onBuy, text)
 		local can = money.Value >= price
 		local btn = smallButton(card, text or ("$" .. fmt(price)), can and Color3.fromRGB(70, 200, 80) or Color3.fromRGB(200, 70, 70), UDim2.new(0.08, 0, 0.77, 0), UDim2.new(0.84, 0, 0.18, 0))
@@ -2129,9 +2060,8 @@ do
 				local has = owned[tostring(i)] == true
 				local unlocked = i == 1 or owned[tostring(i - 1)] == true
 				local card = panel(area, { LayoutOrder = i }, has and Color3.fromRGB(70, 110, 80) or Color3.fromRGB(60, 54, 95))
-				local ic = pickIcon(card, pick, not has and not unlocked)
-				ic.Position = UDim2.new(0.5, 0, 0.25, 0)
-				ic.Size = UDim2.new(0.95, 0, 0.44, 0)
+				rarityTile(card, i, #catalog.picks, not has and not unlocked)
+				artIcon(card, "Weapon" .. i, not has and not unlocked)
 				cardText(card, pick.name, 0.47, 0.12, pick.color:Lerp(Color3.new(1, 1, 1), 0.45))
 				cardText(card, "⚔ Урон " .. fmt(pick.power), 0.61, 0.11, Color3.fromRGB(170, 220, 255))
 				if has and equipped == i then
@@ -2154,12 +2084,8 @@ do
 			for i, rope in ipairs(catalog.ropes) do
 				local has = i <= owned
 				local card = panel(area, { LayoutOrder = i }, has and Color3.fromRGB(60, 95, 130) or Color3.fromRGB(60, 54, 95))
-				local f = itemIcon(card, "🪢", rope.color, not has and i > owned + 1)
-				if rope.rainbow then
-					local g = Instance.new("UIGradient")
-					g.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(90, 255, 120)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 110, 255)) })
-					g.Parent = f
-				end
+				rarityTile(card, i, #catalog.ropes, not has and i > owned + 1)
+				artIcon(card, "Rope" .. i, not has and i > owned + 1)
 				cardText(card, rope.name, 0.5, 0.11, rope.color:Lerp(Color3.new(1, 1, 1), 0.5))
 				cardText(card, "🛡 держит " .. fmt(rope.limit), 0.615, 0.075, Color3.fromRGB(170, 220, 255))
 				cardText(card, "🎯 чучело +" .. fmt(rope.train), 0.69, 0.065, Color3.fromRGB(255, 230, 150))
@@ -2185,7 +2111,8 @@ do
 				local n = counts[i] or 0
 				local card = panel(area, { LayoutOrder = i }, (i == sel and n > 0) and Color3.fromRGB(70, 115, 70) or Color3.fromRGB(60, 54, 95))
 				if i == sel then outline(card, 4, Color3.fromRGB(255, 235, 80)) end
-				itemIcon(card, bait.icon, bait.color, false)
+				rarityTile(card, i, #catalog.baits, false)
+				artIcon(card, "Bait" .. i, false)
 				cardText(card, bait.name, 0.5, 0.11, bait.color:Lerp(Color3.new(1, 1, 1), 0.4))
 				cardText(card, "🍀 удача ×" .. bait.luck .. "   •   есть: " .. n, 0.62, 0.075, Color3.fromRGB(170, 255, 170))
 				local buy = priceButton(card, bait.price * catalog.baitPack, function() R.BuyBait:FireServer(i) end, catalog.baitPack .. " шт • $" .. fmt(bait.price * catalog.baitPack))
@@ -3332,6 +3259,17 @@ RunService.RenderStepped:Connect(function(dt)
 
 	-- дикие питомцы, верёвки, чучела, шкала броска, перетягивание
 	CATCH.update(dt, t)
+	-- модели в карточках магазина чуть покачиваются
+	local spin = UI.artSpin
+	for k = #spin, 1, -1 do
+		local rec = spin[k]
+		if not rec.vp.Parent then
+			table.remove(spin, k)
+		else
+			local a = math.sin(t * 1.2 + rec.ph) * 0.45
+			rec.cam.CFrame = CFrame.lookAt(rec.c + Vector3.new(math.sin(a) * rec.d, rec.h, math.cos(a) * rec.d), rec.c)
+		end
+	end
 
 	-- «БЕГИ!!»
 	if carryDeadline then
