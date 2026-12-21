@@ -446,11 +446,6 @@ function HUD.gain(p, text, color)
 	TweenService:Create(p.rim, TweenInfo.new(0.08), { Transparency = 0 }):Play()
 	task.delay(0.12, function() TweenService:Create(p.rim, TweenInfo.new(0.5), { Transparency = 0.15 }):Play() end)
 end
--- статистика внизу слева: питомцы, сила броска, урон оружия, деньги и доход
-HUD.pets = HUD.pill(0.6, "🐾", Color3.fromRGB(255, 110, 190), "ПИТОМЦЫ")
-HUD.speed = HUD.pill(0.675, "💪", Color3.fromRGB(255, 165, 30), "СИЛА БРОСКА")
-HUD.power = HUD.pill(0.75, "⚔", Color3.fromRGB(70, 160, 255), "УРОН")
-HUD.money = HUD.pill(0.825, "$", Color3.fromRGB(80, 210, 70), "ДЕНЬГИ")
 
 -- красная виньетка по краям
 local vignette = Instance.new("Frame")
