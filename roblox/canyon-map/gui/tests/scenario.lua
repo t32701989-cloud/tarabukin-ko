@@ -1,0 +1,453 @@
+-- Runs the real GUI code in the mock and uses it like a player. SHOTS = also print pictures for the preview.
+local checks, failed = 0, 0
+local function ok(condition, text)
+	checks += 1
+	if not condition then
+		failed += 1
+		print("FAIL " .. text)
+	end
+end
+local function eq(a, b, text) ok(a == b, string.format("%s: %s, expected %s", text, tostring(a), tostring(b))) end
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local loaded = {}
+function require(module)
+	if loaded[module] == nil then loaded[module] = SOURCE_OF[module](module) end
+	return loaded[module]
+end
+SOURCE_OF = {}
+local function module(parent, name, source)
+	local m = M.create("ModuleScript", name, parent)
+	SOURCE_OF[m] = source
+	return m
+end
+local GameGui = M.create("Folder", "GameGui", ReplicatedStorage)
+local folders = { [""] = GameGui, Components = M.create("Folder", "Components", GameGui), Controllers = M.create("Folder", "Controllers", GameGui) }
+for path, source in pairs(SOURCES) do
+	local dir, name = string.match(path, "^(.-)/?([^/]+)$")
+	if folders[dir] then module(folders[dir], name, source) end
+end
+M.remotes(M.create("Folder", "Remotes", GameGui))
+module(ReplicatedStorage, "MapConfig", SOURCES["map/MapConfig"])
+local MapConfig = require(ReplicatedStorage.MapConfig)
+local map = M.create("Folder", "CanyonMap", workspace)
+for _, w in ipairs(MapConfig.Worlds) do
+	local f = M.create("Folder", w.folder, map)
+	M.create("Folder", "Terrain", f)
+	M.create("Folder", "Decorations", f)
+end
+local function decorated()
+	local s = ""
+	for _, w in ipairs(MapConfig.Worlds) do s ..= map[w.folder]:FindFirstChild("Decorations") and "1" or "0" end
+	return s
+end
+
+local function start(w, h, touch, z, tools, saved)
+	M.device(w, h, touch)
+	if saved then M.saved.p1 = saved end
+	SOURCES["server/GuiServer"](nil)
+	M.join()
+	M.step(0.1)
+	M.spawnCharacter(z or 20, tools)
+	SOURCES["client/GuiClient"](nil)
+	M.step(1.5)
+end
+local function shot(name, note)
+	if SHOTS then print("DUMP " .. name .. "\t" .. (note or "") .. "\t" .. M.screen.w .. "\t" .. M.screen.h .. "\t" .. tostring(M.touch) .. "\t" .. M.dump()) end
+end
+local function hud() return M.playerGui.GameHud end
+local function win(name) return M.playerGui.GameWindows[name] end
+local function text(o) return M.get(o, "Text") end
+
+local WEAPONS = {
+	{ "Деревянный меч", "sword", "Простой меч для первых боёв." }, { "Нож", "knife", "Лёгкий и быстрый." },
+	{ "Молот", "hammer", "Медленный, но тяжёлый." }, { "Ящик", nil, nil }, { "Нож", "knife", "Второй нож с таким же названием." },
+	{ "Очень длинное название предмета", "sword", "Проверка длинного названия и длинного описания: текст должен переноситься и не вылезать за карточку." },
+	{ "Стальной меч", "sword", "Острее деревянного." },
+}
+
+local SCENARIO = {}
+
+-- every button on a computer
+function SCENARIO.desktop()
+	start(1280, 720, false, 20, nil)
+	local bar, stats, hot = hud().TopBar, hud().Stats, hud().Hotbar
+	eq(M.core.Backpack, false, "standard backpack bar is off")
+	eq(text(stats.Coins.Panel.Value), "0", "coins start at 0")
+	eq(M.player:GetAttribute("Strength"), 0, "server made Strength")
+	shot("pc_start", "Старт: предметов ещё нет, числа 0")
+
+	-- numbers move smoothly to the new value
+	M.player:SetAttribute("Coins", 12345)
+	M.step(0.1)
+	local middle = text(stats.Coins.Panel.Value)
+	M.step(0.6)
+	ok(middle ~= "0" and middle ~= "12.3K", "smooth transition, got " .. middle)
+	eq(text(stats.Coins.Panel.Value), "12.3K", "coins short")
+	M.player:SetAttribute("Strength", 987)
+	M.player:SetAttribute("Money", 4500000)
+	M.step(0.6)
+	eq(text(stats.Money.Panel.Value), "4.5M", "money short")
+	M.click(stats.Details.Button)
+	eq(text(stats.Coins.Panel.Value), "12 345", "exact number")
+	shot("pc_details", "Точные числа по стрелке")
+	M.click(stats.Details.Button)
+	eq(text(stats.Coins.Panel.Value), "12.3K", "short again")
+
+	-- chat
+	eq(M.chatWindow.Enabled, true, "chat open on a computer")
+	M.click(bar.Main.Panel.Buttons.Chat.Button)
+	eq(M.chatWindow.Enabled, false, "chat closed")
+	eq(M.chatInput.Enabled, false, "chat input closed")
+	M.click(bar.Main.Panel.Buttons.Chat.Button)
+	eq(M.chatWindow.Enabled, true, "chat opened again")
+
+	-- friends
+	M.click(bar.Main.Panel.Buttons.Friends.Button)
+	M.step(0.4)
+	eq(win("Toast").Visible, true, "message when invites do not work")
+	eq(M.invites, 0, "no invite window")
+	M.canInvite = true
+	M.click(bar.Main.Panel.Buttons.Friends.Button)
+	M.step(0.4)
+	eq(M.invites, 1, "invite window")
+	M.step(4)
+	eq(win("Toast").Visible, false, "message is gone")
+
+	-- empty inventory
+	M.click(bar.Bag.Panel.Buttons.Backpack.Button)
+	eq(win("Inventory").Visible, true, "inventory opens")
+	eq(win("Inventory").Panel.Body.Empty.Visible, true, "empty state")
+	shot("pc_inventory_empty", "Пустой рюкзак")
+	M.click(win("Inventory").Panel.Header.Close.Button)
+	eq(win("Inventory").Visible, false, "close button")
+	eq(win("Dimmer").Visible, false, "dimmer is gone")
+
+	-- weapons appear
+	for _, t in ipairs(WEAPONS) do M.tool(t[1], t[2], t[3]) end
+	M.step(0.4)
+	local count = bar.Bag.Panel.Buttons.Backpack.Count
+	eq(text(count.TextLabel), "7", "count on the backpack")
+	M.key("One")
+	local character = M.player.Character
+	eq(character:FindFirstChildOfClass("Tool").Name, "Деревянный меч", "key 1 equips")
+	eq(hot.Equipped.Visible, true, "name above the bar")
+	shot("pc_hotbar", "Оружие в панели (тестовые предметы)")
+	M.key("Three")
+	eq(character:FindFirstChildOfClass("Tool").Name, "Молот", "key 3 switches")
+	M.key("Three")
+	eq(character:FindFirstChildOfClass("Tool"), nil, "key 3 again puts away")
+	M.click(hot.Panel.Slot2.Button)
+	eq(character:FindFirstChildOfClass("Tool").Name, "Нож", "click equips")
+	M.click(hot.Panel.Slot4.Button)
+	eq(character:FindFirstChildOfClass("Tool").Name, "Ящик", "click switches")
+	M.key("Five", true)
+	eq(character:FindFirstChildOfClass("Tool").Name, "Ящик", "keys do nothing while typing")
+	M.bumper("x", Enum.UserInputState.Begin, { KeyCode = Enum.KeyCode.ButtonR1 })
+	M.step(0.2)
+	eq(character:FindFirstChildOfClass("Tool").Name, "Нож", "gamepad bumper")
+	eq(#character:GetChildren(), 3, "only one tool in the hands")
+
+	-- inventory with items
+	M.key("B")
+	local inv = win("Inventory").Panel
+	eq(text(inv.Header.Title), "Рюкзак · 7", "title with the count")
+	local grid, card = inv.Body.Grid, inv.Body.Details
+	M.click(grid.Item7.Button)
+	eq(text(card.ItemName), "Стальной меч", "item chosen")
+	eq(text(card.Equip.Button.Content.Label), "Взять в руки", "button text")
+	M.click(card.Equip.Button)
+	eq(character:FindFirstChildOfClass("Tool").Name, "Стальной меч", "equip from the inventory")
+	eq(text(card.Equip.Button.Content.Label), "Убрать", "button text changed")
+	eq(text(card.State), "В руках", "state")
+	M.click(card.Slots.Slot1.Button)
+	shot("pc_inventory", "Рюкзак (тестовые предметы)")
+	M.click(card.Equip.Button)
+	eq(character:FindFirstChildOfClass("Tool"), nil, "unequip from the inventory")
+	M.click(grid.Item2.Button)
+	M.click(card.Slots.Slot3.Button)
+	M.click(grid.Item6.Button)
+	shot("pc_inventory_long", "Длинные тексты")
+	-- click past the window closes it
+	local p = M.press(30, 400) M.release(p, 30, 400) M.step(0.4)
+	eq(win("Inventory").Visible, false, "click outside closes")
+	M.key("One")
+	eq(character:FindFirstChildOfClass("Tool").Name, "Стальной меч", "item moved to slot 1")
+	M.key("Two")
+	eq(character:FindFirstChildOfClass("Tool").Name, "Молот", "items changed places")
+	-- item removed by the game
+	M.player.Backpack["Стальной меч"]:Destroy()
+	M.step(0.2)
+	M.key("One")
+	ok(M.player.Character:FindFirstChildOfClass("Tool").Name ~= "Молот", "an item from the backpack takes the free slot")
+	for _, t in ipairs(M.player.Backpack:GetChildren()) do t:Destroy() end
+	M.step(0.2)
+	eq(#hot.Panel.Slot3.Button.IconBox:GetChildren(), 0, "slot of a removed item is empty")
+	-- respawn: slots stay
+	M.spawnCharacter(300, { WEAPONS[1], WEAPONS[2], WEAPONS[3], WEAPONS[4] })
+	M.step(0.5)
+	M.key("Two")
+	eq(M.player.Character:FindFirstChildOfClass("Tool").Name, "Молот", "slots survive the respawn")
+	M.player.Character.Humanoid.Health = 0
+	M.key("Three")
+	eq(M.player.Character:FindFirstChildOfClass("Tool").Name, "Молот", "nothing changes after death")
+	M.player.Character.Humanoid.Health = 100
+
+	-- menu
+	M.key("M")
+	local menu = win("Menu").Panel.Body
+	eq(text(menu.Player.Place), "Мир 2 · Ягодная роща  ·  Поле 1 из 3", "world from MapConfig")
+	eq(text(menu.Stats.Coins.Value), "12 345", "exact coins in the menu")
+	shot("pc_menu", "Меню")
+	M.click(menu.Buttons.Settings.Button)
+	eq(win("Menu").Visible, false, "menu closed by another window")
+	eq(win("Settings").Visible, true, "settings from the menu")
+	M.click(win("Settings").Panel.Header.Close.Button)
+	M.click(bar.Main.Panel.Buttons.Menu.Button)
+	M.click(menu.Buttons.Backpack.Button)
+	eq(win("Inventory").Visible, true, "inventory from the menu")
+	eq(win("Dimmer").Visible, true, "dimmer stays")
+	M.key("M")
+	M.click(menu.Buttons.Friends.Button)
+	M.step(0.3)
+	eq(M.invites, 2, "friends from the menu")
+	M.click(menu.Continue.Button)
+	eq(win("Menu").Visible, false, "continue closes the menu")
+
+	-- fast opening and closing
+	for _ = 1, 5 do M.key("B") M.key("M") end
+	M.key("M") M.step(1)
+	local visible = 0
+	for _, n in ipairs({ "Menu", "Inventory", "Settings" }) do visible += win(n).Visible and 1 or 0 end
+	ok(visible <= 1, "at most one window")
+	if win("Dimmer").Visible then M.key("M") M.step(1) end
+	if win("Dimmer").Visible then M.key("M") M.step(1) end
+	eq(win("Dimmer").Visible, false, "nothing stays on the screen")
+
+	-- leaderstats have priority over attributes
+	local ls = M.create("Folder", "leaderstats")
+	local coins = M.create("IntValue", "Coins", ls)
+	coins.Value = 77
+	ls.Parent = M.player
+	M.step(0.6)
+	eq(text(stats.Coins.Panel.Value), "77", "leaderstats used")
+	coins.Value = 78
+	M.step(0.6)
+	eq(text(stats.Coins.Panel.Value), "78", "leaderstats update")
+end
+
+-- settings: every control, saving, coming back
+function SCENARIO.settings()
+	start(1280, 720, false, 1700, nil)
+	local SoundService = game:GetService("SoundService")
+	local bar = hud().TopBar
+	local song = M.create("Sound", "Song", SoundService)
+	local hit = M.create("Sound", "Hit", workspace)
+	M.step(0.1)
+	song.Looped = true
+	local music2 = M.create("Sound", "MenuMusic", workspace)
+	M.step(0.1)
+	eq(hit.SoundGroup, SoundService.SFX, "effect goes to SFX")
+	eq(music2.SoundGroup, SoundService.Music, "music goes to Music")
+	M.click(bar.Gear.Panel.Buttons.Settings.Button)
+	local list = win("Settings").Panel.Body.List
+	eq(text(win("Settings").Panel.Body.Note), "Настройки сохраняются автоматически", "note")
+	local rows = {}
+	for _, r in ipairs(list:GetChildren()) do if r.Name == "Row" then table.insert(rows, r) end end
+	eq(#rows, 6, "rows")
+	eq(SoundService.Music.Volume, 0.7, "default music volume")
+	shot("pc_settings", "Настройки")
+
+	-- drag the music slider
+	local track = rows[1].Slider.Track
+	local b = M.box(track)
+	local y = b.y + b.h / 2
+	local p = M.press(b.x + b.w * 0.7, y)
+	M.drag(p, b.x + b.w * 0.3, y)
+	eq(SoundService.Music.Volume, 0.3, "volume while dragging")
+	M.drag(p, b.x - 200, y)
+	eq(SoundService.Music.Volume, 0, "volume 0 past the edge")
+	M.drag(p, b.x + b.w * 0.25, y)
+	M.release(p, b.x + b.w * 0.25, y)
+	M.drag(p, b.x + b.w, y)
+	eq(SoundService.Music.Volume, 0.25, "nothing moves after release")
+	eq(text(rows[1].Percent), "25%", "percent")
+	b = M.box(rows[2].Slider.Track)
+	p = M.press(b.x + b.w, b.y + b.h / 2) M.release(p, b.x + b.w, b.y + b.h / 2)
+	eq(SoundService.SFX.Volume, 1, "effects volume by click")
+
+	-- graphics; the player stands in world 8
+	eq(decorated(), "111111111111111", "high: everything visible")
+	M.click(rows[3].Segmented.Option1)
+	M.step(1)
+	eq(decorated(), "000000111000000", "low: worlds 7-9")
+	M.data[M.player.Character.HumanoidRootPart].p.Position = Vector3.new(0, 3, 20)
+	M.step(3)
+	eq(decorated(), "110000000000000", "low: follows the player")
+	M.click(rows[3].Segmented.Option2)
+	M.step(1)
+	eq(decorated(), "111100000000000", "medium")
+	M.click(rows[3].Segmented.Option3)
+	M.step(1)
+	eq(decorated(), "111111111111111", "high again")
+	M.click(rows[3].Segmented.Option2)
+
+	-- interface
+	M.click(rows[5].Switch)
+	eq(hud().Stats.Visible, false, "stats hidden")
+	M.click(rows[6].Switch)
+	eq(hud().Hotbar.Visible, false, "bar hidden")
+	M.click(rows[6].Switch)
+	M.click(rows[4].Switch)
+	eq(hud().Hotbar.Visible, false, "everything hidden")
+	eq(bar.Main.Visible, false, "buttons hidden")
+	eq(bar.Gear.Visible, true, "gear stays")
+	M.click(win("Settings").Panel.Header.Close.Button)
+	shot("pc_hidden", "Интерфейс выключен: остаётся только шестерёнка")
+	M.click(bar.Gear.Panel.Buttons.Settings.Button)
+	M.click(rows[4].Switch)
+	eq(hud().Hotbar.Visible, true, "everything back")
+	eq(hud().Stats.Visible, false, "stats still hidden")
+	M.step(1)
+	ok(M.sent <= 14, "few messages to the server: " .. M.sent)
+	eq(M.storeWrites, 0, "nothing written while playing")
+	M.leave()
+	M.step(1)
+	eq(M.storeWrites, 1, "written once on leaving")
+	local s = M.saved.p1
+	eq(s.music, 0.25, "saved music") eq(s.sfx, 1, "saved effects") eq(s.graphics, 2, "saved graphics")
+	eq(s.showStats, false, "saved switch") eq(s.showInterface, true, "saved switch 2")
+end
+
+-- saved settings come back; bad data and bad messages do no harm
+function SCENARIO.restore()
+	start(1280, 720, false, 20, nil, { music = 5, sfx = "loud", graphics = 1, showStats = false, hack = true })
+	local SoundService = game:GetService("SoundService")
+	eq(SoundService.Music.Volume, 1, "too big number is limited")
+	eq(SoundService.SFX.Volume, 0.8, "wrong type becomes default")
+	eq(hud().Stats.Visible, false, "switch restored")
+	M.step(1)
+	eq(decorated(), "110000000000000", "graphics restored")
+	local ev = GameGui.Remotes.SaveSettings
+	for _, bad in { 5, "x", { music = 0 / 0, graphics = 99, sfx = -3, showStats = 1, extra = string.rep("a", 1000) } } do
+		ev:FireServer(bad)
+	end
+	M.step(0.5)
+	M.leave() M.step(1)
+	local s = M.saved.p1
+	eq(s.music, 0.7, "NaN replaced") eq(s.graphics, 3, "graphics limited") eq(s.sfx, 0, "effects limited")
+	eq(s.extra, nil, "unknown keys dropped") eq(s.showStats, true, "wrong type replaced")
+end
+
+-- the data store does not answer (Studio without API access)
+function SCENARIO.noStore()
+	M.storeDown = true
+	start(1280, 720, false, 20, nil)
+	M.click(hud().TopBar.Gear.Panel.Buttons.Settings.Button)
+	eq(text(win("Settings").Panel.Body.Note), "Сохранение недоступно: действует до выхода", "honest note")
+	M.leave() M.step(1)
+end
+
+-- a change made before the saved settings arrive does not erase the others
+function SCENARIO.slowStore()
+	M.storeDelay = 4
+	start(1280, 720, false, 20, nil, { music = 0.1, sfx = 0.2, graphics = 2, showInterface = true, showStats = true, showHotbar = true })
+	M.click(hud().TopBar.Gear.Panel.Buttons.Settings.Button)
+	local rows = {}
+	for _, r in ipairs(win("Settings").Panel.Body.List:GetChildren()) do if r.Name == "Row" then table.insert(rows, r) end end
+	M.click(rows[5].Switch)
+	M.step(6)
+	M.close() M.step(1)
+	local s = M.saved.p1
+	eq(s.showStats, false, "early change kept") eq(s.music, 0.1, "other settings kept") eq(s.sfx, 0.2, "other settings kept 2")
+end
+
+-- touch: every size, taps, sliding, the movement controls stay free
+local function touchTour(name, w, h)
+	start(w, h, true, 1000, { WEAPONS[1], WEAPONS[2], WEAPONS[3] })
+	M.player:SetAttribute("Coins", 12345) M.player:SetAttribute("Money", 4500000) M.player:SetAttribute("Strength", 987)
+	M.step(0.6)
+	eq(M.chatWindow.Enabled, false, "chat closed on touch screens")
+	local hot = hud().Hotbar
+	M.click(hot.Panel.Slot1.Button)
+	eq(M.player.Character:FindFirstChildOfClass("Tool").Name, "Деревянный меч", name .. ": tap equips")
+	eq(hot.Panel.Slot1.Button.Key.Visible, false, "no key hints")
+	shot(name .. "_hud", "HUD")
+	M.click(hud().TopBar.Bag.Panel.Buttons.Backpack.Button)
+	M.click(win("Inventory").Panel.Body.Grid.Item2.Button)
+	shot(name .. "_inventory", "Рюкзак")
+	M.click(win("Inventory").Panel.Body.Details.Equip.Button)
+	eq(M.player.Character:FindFirstChildOfClass("Tool").Name, "Нож", name .. ": equip in the window")
+	M.click(win("Inventory").Panel.Header.Close.Button)
+	M.click(hud().TopBar.Main.Panel.Buttons.Menu.Button)
+	shot(name .. "_menu", "Меню")
+	M.click(win("Menu").Panel.Body.Continue.Button)
+	M.click(hud().TopBar.Gear.Panel.Buttons.Settings.Button)
+	local list = win("Settings").Panel.Body.List
+	shot(name .. "_settings", "Настройки")
+	local b = M.box(list.Row.Slider.Track)
+	local p = M.press(b.x + b.w * 0.7, b.y + b.h / 2)
+	eq(list.ScrollingEnabled, false, "page does not scroll while sliding")
+	M.drag(p, b.x + b.w * 0.5, b.y + 30)
+	M.release(p, b.x + b.w * 0.5, b.y + 30)
+	eq(game:GetService("SoundService").Music.Volume, 0.5, name .. ": slider by finger")
+	eq(list.ScrollingEnabled, true, "page scrolls again")
+	-- the last row can be reached by scrolling
+	local lb = M.box(list)
+	list.CanvasPosition = Vector2.new(0, 10000)
+	local rows = {}
+	for _, r in ipairs(list:GetChildren()) do if r.Name == "Row" then table.insert(rows, r) end end
+	local last = M.box(rows[#rows])
+	ok(last.y + last.h <= lb.y + lb.h + 1, name .. ": last setting is reachable")
+	M.click(rows[#rows].Switch)
+	eq(hot.Visible, false, name .. ": switch by finger")
+end
+function SCENARIO.phone_small() touchTour("phone_small", 640, 360) end
+function SCENARIO.phone() touchTour("phone", 844, 390) end
+function SCENARIO.phone_upright() touchTour("phone_upright", 390, 844) end
+function SCENARIO.tablet() touchTour("tablet", 1024, 768) end
+function SCENARIO.fullhd()
+	start(1920, 1080, false, 2200, WEAPONS)
+	M.player:SetAttribute("Coins", 12345) M.player:SetAttribute("Money", 4500000) M.player:SetAttribute("Strength", 987)
+	M.key("One")
+	M.step(0.6)
+	shot("fullhd_hud", "Full HD")
+	M.device(1000, 600, false)
+	M.step(0.5)
+	shot("window_small", "Окно игры уменьшили до 1000x600")
+end
+
+-- the Command Bar line that puts GameGui.rbxmx in its places, twice (an update replaces the old version)
+function SCENARIO.install()
+	local pack = game:GetService("StarterPlayer")
+	M.create("StarterPlayerScripts", "StarterPlayerScripts", pack)
+	for _ = 1, 2 do
+		local box = M.create("Folder", "GameGui_Install", workspace)
+		M.create("Folder", "GameGui", M.create("Folder", "ReplicatedStorage", box))
+		M.create("Script", "GuiServer", M.create("Folder", "ServerScriptService", box)).Enabled = false
+		M.create("LocalScript", "GuiClient", M.create("Folder", "StarterPlayerScripts", box)).Enabled = false
+		INSTALL()
+		eq(workspace:FindFirstChild("GameGui_Install"), nil, "box removed")
+		eq(#pack.StarterPlayerScripts:GetChildren(), 1, "one client script")
+		eq(pack.StarterPlayerScripts.GuiClient.Enabled, true, "client script on")
+		eq(game:GetService("ServerScriptService").GuiServer.Enabled, true, "server script on")
+		eq(#ReplicatedStorage:GetChildren(), 2, "one GameGui")
+	end
+end
+
+function SCENARIO.numbers()
+	local F = require(GameGui.NumberFormat)
+	for _, t in { { 0, "0" }, { 999, "999" }, { 9999, "9 999" }, { 10000, "10K" }, { 12399, "12.3K" }, { 999999, "999K" }, { 1000000, "1M" },
+		{ 1.25e9, "1.2B" }, { -15000, "-15K" }, { 3e15, "3Qa" }, { 0 / 0, "0" }, { math.huge, "0" } } do eq(F.short(t[1]), t[2], "short " .. t[1]) end
+	eq(F.full(1234567), "1 234 567", "full") eq(F.full(-1000), "-1 000", "full negative") eq(F.full(100), "100", "full 100")
+	M.device(1280, 720, false)
+end
+
+M.deferred = DEFERRED
+SCENARIO[NAME]()
+M.step(0.5)
+for _, l in ipairs(M.log) do
+	failed += 1
+	print("LOG " .. l)
+end
+print(string.format("%s%s: %d checks, %d failed", NAME, DEFERRED and " (deferred signals)" or "", checks, failed))

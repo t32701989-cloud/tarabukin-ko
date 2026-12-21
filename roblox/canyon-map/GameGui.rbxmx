@@ -1,0 +1,2696 @@
+<roblox xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="4">
+<Item class="Folder" referent="GUI00030"><Properties><string name="Name">GameGui_Install</string></Properties><Item class="Folder" referent="GUI00025"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="GUI00024"><Properties><string name="Name">GameGui</string></Properties><Item class="ModuleScript" referent="GUI00003"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Config: everything you may want to tweak in the interface (texts, colors, keys, slots, settings).
+local Config = {}
+
+Config.Colors = {
+	Panel = Color3.fromRGB(20, 23, 31),       -- HUD panels (semi-transparent)
+	Window = Color3.fromRGB(24, 27, 36),      -- windows
+	Raised = Color3.fromRGB(38, 43, 56),      -- cards, slots, buttons inside windows
+	RaisedHover = Color3.fromRGB(52, 58, 75),
+	Track = Color3.fromRGB(13, 15, 21),       -- slider and switch tracks
+	Border = Color3.fromRGB(255, 255, 255),   -- always used with high transparency
+	Text = Color3.fromRGB(245, 247, 252),
+	TextDim = Color3.fromRGB(166, 174, 194),
+	Accent = Color3.fromRGB(88, 160, 255),    -- selection, switches, main buttons
+	AccentDark = Color3.fromRGB(47, 109, 214),
+	Danger = Color3.fromRGB(232, 88, 92),
+	Shadow = Color3.fromRGB(0, 0, 0),
+}
+Config.PanelTransparency = 0.22
+
+Config.Font = {
+	Regular = Enum.Font.GothamMedium,
+	Bold = Enum.Font.GothamBold,
+}
+
+-- Player statistics. `name` is looked up as leaderstats.<name> first, then as a player attribute.
+Config.Stats = {
+	{ name = "Strength", title = "Сила", icon = "dumbbell", color = Color3.fromRGB(255, 122, 104) },
+	{ name = "Coins", title = "Монеты", icon = "coin", color = Color3.fromRGB(255, 204, 82) },
+	{ name = "Money", title = "Деньги", icon = "cash", color = Color3.fromRGB(104, 218, 138) },
+}
+
+Config.HotbarSlots = 5
+Config.SlotKeys = {
+	Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five,
+}
+Config.BackpackKey = Enum.KeyCode.B
+Config.MenuKey = Enum.KeyCode.M
+
+-- How many worlds of decorations are drawn before and behind the player.
+Config.Graphics = {
+	{ title = "Низкая", radius = 1 },
+	{ title = "Средняя", radius = 3 },
+	{ title = "Высокая", radius = math.huge },
+}
+
+Config.DefaultSettings = {
+	music = 0.7,
+	sfx = 0.8,
+	graphics = 3,
+	showInterface = true,
+	showStats = true,
+	showHotbar = true,
+}
+
+Config.Text = {
+	menu = "Меню",
+	backpack = "Рюкзак",
+	settings = "Настройки",
+	invite = "Пригласить друзей",
+	inviteShort = "Друзья",
+	continue = "Продолжить",
+	equip = "Взять в руки",
+	unequip = "Убрать",
+	inHands = "В руках",
+	slot = "Слот на панели",
+	inventoryEmpty = "Рюкзак пуст",
+	inventoryEmptyHint = "Полученное оружие и предметы появятся здесь",
+	pickItem = "Выбери предмет",
+	sound = "Звук",
+	music = "Музыка",
+	sfx = "Эффекты",
+	graphics = "Графика",
+	graphicsHint = "Сколько миров с декором видно вокруг",
+	interface = "Интерфейс",
+	showInterface = "Показывать интерфейс",
+	showStats = "Статистика",
+	showHotbar = "Панель оружия",
+	saved = "Настройки сохраняются автоматически",
+	notSaved = "Сохранение недоступно: действует до выхода",
+	inviteFailed = "Приглашения сейчас недоступны",
+	chatFailed = "Чат недоступен",
+	world = "Мир %d · %s",
+	field = "Поле %d из %d",
+	keys = "%s — рюкзак    %s — меню    1–%d — оружие",
+}
+
+-- Settings from the network or the data store are never used as they are: unknown keys are dropped,
+-- wrong types and out-of-range numbers are replaced. Used by the server and by the client.
+function Config.cleanSettings(raw)
+	local out = {}
+	for key, default in pairs(Config.DefaultSettings) do
+		local value = nil
+		if type(raw) == "table" then
+			value = raw[key]
+		end
+		if type(value) ~= type(default) then
+			value = default
+		end
+		if type(value) == "number" then
+			if value ~= value then
+				value = default
+			end
+			if key == "graphics" then
+				value = math.clamp(math.floor(value), 1, #Config.Graphics)
+			else
+				value = math.floor(math.clamp(value, 0, 1) * 100 + 0.5) / 100
+			end
+		end
+		out[key] = value
+	end
+	return out
+end
+
+return Config
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00004"><Properties><string name="Name">Icons</string><ProtectedString name="Source"><![CDATA[-- Icons: vector-like icons built from Frames, so nothing has to be uploaded and they stay sharp at any size.
+-- Every icon is drawn on a 24 x 24 grid. Shapes: { x, y, w, h, r = corner radius, rot = degrees, c = color,
+-- line = outline thickness (the shape becomes a ring), t = transparency }. x, y is the CENTER of the shape.
+local Icons = {}
+
+local WHITE = Color3.fromRGB(245, 247, 252)
+local INK = Color3.fromRGB(24, 27, 36)
+local STEEL = Color3.fromRGB(214, 224, 240)
+local STEEL_D = Color3.fromRGB(158, 172, 200)
+local WOOD = Color3.fromRGB(176, 116, 70)
+local GOLD = Color3.fromRGB(255, 204, 82)
+local GOLD_D = Color3.fromRGB(222, 152, 40)
+local GREEN = Color3.fromRGB(104, 218, 138)
+local GREEN_D = Color3.fromRGB(46, 146, 86)
+local RED = Color3.fromRGB(255, 122, 104)
+local RED_D = Color3.fromRGB(206, 74, 66)
+local AMBER = Color3.fromRGB(255, 176, 84)
+local AMBER_D = Color3.fromRGB(214, 122, 44)
+
+-- Turns a list of shapes around the middle of the icon.
+local function turned(angle, shapes)
+	local a = math.rad(angle)
+	local cos, sin = math.cos(a), math.sin(a)
+	for _, s in ipairs(shapes) do
+		local dx, dy = s[1] - 12, s[2] - 12
+		s[1] = 12 + dx * cos - dy * sin
+		s[2] = 12 + dx * sin + dy * cos
+		s.rot = (s.rot or 0) + angle
+	end
+	return shapes
+end
+
+local SHAPES = {
+	menu = {
+		{ 12, 6.5, 17, 2.8, r = 1.4 },
+		{ 12, 12, 17, 2.8, r = 1.4 },
+		{ 9, 17.5, 11, 2.8, r = 1.4 },
+	},
+	chat = {
+		{ 7.6, 17, 5, 5, r = 0.8, rot = 45 },
+		{ 12, 11, 19, 13.5, r = 4.2 },
+		{ 7.7, 11, 2.4, 2.4, r = 1.2, c = INK },
+		{ 12, 11, 2.4, 2.4, r = 1.2, c = INK },
+		{ 16.3, 11, 2.4, 2.4, r = 1.2, c = INK },
+	},
+	friends = {
+		{ 16.6, 8.6, 5.6, 5.6, r = 2.8, t = 0.45 },
+		{ 16.9, 16.6, 9.2, 6.4, r = 3.2, t = 0.45 },
+		{ 9, 7.8, 7, 7, r = 3.5 },
+		{ 9, 17, 13.4, 7.4, r = 3.7 },
+	},
+	backpack = {
+		{ 12, 4.6, 7, 5, r = 2.5, line = 1.8, c = AMBER_D },
+		{ 3.6, 15.4, 3.6, 7, r = 1.8, c = AMBER_D },
+		{ 20.4, 15.4, 3.6, 7, r = 1.8, c = AMBER_D },
+		{ 12, 13.4, 15.4, 17, r = 5, c = AMBER },
+		{ 12, 9.4, 15.4, 2, r = 0, c = AMBER_D },
+		{ 12, 16.8, 10, 6.4, r = 2, c = AMBER_D },
+		{ 12, 15.4, 10, 1.4, r = 0, c = AMBER },
+		{ 12, 9.8, 3, 4, r = 1.2, c = WHITE },
+	},
+	gear = {
+		{ 12, 12, 4.6, 21, r = 1.5 },
+		{ 12, 12, 4.6, 21, r = 1.5, rot = 45 },
+		{ 12, 12, 4.6, 21, r = 1.5, rot = 90 },
+		{ 12, 12, 4.6, 21, r = 1.5, rot = 135 },
+		{ 12, 12, 15.4, 15.4, r = 7.7 },
+		{ 12, 12, 6.6, 6.6, r = 3.3, c = INK },
+	},
+	dumbbell = turned(-32, {
+		{ 12, 12, 14, 2.8, r = 0.8, c = STEEL },
+		{ 2.4, 12, 2.6, 6, r = 1.2, c = RED_D },
+		{ 21.6, 12, 2.6, 6, r = 1.2, c = RED_D },
+		{ 5.6, 12, 4.2, 13, r = 1.7, c = RED },
+		{ 18.4, 12, 4.2, 13, r = 1.7, c = RED },
+	}),
+	coin = {
+		{ 12, 12.8, 20, 20, r = 10, c = GOLD_D },
+		{ 12, 11.4, 20, 20, r = 10, c = GOLD },
+		{ 12, 11.4, 13.4, 13.4, r = 6.7, line = 1.6, c = GOLD_D },
+		{ 12, 11.4, 5, 5, r = 1, rot = 45, c = GOLD_D },
+	},
+	cash = turned(-10, {
+		{ 13.4, 9.4, 20, 11.6, r = 2.4, c = GREEN_D },
+		{ 11, 13, 20.4, 12.4, r = 2.4, c = GREEN },
+		{ 11, 13, 6.4, 6.4, r = 3.2, c = GREEN_D },
+		{ 4.4, 13, 2, 2, r = 1, c = GREEN_D },
+		{ 17.6, 13, 2, 2, r = 1, c = GREEN_D },
+	}),
+	close = {
+		{ 12, 12, 18, 3, r = 1.5, rot = 45 },
+		{ 12, 12, 18, 3, r = 1.5, rot = -45 },
+	},
+	right = {
+		{ 12, 8.4, 9.4, 2.8, r = 1.4, rot = 50 },
+		{ 12, 15.6, 9.4, 2.8, r = 1.4, rot = -50 },
+	},
+	left = {
+		{ 12, 8.4, 9.4, 2.8, r = 1.4, rot = -50 },
+		{ 12, 15.6, 9.4, 2.8, r = 1.4, rot = 50 },
+	},
+	music = {
+		{ 9, 11, 2.2, 13, r = 0.6 },
+		{ 19, 9.4, 2.2, 13, r = 0.6 },
+		{ 14, 5, 12.2, 4, r = 0.8, rot = -9 },
+		{ 6.6, 17.6, 6.8, 5.4, r = 2.7, rot = -16 },
+		{ 16.6, 16, 6.8, 5.4, r = 2.7, rot = -16 },
+	},
+	sound = {
+		{ 4, 12, 2.6, 6, r = 1.3 },
+		{ 8, 12, 2.6, 12, r = 1.3 },
+		{ 12, 12, 2.6, 19, r = 1.3 },
+		{ 16, 12, 2.6, 10, r = 1.3 },
+		{ 20, 12, 2.6, 5, r = 1.3 },
+	},
+	screen = {
+		{ 12, 10, 20, 14, r = 2.6 },
+		{ 12, 10, 15.6, 9.6, r = 1, c = INK },
+		{ 12, 18.4, 3.4, 3.4 },
+		{ 12, 20.6, 10, 2.2, r = 1.1 },
+	},
+	layout = {
+		{ 12, 12, 19.4, 16, r = 3, line = 2 },
+		{ 7.6, 8.6, 5, 3.4, r = 1 },
+		{ 6.9, 13, 3.6, 2.4, r = 1 },
+		{ 12, 17, 8.4, 2.6, r = 1 },
+	},
+	pin = {
+		{ 7, 12.6, 2.4, 19, r = 1.2 },
+		{ 13.4, 8, 12.4, 9.4, r = 1.6 },
+	},
+	-- item icons for tools without a picture (attribute GuiIcon on the Tool)
+	box = {
+		{ 12, 13, 18, 16, r = 2.6, c = WOOD },
+		{ 12, 8, 19.6, 5.4, r = 1.6, c = AMBER },
+		{ 12, 13, 4, 16, r = 0, c = AMBER_D },
+		{ 12, 12, 5.6, 5, r = 1.2, c = WHITE },
+	},
+	sword = turned(45, {
+		{ 12, 0.9, 3.4, 3.4, r = 0.3, rot = 45, c = STEEL },
+		{ 12, 7.6, 4.8, 13.6, r = 0.4, c = STEEL },
+		{ 13.2, 7.8, 2.4, 13.2, r = 0.2, c = STEEL_D },
+		{ 12, 19, 3, 6, r = 1, c = WOOD },
+		{ 12, 15.2, 12, 3, r = 1.4, c = GOLD },
+		{ 12, 22.6, 4, 3.4, r = 1.6, c = GOLD_D },
+	}),
+	knife = turned(45, {
+		{ 12, 2.4, 3.6, 3.6, r = 0.4, rot = 45, c = STEEL },
+		{ 12, 7.8, 5.2, 10.6, r = 0.6, c = STEEL },
+		{ 13.4, 7.8, 2.4, 10.4, r = 0.4, c = STEEL_D },
+		{ 12, 13.8, 7.6, 2.4, r = 1, c = STEEL_D },
+		{ 12, 18.6, 4, 8, r = 1.6, c = WOOD },
+	}),
+	hammer = turned(35, {
+		{ 12, 14.4, 3.2, 17, r = 1.2, c = WOOD },
+		{ 12, 5.4, 16, 8, r = 1.8, c = STEEL },
+		{ 12, 8, 16, 2.8, r = 1.2, c = STEEL_D },
+		{ 12, 5.4, 3.6, 8, r = 0.4, c = GOLD_D },
+	}),
+}
+
+-- icon with a transparent holder of `size` pixels; `color` replaces the default white parts
+function Icons.new(name, size, parent, color)
+	local shapes = SHAPES[name] or SHAPES.box
+	local k = size / 24
+	local holder = Instance.new("Frame")
+	holder.Name = "Icon"
+	holder.BackgroundTransparency = 1
+	holder.Size = UDim2.fromOffset(size, size)
+	for i, s in ipairs(shapes) do
+		local f = Instance.new("Frame")
+		f.Name = "S" .. i
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale(s[1] / 24, s[2] / 24)
+		f.Size = UDim2.fromScale(s[3] / 24, s[4] / 24)
+		f.Rotation = s.rot or 0
+		f.BorderSizePixel = 0
+		f.ZIndex = i
+		local c = s.c or color or WHITE
+		if s.line then
+			f.BackgroundTransparency = 1
+			local inset = 2 * s.line / 24        -- the outline is drawn outside the frame
+			f.Size = UDim2.fromScale(s[3] / 24 - inset, s[4] / 24 - inset)
+			local stroke = Instance.new("UIStroke")
+			stroke.Color = c
+			stroke.Thickness = s.line * k
+			stroke.Parent = f
+		else
+			f.BackgroundColor3 = c
+			f.BackgroundTransparency = s.t or 0
+		end
+		if s.r and s.r > 0 then
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(math.min(s.r / math.min(s[3], s[4]), 0.5), 0)
+			corner.Parent = f
+		end
+		f.Parent = holder
+	end
+	holder.Parent = parent
+	return holder
+end
+
+function Icons.has(name)
+	return SHAPES[name] ~= nil
+end
+
+return Icons
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00005"><Properties><string name="Name">Kit</string><ProtectedString name="Source"><![CDATA[-- Kit: the building blocks of the interface (panels, buttons, sliders, switches, windows, toasts).
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(script.Parent.Config)
+local Icons = require(script.Parent.Icons)
+
+local C = Config.Colors
+local Kit = {}
+
+local Style, Dir = Enum.EasingStyle, Enum.EasingDirection
+
+-- ------------------------------------------------------------------ basics
+
+function Kit.make(class, props, parent)
+	local o = Instance.new(class)
+	if o:IsA("GuiObject") then
+		o.BorderSizePixel = 0
+	end
+	for k, v in pairs(props) do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+
+function Kit.tween(o, time, props, style, dir)
+	local t = TweenService:Create(o, TweenInfo.new(time, style or Style.Quad, dir or Dir.Out), props)
+	t:Play()
+	return t
+end
+
+function Kit.corner(parent, radius)
+	return Kit.make("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
+end
+
+function Kit.stroke(parent, transparency, color, thickness)
+	return Kit.make("UIStroke", {
+		Color = color or C.Border,
+		Transparency = transparency or 0.88,
+		Thickness = thickness or 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, parent)
+end
+
+function Kit.list(parent, horizontal, gap, props)
+	local list = Kit.make("UIListLayout", {
+		FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, gap),
+	}, parent)
+	for k, v in pairs(props or {}) do
+		list[k] = v
+	end
+	return list
+end
+
+function Kit.label(parent, props)
+	local base = {
+		BackgroundTransparency = 1,
+		Font = Config.Font.Bold,
+		TextColor3 = C.Text,
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}
+	for k, v in pairs(props) do
+		base[k] = v
+	end
+	return Kit.make("TextLabel", base, parent)
+end
+
+-- Transparent holder with a soft shadow and a dark rounded panel inside. Returns holder, panel.
+function Kit.panel(parent, props, radius, color, transparency)
+	local holder = Kit.make("Frame", { BackgroundTransparency = 1 }, nil)
+	for k, v in pairs(props) do
+		holder[k] = v
+	end
+	for i, s in ipairs({ { 2, 0, 0.78 }, { 5, 4, 0.88 } }) do
+		local shade = Kit.make("Frame", {
+			Name = "Shadow" .. i,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, s[1]),
+			Size = UDim2.new(1, s[2], 1, s[2]),
+			BackgroundColor3 = C.Shadow,
+			BackgroundTransparency = s[3],
+			ZIndex = 1,
+		}, holder)
+		Kit.corner(shade, radius + s[2] / 2)
+	end
+	local panel = Kit.make("Frame", {
+		Name = "Panel",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = color or C.Panel,
+		BackgroundTransparency = transparency or Config.PanelTransparency,
+		ZIndex = 2,
+	}, holder)
+	Kit.corner(panel, radius)
+	Kit.stroke(panel, 0.88)
+	holder.Parent = parent
+	return holder, panel
+end
+
+-- ------------------------------------------------------------------ buttons
+
+local function isPress(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+
+local function usingTouch()
+	return UserInputService:GetLastInputType() == Enum.UserInputType.Touch
+end
+
+-- Hover and press feedback for any GuiButton: a light scale and a background change.
+-- The button must sit inside a holder of a fixed size, so scaling never moves its neighbours.
+function Kit.feedback(button, paint)
+	local scale = Kit.make("UIScale", { Name = "Feedback" }, button)
+	local hover, down = false, false
+	local function refresh()
+		Kit.tween(scale, down and 0.06 or 0.14, { Scale = down and 0.92 or (hover and 1.04 or 1) })
+		if paint then
+			paint(hover, down)
+		end
+	end
+	button.MouseEnter:Connect(function()
+		if not usingTouch() then
+			hover = true
+			refresh()
+		end
+	end)
+	button.MouseLeave:Connect(function()
+		hover, down = false, false
+		refresh()
+	end)
+	button.InputBegan:Connect(function(input)
+		if isPress(input) then
+			down = true
+			refresh()
+		end
+	end)
+	button.InputEnded:Connect(function(input)
+		if isPress(input) then
+			down = false
+			refresh()
+		end
+	end)
+	return refresh
+end
+
+local LOOK = {
+	ghost = { color = C.Text, idle = 1, hover = 0.9, down = 0.84, active = 0.84 },
+	raised = { color = C.Raised, idle = 0, hover = 0, down = 0, active = 0, hoverColor = C.RaisedHover },
+	accent = { color = C.AccentDark, idle = 0, hover = 0, down = 0, active = 0, hoverColor = C.Accent },
+}
+
+-- o: name, style, icon, iconSize, iconColor, text, textSize, corner, onClick, holder (props of the holder)
+function Kit.button(parent, o)
+	local look = LOOK[o.style or "ghost"]
+	local holder = Kit.make("Frame", { Name = o.name, BackgroundTransparency = 1 }, nil)
+	for k, v in pairs(o.holder) do
+		holder[k] = v
+	end
+	local button = Kit.make("TextButton", {
+		Name = "Button",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		AutoButtonColor = false,
+		BackgroundColor3 = look.color,
+		BackgroundTransparency = look.idle,
+	}, holder)
+	Kit.corner(button, o.corner or 9)
+	if o.style == "raised" then
+		Kit.stroke(button, 0.92)
+	end
+
+	local self = { holder = holder, button = button, active = false, enabled = true }
+	local refresh = Kit.feedback(button, function(hover, down)
+		local t = look.idle
+		if down then
+			t = look.down
+		elseif self.active then
+			t = look.active
+		elseif hover then
+			t = look.hover
+		end
+		local color = look.color
+		if look.hoverColor and hover and self.enabled then
+			color = look.hoverColor
+		end
+		Kit.tween(button, 0.12, { BackgroundTransparency = t, BackgroundColor3 = color })
+	end)
+
+	local content = Kit.make("Frame", { Name = "Content", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, button)
+	if o.icon then
+		self.icon = Icons.new(o.icon, o.iconSize or 26, content, o.iconColor)
+		self.icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		self.icon.Position = UDim2.fromScale(0.5, 0.5)
+	end
+	if o.text then
+		self.label = Kit.label(content, {
+			Name = "Label",
+			Text = o.text,
+			TextSize = o.textSize or 15,
+			Size = UDim2.new(1, -16, 1, 0),
+			Position = UDim2.fromOffset(8, 0),
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		if self.icon then
+			local size = o.iconSize or 26
+			self.icon.AnchorPoint = Vector2.new(0, 0.5)
+			self.icon.Position = UDim2.new(0, 12, 0.5, 0)
+			self.label.TextXAlignment = Enum.TextXAlignment.Left
+			self.label.Position = UDim2.fromOffset(size + 22, 0)
+			self.label.Size = UDim2.new(1, -(size + 30), 1, 0)
+		end
+	end
+
+	function self.setActive(on)
+		self.active = on
+		refresh()
+	end
+	function self.setEnabled(on)
+		self.enabled = on
+		button.Active = on
+		if self.label then
+			self.label.TextTransparency = on and 0 or 0.55
+		end
+		refresh()
+	end
+	button.Activated:Connect(function()
+		if self.enabled and o.onClick then
+			o.onClick()
+		end
+	end)
+	holder.Parent = parent
+	return self
+end
+
+-- ------------------------------------------------------------------ controls
+
+-- Slider from 0 to 1. onChanged(value) is called while dragging.
+function Kit.slider(parent, props, value, onChanged)
+	local hit = Kit.make("TextButton", {
+		Name = "Slider", Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
+	}, nil)
+	for k, v in pairs(props) do
+		hit[k] = v
+	end
+	local track = Kit.make("Frame", {
+		Name = "Track",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -20, 0, 8),
+		BackgroundColor3 = C.Track,
+	}, hit)
+	Kit.corner(track, 4)
+	local fill = Kit.make("Frame", { Name = "Fill", BackgroundColor3 = C.Accent }, track)
+	Kit.corner(fill, 4)
+	local knob = Kit.make("Frame", {
+		Name = "Knob",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(20, 20),
+		BackgroundColor3 = C.Text,
+		ZIndex = 2,
+	}, track)
+	Kit.corner(knob, 10)
+	local knobScale = Kit.make("UIScale", {}, knob)
+
+	local self = { root = hit, value = value }
+	local function show()
+		fill.Size = UDim2.fromScale(self.value, 1)
+		knob.Position = UDim2.fromScale(self.value, 0.5)
+	end
+	function self.set(v)
+		self.value = v
+		show()
+	end
+	show()
+
+	local drag = nil
+	local scroller = nil
+	local function follow(input)
+		local width = track.AbsoluteSize.X
+		if width <= 0 then
+			return
+		end
+		local v = math.clamp((input.Position.X - track.AbsolutePosition.X) / width, 0, 1)
+		v = math.floor(v * 100 + 0.5) / 100
+		if v ~= self.value then
+			self.set(v)
+			onChanged(v)
+		end
+	end
+	local function finish()
+		if drag then
+			drag = nil
+			Kit.tween(knobScale, 0.12, { Scale = 1 })
+			if scroller then
+				scroller.ScrollingEnabled = true
+			end
+		end
+	end
+	hit.InputBegan:Connect(function(input)
+		if isPress(input) and not drag then
+			drag = input
+			scroller = hit:FindFirstAncestorWhichIsA("ScrollingFrame")
+			if scroller then
+				scroller.ScrollingEnabled = false     -- the finger moves the slider, not the page
+			end
+			Kit.tween(knobScale, 0.1, { Scale = 1.15 })
+			follow(input)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if not drag then
+			return
+		end
+		if input == drag or (drag.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement) then
+			follow(input)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if drag and (input == drag or (isPress(input) and input.UserInputType == drag.UserInputType and input.UserInputType == Enum.UserInputType.MouseButton1)) then
+			finish()
+		end
+	end)
+	hit.Parent = parent
+	return self
+end
+
+function Kit.switch(parent, props, value, onChanged)
+	local hit = Kit.make("TextButton", {
+		Name = "Switch", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromOffset(56, 40),
+	}, nil)
+	for k, v in pairs(props) do
+		hit[k] = v
+	end
+	local track = Kit.make("Frame", {
+		Name = "Track", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(48, 26), BackgroundColor3 = C.Track,
+	}, hit)
+	Kit.corner(track, 13)
+	Kit.stroke(track, 0.9)
+	local knob = Kit.make("Frame", {
+		Name = "Knob", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 13, 0.5, 0),
+		Size = UDim2.fromOffset(20, 20), BackgroundColor3 = C.Text,
+	}, track)
+	Kit.corner(knob, 10)
+	local self = { root = hit, value = value }
+	function self.set(on, instant)
+		self.value = on
+		local time = instant and 0 or 0.16
+		Kit.tween(knob, time, { Position = UDim2.new(0, on and 35 or 13, 0.5, 0) })
+		Kit.tween(track, time, { BackgroundColor3 = on and C.Accent or C.Track })
+	end
+	self.set(value, true)
+	hit.Activated:Connect(function()
+		self.set(not self.value)
+		onChanged(self.value)
+	end)
+	hit.Parent = parent
+	return self
+end
+
+-- A row of options, one of them is selected.
+function Kit.segmented(parent, props, titles, index, onChanged)
+	local frame = Kit.make("Frame", { Name = "Segmented", BackgroundColor3 = C.Track }, nil)
+	for k, v in pairs(props) do
+		frame[k] = v
+	end
+	Kit.corner(frame, 9)
+	local n = #titles
+	local mark = Kit.make("Frame", {
+		Name = "Mark", Size = UDim2.new(1 / n, -6, 1, -6), BackgroundColor3 = C.AccentDark, ZIndex = 1,
+	}, frame)
+	Kit.corner(mark, 7)
+	local self = { root = frame, index = index, labels = {}, buttons = {} }
+	function self.set(i, instant)
+		self.index = i
+		Kit.tween(mark, instant and 0 or 0.16, { Position = UDim2.new((i - 1) / n, 3, 0, 3) })
+		for j, l in ipairs(self.labels) do
+			l.TextColor3 = j == i and C.Text or C.TextDim
+		end
+	end
+	for i, title in ipairs(titles) do
+		local b = Kit.make("TextButton", {
+			Name = "Option" .. i, Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
+			Position = UDim2.fromScale((i - 1) / n, 0), Size = UDim2.fromScale(1 / n, 1), ZIndex = 2,
+		}, frame)
+		self.buttons[i] = b
+		self.labels[i] = Kit.label(b, {
+			Text = title, TextSize = 14, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		b.Activated:Connect(function()
+			if self.index ~= i then
+				self.set(i)
+				onChanged(i)
+			end
+		end)
+	end
+	self.set(index, true)
+	frame.Parent = parent
+	return self
+end
+
+-- ------------------------------------------------------------------ windows (one at a time)
+
+local current = nil
+local dimmer = nil
+
+function Kit.setupWindows(gui)
+	dimmer = Kit.make("TextButton", {
+		Name = "Dimmer",
+		Text = "",
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, 600, 1, 600),        -- also covers the top bar and the notch
+		BackgroundColor3 = C.Shadow,
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 1,
+	}, gui)
+	dimmer.Activated:Connect(function()
+		if current then
+			current.close()
+		end
+	end)
+end
+
+function Kit.currentWindow()
+	return current
+end
+
+-- A window with a header (icon, title, close button) and an empty body.
+function Kit.window(gui, name, title, icon)
+	local holder, panel = Kit.panel(gui, {
+		Name = name,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Visible = false,
+		ZIndex = 2,
+	}, 14, C.Window, 0.04)
+	panel.Active = true                          -- clicks inside must not reach the dimmer
+	local scale = Kit.make("UIScale", {}, holder)
+
+	local header = Kit.make("Frame", { Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 52) }, panel)
+	local ic = Icons.new(icon, 26, header)
+	ic.AnchorPoint = Vector2.new(0, 0.5)
+	ic.Position = UDim2.new(0, 16, 0.5, 0)
+	local titleLabel = Kit.label(header, {
+		Name = "Title", Text = title, TextSize = 19, Position = UDim2.fromOffset(52, 0), Size = UDim2.new(1, -112, 1, 0),
+	})
+	Kit.make("Frame", {
+		Name = "Line", BackgroundColor3 = C.Border, BackgroundTransparency = 0.92,
+		Position = UDim2.new(0, 14, 1, -1), Size = UDim2.new(1, -28, 0, 1),
+	}, header)
+	local body = Kit.make("Frame", {
+		Name = "Body", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52),
+	}, panel)
+
+	local self = { root = holder, panel = panel, header = header, body = body, title = titleLabel, isOpen = false, base = 1 }
+	local token = 0
+
+	function self.layout(width, height, baseScale)
+		holder.Size = UDim2.fromOffset(width, height)
+		self.base = baseScale
+		scale.Scale = baseScale
+	end
+	function self.open()
+		if self.isOpen then
+			return
+		end
+		if current then
+			current.close(true)
+		end
+		current = self
+		self.isOpen = true
+		token = token + 1
+		if self.onOpen then
+			self.onOpen()
+		end
+		holder.Visible = true
+		scale.Scale = self.base * 0.86
+		holder.Position = UDim2.new(0.5, 0, 0.5, 14)
+		Kit.tween(scale, 0.24, { Scale = self.base }, Style.Back)
+		Kit.tween(holder, 0.2, { Position = UDim2.fromScale(0.5, 0.5) })
+		dimmer.Visible = true
+		Kit.tween(dimmer, 0.2, { BackgroundTransparency = 0.5 })
+		if self.onState then
+			self.onState(true)
+		end
+	end
+	-- keepDim: another window opens right away
+	function self.close(keepDim)
+		if not self.isOpen then
+			return
+		end
+		self.isOpen = false
+		if current == self then
+			current = nil
+		end
+		token = token + 1
+		local mine = token
+		Kit.tween(scale, 0.13, { Scale = self.base * 0.86 }, Style.Quad, Dir.In)
+		Kit.tween(holder, 0.13, { Position = UDim2.new(0.5, 0, 0.5, 14) }, Style.Quad, Dir.In)
+		if keepDim then
+			holder.Visible = false
+		else
+			Kit.tween(dimmer, 0.15, { BackgroundTransparency = 1 })
+			task.delay(0.13, function()
+				if token == mine then
+					holder.Visible = false
+				end
+				if not current then
+					dimmer.Visible = false
+				end
+			end)
+		end
+		if self.onClose then
+			self.onClose()
+		end
+		if self.onState then
+			self.onState(false)
+		end
+	end
+	function self.toggle()
+		if self.isOpen then
+			self.close()
+		else
+			self.open()
+		end
+	end
+
+	self.closeButton = Kit.button(header, {
+		name = "Close", icon = "close", iconSize = 18, onClick = function() self.close() end,
+		holder = { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(44, 44) },
+	})
+	return self
+end
+
+-- ------------------------------------------------------------------ short message at the top
+
+function Kit.setupToast(gui)
+	local holder, panel = Kit.panel(gui, {
+		Name = "Toast", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -60),
+		Size = UDim2.fromOffset(300, 40), Visible = false, ZIndex = 5,
+	}, 10, C.Window, 0.06)
+	local label = Kit.label(panel, {
+		Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0), TextSize = 14, Text = "",
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	local token = 0
+	function Kit.toast(text)
+		token = token + 1
+		local mine = token
+		label.Text = text
+		holder.Visible = true
+		Kit.tween(holder, 0.2, { Position = UDim2.new(0.5, 0, 0, 12) })
+		task.delay(2.4, function()
+			if token ~= mine then
+				return
+			end
+			Kit.tween(holder, 0.2, { Position = UDim2.new(0.5, 0, 0, -60) })
+			task.wait(0.2)
+			if token == mine then
+				holder.Visible = false
+			end
+		end)
+	end
+end
+
+return Kit
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00006"><Properties><string name="Name">NumberFormat</string><ProtectedString name="Source"><![CDATA[-- NumberFormat: 9 999 -> "9 999", 12 345 -> "12.3K", 4 500 000 -> "4.5M".
+local NumberFormat = {}
+
+local SUFFIX = { "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No" }
+
+-- Full number with thin groups of three digits.
+function NumberFormat.full(n)
+	if n ~= n or math.abs(n) == math.huge then
+		return "0"
+	end
+	if math.abs(n) >= 1e15 then
+		return NumberFormat.short(n)
+	end
+	local digits = string.format("%.0f", math.floor(math.abs(n)))
+	local spaced = string.gsub(string.reverse(digits), "(%d%d%d)", "%1 ")
+	local grouped = string.gsub(string.reverse(spaced), "^%s+", "")
+	return (n <= -1 and "-" or "") .. grouped
+end
+
+-- Short number; always rounded down, so the player never sees more than there is.
+function NumberFormat.short(n)
+	if n ~= n or math.abs(n) == math.huge then
+		return "0"
+	end
+	local a = math.floor(math.abs(n))
+	if a < 10000 then
+		return NumberFormat.full(n)
+	end
+	local index = 0
+	while a >= 1000 and index < #SUFFIX do
+		a = a / 1000
+		index = index + 1
+	end
+	local text
+	if a >= 1000 then
+		text = string.format("%.2e", a)
+	elseif a >= 100 then
+		text = string.format("%d", math.floor(a))
+	else
+		text = string.gsub(string.format("%.1f", math.floor(a * 10 + 1e-6) / 10), "%.0$", "")
+	end
+	return (n < 0 and "-" or "") .. text .. SUFFIX[index]
+end
+
+return NumberFormat
+]]></ProtectedString></Properties></Item>
+<Item class="Folder" referent="GUI00014"><Properties><string name="Name">Components</string></Properties><Item class="ModuleScript" referent="GUI00007"><Properties><string name="Name">Hotbar</string><ProtectedString name="Source"><![CDATA[-- Hotbar: equipment slots at the bottom center. Click / tap or keys 1-5 take the item, the same action
+-- on the selected slot puts it away.
+local Root = script.Parent.Parent
+local Config = require(Root.Config)
+local Kit = require(Root.Kit)
+local ItemIcon = require(Root.Components.ItemIcon)
+local Layout = require(Root.Controllers.Layout)
+local Equipment = require(Root.Controllers.Equipment)
+local SettingsStore = require(Root.Controllers.SettingsStore)
+
+local C = Config.Colors
+local Hotbar = {}
+
+local SLOT, GAP, PAD = 56, 5, 6
+
+function Hotbar.start(gui)
+	local n = Config.HotbarSlots
+	local holder, panel = Kit.panel(gui, {
+		Name = "Hotbar", AnchorPoint = Vector2.new(0.5, 1),
+		Size = UDim2.fromOffset(n * SLOT + (n - 1) * GAP + PAD * 2, SLOT + PAD * 2),
+	}, 14)
+	local scale = Kit.make("UIScale", {}, holder)
+
+	-- name of the item in the hands, above the bar
+	local nameHolder, namePanel = Kit.panel(holder, {
+		Name = "Equipped", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -7),
+		Size = UDim2.fromOffset(170, 26), Visible = false, ZIndex = 3,
+	}, 9)
+	local nameLabel = Kit.label(namePanel, {
+		Size = UDim2.new(1, -16, 1, 0), Position = UDim2.fromOffset(8, 0), TextSize = 13, Text = "",
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+
+	local slots = {}
+	for i = 1, n do
+		local cell = Kit.make("Frame", {
+			Name = "Slot" .. i, BackgroundTransparency = 1, Size = UDim2.fromOffset(SLOT, SLOT),
+			Position = UDim2.fromOffset(PAD + (i - 1) * (SLOT + GAP), PAD),
+		}, panel)
+		local button = Kit.make("TextButton", {
+			Name = "Button", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Raised,
+		}, cell)
+		Kit.corner(button, 10)
+		local stroke = Kit.stroke(button, 0.92)
+		local iconBox = Kit.make("Frame", { Name = "IconBox", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, button)
+		local key = Kit.label(button, {
+			Name = "Key", Text = tostring(i), TextSize = 11, TextColor3 = C.TextDim,
+			Position = UDim2.fromOffset(6, 4), Size = UDim2.fromOffset(12, 12), ZIndex = 3,
+		})
+		local slot = { cell = cell, button = button, stroke = stroke, iconBox = iconBox, key = key, selected = false, filled = false }
+		slot.refresh = Kit.feedback(button, function(hover)
+			local color = C.Raised
+			if slot.selected then
+				color = C.AccentDark
+			elseif hover and slot.filled then
+				color = C.RaisedHover
+			end
+			Kit.tween(button, 0.12, { BackgroundColor3 = color, BackgroundTransparency = slot.filled and 0 or 0.55 })
+		end)
+		button.Activated:Connect(function()
+			Equipment.toggleSlot(i)
+		end)
+		slots[i] = slot
+	end
+
+	Equipment.onChanged(function()
+		for i, slot in ipairs(slots) do
+			local item = Equipment.inSlot(i)
+			if slot.tool ~= (item and item.tool) then
+				slot.tool = item and item.tool
+				slot.iconBox:ClearAllChildren()
+				if item then
+					local icon = ItemIcon(item.tool, 36, slot.iconBox)
+					icon.AnchorPoint = Vector2.new(0.5, 0.5)
+					icon.Position = UDim2.fromScale(0.5, 0.5)
+				end
+			end
+			slot.filled = item ~= nil
+			local selected = item ~= nil and item.equipped
+			if selected ~= slot.selected then
+				slot.selected = selected
+				Kit.tween(slot.stroke, 0.14, {
+					Color = selected and C.Accent or C.Border, Transparency = selected and 0 or 0.92, Thickness = selected and 2 or 1,
+				})
+				Kit.tween(slot.cell, 0.16, { Position = UDim2.fromOffset(PAD + (i - 1) * (SLOT + GAP), selected and PAD - 4 or PAD) })
+				slot.key.TextColor3 = selected and C.Text or C.TextDim
+			end
+			slot.refresh()
+		end
+		local equipped = Equipment.equipped()
+		nameHolder.Visible = equipped ~= nil
+		nameLabel.Text = equipped and equipped.name or ""
+	end)
+
+	Layout.bind(function(info)
+		local s = info.scale * (info.phone and 0.86 or 1)
+		scale.Scale = s
+		for _, slot in ipairs(slots) do
+			slot.key.Visible = info.keyboard
+		end
+		local width = holder.Size.X.Offset * s
+		local x, bottom = info.width / 2, 10
+		if info.phone then
+			bottom = 6
+			-- the left 40% of the screen moves the character, the jump button is in the right corner:
+			-- the bar stands between them
+			local left = math.max(x - width / 2, info.width * 0.4 + 4)
+			if left + width <= info.width - 100 then
+				x = left + width / 2
+			else
+				bottom = 126                    -- a phone held upright: above the thumbstick and the jump button
+			end
+		end
+		holder.Position = UDim2.new(0, math.floor(x), 1, -bottom)
+	end)
+
+	local function visibility()
+		holder.Visible = SettingsStore.get("showInterface") and SettingsStore.get("showHotbar")
+	end
+	SettingsStore.bind("showInterface", visibility)
+	SettingsStore.bind("showHotbar", visibility)
+end
+
+return Hotbar
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00008"><Properties><string name="Name">InventoryWindow</string><ProtectedString name="Source"><![CDATA[-- InventoryWindow: grid of items on the left, the chosen item with its actions on the right.
+local Root = script.Parent.Parent
+local Config = require(Root.Config)
+local Kit = require(Root.Kit)
+local Icons = require(Root.Icons)
+local ItemIcon = require(Root.Components.ItemIcon)
+local Layout = require(Root.Controllers.Layout)
+local Equipment = require(Root.Controllers.Equipment)
+
+local C = Config.Colors
+local T = Config.Text
+local InventoryWindow = {}
+
+local DETAILS = 208
+local CELL_W, CELL_H, CELL_GAP = 88, 96, 8
+
+function InventoryWindow.create(gui)
+	local window = Kit.window(gui, "Inventory", T.backpack, "backpack")
+	local body = window.body
+
+	local grid = Kit.make("ScrollingFrame", {
+		Name = "Grid", BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 10),
+		Size = UDim2.new(1, -DETAILS - 36, 1, -22), CanvasSize = UDim2.new(),
+		ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 4, ScrollBarImageColor3 = C.TextDim,
+	}, body)
+	Kit.make("UIPadding", {
+		PaddingLeft = UDim.new(0, 3), PaddingTop = UDim.new(0, 3), PaddingRight = UDim.new(0, 7), PaddingBottom = UDim.new(0, 3),
+	}, grid)
+	Kit.make("UIGridLayout", {
+		CellSize = UDim2.fromOffset(CELL_W, CELL_H), CellPadding = UDim2.fromOffset(CELL_GAP, CELL_GAP), SortOrder = Enum.SortOrder.LayoutOrder,
+	}, grid)
+
+	local empty = Kit.make("Frame", {
+		Name = "Empty", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false,
+	}, body)
+	local emptyIcon = Icons.new("backpack", 64, empty)
+	emptyIcon.AnchorPoint = Vector2.new(0.5, 1)
+	emptyIcon.Position = UDim2.new(0.5, 0, 0.5, -6)
+	Kit.label(empty, {
+		Text = T.inventoryEmpty, TextSize = 18, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 8),
+		Size = UDim2.new(1, -40, 0, 22), TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	Kit.label(empty, {
+		Text = T.inventoryEmptyHint, TextSize = 14, TextColor3 = C.TextDim, Font = Config.Font.Regular,
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 34), Size = UDim2.new(1, -40, 0, 20),
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+
+	-- details of the chosen item
+	local card = Kit.make("Frame", {
+		Name = "Details", BackgroundColor3 = C.Track, BackgroundTransparency = 0.35, AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 12), Size = UDim2.new(0, DETAILS, 1, -24),
+	}, body)
+	Kit.corner(card, 11)
+	local picture = Kit.make("Frame", {
+		Name = "Picture", BackgroundColor3 = C.Raised, Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(52, 52),
+	}, card)
+	Kit.corner(picture, 10)
+	local pictureBox = Kit.make("Frame", { Name = "IconBox", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, picture)
+	local nameLabel = Kit.label(card, {
+		Name = "ItemName", Position = UDim2.fromOffset(72, 10), Size = UDim2.new(1, -78, 0, 34), TextSize = 14, TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Center, Text = "",
+	})
+	local stateLabel = Kit.label(card, {
+		Name = "State", Position = UDim2.fromOffset(72, 45), Size = UDim2.new(1, -82, 0, 16), TextSize = 12,
+		TextColor3 = C.Accent, Text = "",
+	})
+	local about = Kit.label(card, {
+		Name = "About", Position = UDim2.fromOffset(12, 70), Size = UDim2.new(1, -24, 1, -190), TextSize = 13, TextWrapped = true,
+		TextColor3 = C.TextDim, Font = Config.Font.Regular, TextYAlignment = Enum.TextYAlignment.Top, Text = "",
+	})
+
+	local chosen = nil
+	local showDetails
+	Kit.label(card, {
+		Name = "SlotTitle", Text = T.slot, TextSize = 12, TextColor3 = C.TextDim, Font = Config.Font.Regular,
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -100), Size = UDim2.new(1, -24, 0, 14),
+	})
+	local slotRow = Kit.make("Frame", {
+		Name = "Slots", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 10, 1, -62),
+		Size = UDim2.new(1, -20, 0, 34),
+	}, card)
+	local slotButtons = {}
+	for i = 1, Config.HotbarSlots do
+		slotButtons[i] = Kit.button(slotRow, {
+			name = "Slot" .. i, text = tostring(i), textSize = 14, style = "raised", corner = 8,
+			holder = {
+				Position = UDim2.new((i - 1) / Config.HotbarSlots, 2, 0, 0), Size = UDim2.new(1 / Config.HotbarSlots, -4, 1, 0),
+			},
+			onClick = function()
+				if chosen then
+					Equipment.bindSlot(i, chosen)
+				end
+			end,
+		})
+		slotButtons[i].label.Position = UDim2.new()
+		slotButtons[i].label.Size = UDim2.fromScale(1, 1)
+	end
+	local action = Kit.button(card, {
+		name = "Equip", text = T.equip, style = "accent", corner = 10,
+		holder = { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 10, 1, -10), Size = UDim2.new(1, -20, 0, 44) },
+		onClick = function()
+			if chosen then
+				Equipment.toggle(chosen)
+			end
+		end,
+	})
+
+	local cells = {}
+	local columns = 1
+	local function fitCanvas()
+		local rows = math.ceil(#Equipment.items() / columns)
+		grid.CanvasSize = UDim2.fromOffset(0, rows * (CELL_H + CELL_GAP) - CELL_GAP + 6)
+	end
+	showDetails = function()
+		local item = chosen and Equipment.find(chosen)
+		pictureBox:ClearAllChildren()
+		for key, cell in pairs(cells) do
+			local on = key == chosen
+			cell.stroke.Color = on and C.Accent or C.Border
+			cell.stroke.Transparency = on and 0 or 0.92
+			cell.stroke.Thickness = on and 2 or 1
+		end
+		if not item then
+			return
+		end
+		local icon = ItemIcon(item.tool, 38, pictureBox)
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Position = UDim2.fromScale(0.5, 0.5)
+		nameLabel.Text = item.name
+		stateLabel.Text = item.equipped and T.inHands or ""
+		about.Text = item.tool.ToolTip
+		action.label.Text = item.equipped and T.unequip or T.equip
+		local slot = Equipment.slotOf(item.key)
+		for i, b in ipairs(slotButtons) do
+			b.button.UIStroke.Color = i == slot and C.Accent or C.Border
+			b.button.UIStroke.Transparency = i == slot and 0 or 0.92
+			b.label.TextColor3 = i == slot and C.Text or C.TextDim
+		end
+	end
+
+	local function rebuild()
+		local items = Equipment.items()
+		for _, cell in pairs(cells) do
+			cell.root:Destroy()
+		end
+		cells = {}
+		for i, item in ipairs(items) do
+			local root = Kit.make("Frame", { Name = "Item" .. i, BackgroundTransparency = 1, LayoutOrder = i }, grid)
+			local button = Kit.make("TextButton", {
+				Name = "Button", Text = "", AutoButtonColor = false, BackgroundColor3 = C.Raised, AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1),
+			}, root)
+			Kit.corner(button, 10)
+			local stroke = Kit.stroke(button, 0.92)
+			local icon = ItemIcon(item.tool, 42, button)
+			icon.AnchorPoint = Vector2.new(0.5, 0)
+			icon.Position = UDim2.new(0.5, 0, 0, 11)
+			Kit.label(button, {
+				Name = "ItemName", Text = item.name, TextSize = 11, TextWrapped = true, AnchorPoint = Vector2.new(0, 1),
+				Position = UDim2.new(0, 4, 1, -6), Size = UDim2.new(1, -8, 0, 30), TextXAlignment = Enum.TextXAlignment.Center,
+			})
+			local slot = Equipment.slotOf(item.key)
+			if slot then
+				Kit.label(button, {
+					Name = "Slot", Text = tostring(slot), TextSize = 11, TextColor3 = C.TextDim,
+					Position = UDim2.fromOffset(8, 6), Size = UDim2.fromOffset(16, 12),
+				})
+			end
+			if item.equipped then
+				local dot = Kit.make("Frame", {
+					Name = "InHands", BackgroundColor3 = C.Accent, AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(9, 9),
+				}, button)
+				Kit.corner(dot, 5)
+			end
+			Kit.feedback(button, function(hover)
+				Kit.tween(button, 0.12, { BackgroundColor3 = hover and C.RaisedHover or C.Raised })
+			end)
+			button.Activated:Connect(function()
+				chosen = item.key
+				showDetails()
+			end)
+			cells[item.key] = { root = root, stroke = stroke }
+		end
+		if not (chosen and Equipment.find(chosen)) then
+			local first = Equipment.equipped() or items[1]
+			chosen = first and first.key or nil
+		end
+		local none = #items == 0
+		empty.Visible = none
+		card.Visible = not none
+		grid.Visible = not none
+		window.title.Text = none and T.backpack or string.format("%s · %d", T.backpack, #items)
+		fitCanvas()
+		showDetails()
+	end
+
+	-- nothing is rebuilt while the window is closed
+	local stale = true
+	Equipment.onChanged(function()
+		if window.isOpen then
+			rebuild()
+		else
+			stale = true
+		end
+	end)
+	window.onOpen = function()
+		if stale then
+			stale = false
+			rebuild()
+		end
+	end
+	window.onClose = function()
+		stale = true
+	end
+
+	Layout.bind(function(info)
+		local w = math.min(640, info.width / info.scale - 20)
+		local h = math.min(440, info.height / info.scale - 14)
+		window.layout(w, h, info.scale)
+		if info.narrow and not (w >= 480) then
+			-- a phone held upright: details under the grid
+			grid.Size = UDim2.new(1, -24, 1, -246)
+			card.AnchorPoint = Vector2.new(0, 1)
+			card.Position = UDim2.new(0, 12, 1, -12)
+			card.Size = UDim2.new(1, -24, 0, 214)
+			columns = math.max(1, math.floor((w - 24 - 10 + CELL_GAP) / (CELL_W + CELL_GAP)))
+		else
+			grid.Size = UDim2.new(1, -DETAILS - 36, 1, -22)
+			card.AnchorPoint = Vector2.new(1, 0)
+			card.Position = UDim2.new(1, -12, 0, 12)
+			card.Size = UDim2.new(0, DETAILS, 1, -24)
+			columns = math.max(1, math.floor((w - DETAILS - 36 - 10 + CELL_GAP) / (CELL_W + CELL_GAP)))
+		end
+		fitCanvas()
+	end)
+	return window
+end
+
+return InventoryWindow
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00009"><Properties><string name="Name">ItemIcon</string><ProtectedString name="Source"><![CDATA[-- ItemIcon: picture of a Tool: its own TextureId, or a built-in icon.
+local Root = script.Parent.Parent
+local Kit = require(Root.Kit)
+local Icons = require(Root.Icons)
+
+return function(tool, size, parent)
+	if tool.TextureId ~= "" then
+		return Kit.make("ImageLabel", {
+			Name = "Icon", BackgroundTransparency = 1, Image = tool.TextureId, ScaleType = Enum.ScaleType.Fit,
+			Size = UDim2.fromOffset(size, size),
+		}, parent)
+	end
+	local name = tool:GetAttribute("GuiIcon")
+	if type(name) ~= "string" or not Icons.has(name) then
+		name = "box"
+	end
+	return Icons.new(name, size, parent)
+end
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00010"><Properties><string name="Name">MenuWindow</string><ProtectedString name="Source"><![CDATA[-- MenuWindow: who and where the player is, exact statistics and the main actions.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Root = script.Parent.Parent
+local Config = require(Root.Config)
+local Kit = require(Root.Kit)
+local Icons = require(Root.Icons)
+local NumberFormat = require(Root.NumberFormat)
+local Layout = require(Root.Controllers.Layout)
+local Social = require(Root.Controllers.Social)
+local StatSource = require(Root.Controllers.StatSource)
+
+local C = Config.Colors
+local T = Config.Text
+local MenuWindow = {}
+
+-- windows: { inventory, settings }
+function MenuWindow.create(gui, windows)
+	local player = Players.LocalPlayer
+	local window = Kit.window(gui, "Menu", T.menu, "menu")
+	local body = window.body
+
+	local card = Kit.make("Frame", {
+		Name = "Player", BackgroundColor3 = C.Track, BackgroundTransparency = 0.35, Position = UDim2.fromOffset(14, 10),
+		Size = UDim2.new(1, -28, 0, 64),
+	}, body)
+	Kit.corner(card, 11)
+	local avatar = Kit.make("ImageLabel", {
+		Name = "Avatar", BackgroundColor3 = C.Raised, Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(46, 46),
+		Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", player.UserId),
+	}, card)
+	Kit.corner(avatar, 23)
+	Kit.label(card, { Name = "PlayerName", Text = player.DisplayName, TextSize = 16, Position = UDim2.fromOffset(66, 11), Size = UDim2.new(1, -78, 0, 20) })
+	local pin = Icons.new("pin", 14, card, C.TextDim)
+	pin.Position = UDim2.fromOffset(66, 36)
+	local place = Kit.label(card, {
+		Name = "Place", Text = "", TextSize = 13, TextColor3 = C.TextDim, Font = Config.Font.Regular,
+		Position = UDim2.fromOffset(84, 34), Size = UDim2.new(1, -94, 0, 18),
+	})
+
+	local writers = {}
+	local stats = Kit.make("Frame", {
+		Name = "Stats", BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 82), Size = UDim2.new(1, -28, 0, 44),
+	}, body)
+	local n = #Config.Stats
+	local narrow = false
+	for i, stat in ipairs(Config.Stats) do
+		local cell = Kit.make("Frame", {
+			Name = stat.name, BackgroundColor3 = C.Raised, BackgroundTransparency = 0.35,
+			Position = UDim2.new((i - 1) / n, i == 1 and 0 or 3, 0, 0), Size = UDim2.new(1 / n, (i == 1 or i == n) and -3 or -6, 1, 0),
+		}, stats)
+		Kit.corner(cell, 10)
+		local icon = Icons.new(stat.icon, 20, cell)
+		icon.Position = UDim2.new(0, 6, 0.5, -10)
+		local value = Kit.label(cell, {
+			Name = "Value", TextSize = 13, TextColor3 = stat.color, Text = "—",
+			Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -33, 1, 0),
+		})
+		local current = nil
+		local function write()
+			local short = current and math.abs(current) >= (narrow and 1e7 or 1e9)      -- longer numbers do not fit
+			value.TextSize = narrow and 12 or 13
+			value.Text = not current and "—" or (short and NumberFormat.short or NumberFormat.full)(current)
+		end
+		StatSource.watch(player, stat.name, function(v)
+			current = v
+			write()
+		end)
+		table.insert(writers, write)
+	end
+
+	local buttons = Kit.make("Frame", {
+		Name = "Buttons", BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 134), Size = UDim2.new(1, -28, 0, 104),
+	}, body)
+	local function action(name, text, icon, column, line, width, style, onClick)
+		return Kit.button(buttons, {
+			name = name, text = text, icon = icon, iconSize = 22, textSize = 14, style = style, corner = 10, onClick = onClick,
+			holder = {
+				Position = UDim2.new(column / 2, column > 0 and 4 or 0, 0, line * 54),
+				Size = UDim2.new(width / 2, width == 2 and 0 or -4, 0, 48),
+			},
+		})
+	end
+	local backpack = action("Backpack", T.backpack, "backpack", 0, 0, 1, "raised", function() windows.inventory.open() end)
+	local settings = action("Settings", T.settings, "gear", 1, 0, 1, "raised", function() windows.settings.open() end)
+	local friends = action("Friends", T.invite, "friends", 0, 1, 2, "raised", Social.invite)
+	local continue_ = Kit.button(body, {
+		name = "Continue", text = T.continue, style = "accent", corner = 10, onClick = window.close,
+		holder = { Position = UDim2.fromOffset(14, 242), Size = UDim2.new(1, -28, 0, 46) },
+	})
+	local keys = Kit.label(body, {
+		Name = "Keys", TextSize = 12, TextColor3 = C.TextDim, Font = Config.Font.Regular, Position = UDim2.fromOffset(14, 296),
+		Size = UDim2.new(1, -28, 0, 18), TextXAlignment = Enum.TextXAlignment.Center,
+		Text = string.format(T.keys, Config.BackpackKey.Name, Config.MenuKey.Name, Config.HotbarSlots),
+	})
+
+	-- the world comes from the map's own MapConfig module
+	local module = ReplicatedStorage:FindFirstChild("MapConfig")
+	local MapConfig = module and require(module)
+	local function updatePlace()
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local field, world = nil, nil
+		if MapConfig and root then
+			field, world = MapConfig.fieldAt(root.Position)
+		end
+		if world then
+			place.Text = string.format(T.world, world.id, world.name)
+				.. (narrow and "" or "  ·  " .. string.format(T.field, field, MapConfig.FIELDS))
+		end
+		place.Visible = world ~= nil
+		pin.Visible = world ~= nil
+	end
+	window.onOpen = function()
+		updatePlace()
+		task.spawn(function()
+			while window.isOpen do
+				task.wait(0.5)
+				updatePlace()
+			end
+		end)
+	end
+
+	Layout.bind(function(info)
+		keys.Visible = info.keyboard
+		narrow = info.narrow and info.width < 480
+		for _, write in ipairs(writers) do
+			write()
+		end
+		-- a low screen (a phone on its side): three buttons in one line instead of two lines
+		local height = info.keyboard and 376 or 354
+		local low = info.height / info.scale < height + 14
+		local third = low and 1 / 3 or 1 / 2
+		backpack.holder.Size = UDim2.new(third, -4, 0, 48)
+		settings.holder.Position = UDim2.new(third, low and 2 or 4, 0, 0)
+		settings.holder.Size = UDim2.new(third, -4, 0, 48)
+		friends.label.Text = low and T.inviteShort or T.invite
+		friends.holder.Position = low and UDim2.new(2 / 3, 4, 0, 0) or UDim2.fromOffset(0, 54)
+		friends.holder.Size = low and UDim2.new(1 / 3, -4, 0, 48) or UDim2.new(1, 0, 0, 48)
+		continue_.holder.Position = UDim2.fromOffset(14, low and 188 or 242)
+		keys.Position = UDim2.fromOffset(14, low and 242 or 296)
+		window.layout(math.min(low and 600 or 420, info.width / info.scale - 20), low and height - 54 or height, info.scale)
+	end)
+	return window
+end
+
+return MenuWindow
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00011"><Properties><string name="Name">SettingsWindow</string><ProtectedString name="Source"><![CDATA[-- SettingsWindow: volume sliders, graphics quality, visibility of the interface.
+local Root = script.Parent.Parent
+local Config = require(Root.Config)
+local Kit = require(Root.Kit)
+local Icons = require(Root.Icons)
+local Layout = require(Root.Controllers.Layout)
+local SettingsStore = require(Root.Controllers.SettingsStore)
+
+local C = Config.Colors
+local T = Config.Text
+local SettingsWindow = {}
+
+function SettingsWindow.create(gui)
+	local window = Kit.window(gui, "Settings", T.settings, "gear")
+	local list = Kit.make("ScrollingFrame", {
+		Name = "List", BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -22, 1, -38),
+		CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 4, ScrollBarImageColor3 = C.TextDim,
+	}, window.body)
+	Kit.make("UIPadding", { PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 6) }, list)
+	Kit.list(list, false, 6)
+
+	local order, total = 0, 8
+	local function nextOrder(height)
+		order = order + 1
+		total = total + height + (order > 1 and 6 or 0)
+		list.CanvasSize = UDim2.fromOffset(0, total)
+		return order
+	end
+	local function section(text)
+		Kit.label(list, {
+			Name = "Section", Text = text, TextSize = 13, TextColor3 = C.TextDim, LayoutOrder = nextOrder(22),
+			Size = UDim2.new(1, 0, 0, 22), TextYAlignment = Enum.TextYAlignment.Bottom,
+		})
+	end
+	local function row(icon, title, height)
+		local frame = Kit.make("Frame", {
+			Name = "Row", BackgroundColor3 = C.Raised, BackgroundTransparency = 0.35, LayoutOrder = nextOrder(height or 48),
+			Size = UDim2.new(1, 0, 0, height or 48),
+		}, list)
+		Kit.corner(frame, 10)
+		local ic = Icons.new(icon, 20, frame)
+		ic.Position = UDim2.fromOffset(13, 14)
+		Kit.label(frame, { Name = "Title", Text = title, TextSize = 14, Position = UDim2.fromOffset(44, 0), Size = UDim2.new(0.5, -44, 0, 48) })
+		return frame
+	end
+
+	local function volume(key, icon, title)
+		local frame = row(icon, title)
+		local percent = Kit.label(frame, {
+			Name = "Percent", TextSize = 13, TextColor3 = C.TextDim, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0),
+			Size = UDim2.fromOffset(42, 48), TextXAlignment = Enum.TextXAlignment.Right, Text = "",
+		})
+		local slider = Kit.slider(frame, {
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -54, 0, 0), Size = UDim2.new(0.5, -58, 0, 48),
+		}, SettingsStore.get(key), function(v)
+			SettingsStore.set(key, v)
+		end)
+		SettingsStore.bind(key, function(v)
+			percent.Text = string.format("%d%%", math.floor(v * 100 + 0.5))
+			if slider.value ~= v then
+				slider.set(v)
+			end
+		end)
+	end
+	local function switch(key, icon, title)
+		local frame = row(icon, title)
+		frame.Title.Size = UDim2.new(1, -120, 0, 48)
+		local control = Kit.switch(frame, {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(60, 44),
+		}, SettingsStore.get(key), function(on)
+			SettingsStore.set(key, on)
+		end)
+		SettingsStore.bind(key, function(on)
+			if control.value ~= on then
+				control.set(on)
+			end
+		end)
+	end
+
+	section(T.sound)
+	volume("music", "music", T.music)
+	volume("sfx", "sound", T.sfx)
+
+	section(T.graphics)
+	local frame = row("screen", T.graphicsHint, 98)
+	frame.Title.Size = UDim2.new(1, -56, 0, 44)
+	frame.Title.TextColor3 = C.TextDim
+	frame.Title.TextSize = 13
+	frame.Title.TextWrapped = true
+	local titles = {}
+	for i, level in ipairs(Config.Graphics) do
+		titles[i] = level.title
+	end
+	local quality = Kit.segmented(frame, {
+		Position = UDim2.fromOffset(10, 46), Size = UDim2.new(1, -20, 0, 42),
+	}, titles, SettingsStore.get("graphics"), function(i)
+		SettingsStore.set("graphics", i)
+	end)
+	SettingsStore.bind("graphics", function(i)
+		if quality.index ~= i then
+			quality.set(i)
+		end
+	end)
+
+	section(T.interface)
+	switch("showInterface", "layout", T.showInterface)
+	switch("showStats", "coin", T.showStats)
+	switch("showHotbar", "sword", T.showHotbar)
+
+	local note = Kit.label(window.body, {
+		Name = "Note", Text = "", TextSize = 12, TextColor3 = C.TextDim, Font = Config.Font.Regular,
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -8), Size = UDim2.new(1, -32, 0, 16),
+	})
+	SettingsStore.onLoaded = function()
+		note.Text = SettingsStore.persistent and T.saved or T.notSaved
+	end
+
+	Layout.bind(function(info)
+		window.layout(math.min(460, info.width / info.scale - 20), math.min(560, info.height / info.scale - 14), info.scale)
+	end)
+	return window
+end
+
+return SettingsWindow
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00012"><Properties><string name="Name">StatsPanel</string><ProtectedString name="Source"><![CDATA[-- StatsPanel: strength, coins and money on the left. Numbers follow the real player data.
+local Players = game:GetService("Players")
+
+local Root = script.Parent.Parent
+local Config = require(Root.Config)
+local Kit = require(Root.Kit)
+local Icons = require(Root.Icons)
+local NumberFormat = require(Root.NumberFormat)
+local Layout = require(Root.Controllers.Layout)
+local SettingsStore = require(Root.Controllers.SettingsStore)
+local StatSource = require(Root.Controllers.StatSource)
+
+local C = Config.Colors
+local StatsPanel = {}
+
+local function row(parent, order, stat)
+	local holder, panel = Kit.panel(parent, { Name = stat.name, LayoutOrder = order }, 11)
+	local chip = Kit.make("Frame", {
+		Name = "Chip", BackgroundColor3 = stat.color, BackgroundTransparency = 0.82, AnchorPoint = Vector2.new(0, 0.5),
+	}, panel)
+	Kit.corner(chip, 8)
+	local iconBox = Kit.make("Frame", {
+		Name = "IconBox", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(24, 24),
+	}, chip)
+	Icons.new(stat.icon, 24, iconBox)
+	local pop = Kit.make("UIScale", {}, iconBox)
+	local title = Kit.label(panel, { Name = "Title", Text = stat.title, TextSize = 11, TextColor3 = C.TextDim, Font = Config.Font.Regular })
+	local number = Kit.label(panel, { Name = "Value", Text = "—", TextColor3 = stat.color })
+
+	local self = { holder = holder }
+	local shown = Kit.make("NumberValue", { Name = "Shown" }, holder)
+	local target, exact = nil, false
+	local running = nil
+	local function write()
+		if target == nil then
+			number.Text = "—"                      -- this statistic does not exist in the game yet
+		else
+			number.Text = (exact and NumberFormat.full or NumberFormat.short)(shown.Value)
+		end
+	end
+	shown:GetPropertyChangedSignal("Value"):Connect(write)
+	function self.set(value)
+		local first = target == nil
+		target = value
+		if running then
+			running:Cancel()
+			running = nil
+		end
+		if value == nil or first then
+			shown.Value = value or 0
+			write()
+			return
+		end
+		running = Kit.tween(shown, 0.45, { Value = value })
+		pop.Scale = 1.18
+		Kit.tween(pop, 0.3, { Scale = 1 })
+	end
+	function self.layout(phone, wide)
+		exact = wide
+		local height, chipSize = phone and 30 or 44, phone and 24 or 32
+		local width = (phone and 106 or 138) + (wide and 56 or 0)
+		Kit.tween(holder, 0.16, { Size = UDim2.fromOffset(width, height) })
+		chip.Size = UDim2.fromOffset(chipSize, chipSize)
+		chip.Position = UDim2.new(0, phone and 3 or 6, 0.5, 0)
+		pop.Parent.Size = UDim2.fromOffset(24, 24)
+		title.Visible = not phone
+		local left = chipSize + (phone and 11 or 15)
+		title.Position = UDim2.fromOffset(left, 6)
+		title.Size = UDim2.new(1, -left - 8, 0, 12)
+		number.Position = UDim2.fromOffset(left, phone and 0 or 18)
+		number.Size = UDim2.new(1, -left - 6, 0, phone and 30 or 20)
+		number.TextSize = phone and 15 or 17
+		write()
+	end
+	return self
+end
+
+function StatsPanel.start(gui)
+	local box = Kit.make("Frame", {
+		Name = "Stats", BackgroundTransparency = 1, Size = UDim2.fromOffset(200, 190),
+	}, gui)
+	local scale = Kit.make("UIScale", {}, box)
+	local list = Kit.list(box, false, 6)
+
+	local rows = {}
+	for i, stat in ipairs(Config.Stats) do
+		rows[i] = row(box, i, stat)
+		StatSource.watch(Players.LocalPlayer, stat.name, rows[i].set)
+	end
+
+	-- the small arrow shows exact numbers (12.3K -> 12 345); on phones they are in the menu window
+	local wide = false
+	local arrow, back, layout
+	arrow = Kit.button(box, {
+		name = "Details", icon = "right", iconSize = 14, corner = 8, style = "raised",
+		holder = { Size = UDim2.fromOffset(44, 24), LayoutOrder = 99 },
+		onClick = function()
+			wide = not wide
+			arrow.icon.Visible = not wide
+			back.Visible = wide
+			layout(Layout.get())
+		end,
+	})
+	back = Icons.new("left", 14, arrow.icon.Parent)
+	back.AnchorPoint = Vector2.new(0.5, 0.5)
+	back.Position = UDim2.fromScale(0.5, 0.5)
+	back.Visible = false
+
+	layout = function(info)
+		scale.Scale = info.scale
+		arrow.holder.Visible = not info.phone
+		arrow.holder.Size = UDim2.fromOffset(44, info.touch and 38 or 24)
+		list.Padding = UDim.new(0, info.phone and 4 or 6)
+		for _, r in ipairs(rows) do
+			r.layout(info.phone, wide and not info.phone)
+		end
+		-- right under the buttons on phones; a little lower on big screens
+		local top = 8 + 54 * info.scale + (info.phone and 8 or math.max(16, info.height * 0.1))
+		box.Position = UDim2.fromOffset(10, math.floor(top))
+	end
+	Layout.bind(layout)
+
+	local function visibility()
+		box.Visible = SettingsStore.get("showInterface") and SettingsStore.get("showStats")
+	end
+	SettingsStore.bind("showInterface", visibility)
+	SettingsStore.bind("showStats", visibility)
+end
+
+return StatsPanel
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00013"><Properties><string name="Name">TopBar</string><ProtectedString name="Source"><![CDATA[-- TopBar: the row of buttons in the top left corner: menu, chat, friends | backpack | settings.
+local Root = script.Parent.Parent
+local Config = require(Root.Config)
+local Kit = require(Root.Kit)
+local Layout = require(Root.Controllers.Layout)
+local Equipment = require(Root.Controllers.Equipment)
+local SettingsStore = require(Root.Controllers.SettingsStore)
+local Social = require(Root.Controllers.Social)
+
+local C = Config.Colors
+local TopBar = {}
+
+local BUTTON, PAD, GAP = 48, 3, 2
+
+-- windows: { menu, inventory, settings }
+function TopBar.start(gui, windows)
+	local row = Kit.make("Frame", {
+		Name = "TopBar", BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 8),
+		Size = UDim2.fromOffset(280, BUTTON + PAD * 2),
+	}, gui)
+	local scale = Kit.make("UIScale", {}, row)
+	Kit.list(row, true, 8)
+
+	local function group(name, order, count)
+		local holder, panel = Kit.panel(row, {
+			Name = name, LayoutOrder = order,
+			Size = UDim2.fromOffset(count * BUTTON + (count - 1) * GAP + PAD * 2, BUTTON + PAD * 2),
+		}, 13)
+		local inner = Kit.make("Frame", {
+			Name = "Buttons", BackgroundTransparency = 1, Position = UDim2.fromOffset(PAD, PAD),
+			Size = UDim2.new(1, -PAD * 2, 1, -PAD * 2),
+		}, panel)
+		Kit.list(inner, true, GAP)
+		return holder, inner
+	end
+	local function add(parent, order, name, icon, onClick)
+		return Kit.button(parent, {
+			name = name, icon = icon, iconSize = 26, corner = 10, onClick = onClick,
+			holder = { Size = UDim2.fromOffset(BUTTON, BUTTON), LayoutOrder = order },
+		})
+	end
+
+	local mainHolder, main = group("Main", 1, 3)
+	local menu = add(main, 1, "Menu", "menu", windows.menu.toggle)
+	local chat = add(main, 2, "Chat", "chat", Social.toggleChat)
+	add(main, 3, "Friends", "friends", Social.invite)
+	local bagHolder, bag = group("Bag", 2, 1)
+	local backpack = add(bag, 1, "Backpack", "backpack", windows.inventory.toggle)
+	local _, gearBox = group("Gear", 3, 1)
+	local gear = add(gearBox, 1, "Settings", "gear", windows.settings.toggle)
+
+	windows.menu.onState = menu.setActive
+	windows.inventory.onState = backpack.setActive
+	windows.settings.onState = gear.setActive
+	Social.onChat(chat.setActive)
+
+	-- small number on the backpack: how many items are inside
+	local badge = Kit.make("Frame", {
+		Name = "Count", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 3), Size = UDim2.fromOffset(20, 16),
+		BackgroundColor3 = C.AccentDark, Visible = false, ZIndex = 3,
+	}, backpack.holder)
+	Kit.corner(badge, 8)
+	local badgeText = Kit.label(badge, {
+		Size = UDim2.fromScale(1, 1), TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, Text = "",
+	})
+	Equipment.onChanged(function()
+		local n = #Equipment.items()
+		badge.Visible = n > 0
+		badgeText.Text = n > 99 and "99+" or tostring(n)
+	end)
+
+	Layout.bind(function(info)
+		scale.Scale = info.scale
+	end)
+	-- with the interface switched off only the gear stays, so it can always be switched on again
+	SettingsStore.bind("showInterface", function(on)
+		mainHolder.Visible = on
+		bagHolder.Visible = on
+	end)
+end
+
+return TopBar
+]]></ProtectedString></Properties></Item>
+</Item>
+<Item class="Folder" referent="GUI00022"><Properties><string name="Name">Controllers</string></Properties><Item class="ModuleScript" referent="GUI00015"><Properties><string name="Name">Audio</string><ProtectedString name="Source"><![CDATA[-- Audio: connects the volume sliders with real sounds. Two SoundGroups (made by the server script) hold
+-- the volumes: SoundService.Music and SoundService.SFX. Every Sound without its own group joins one of
+-- them automatically: a looped Sound in SoundService or one with "music" in its name goes to Music,
+-- all others go to SFX. Only this player's copy of the sound is changed.
+local SoundService = game:GetService("SoundService")
+
+local SettingsStore = require(script.Parent.SettingsStore)
+
+local Audio = {}
+
+function Audio.start()
+	local music = SoundService:WaitForChild("Music", 10)
+	local sfx = SoundService:WaitForChild("SFX", 10)
+	if not (music and sfx) then
+		warn("GameGui: SoundGroups Music and SFX not found, is GuiServer running?")
+		return
+	end
+	local function adopt(o)
+		if o:IsA("Sound") and o.SoundGroup == nil then
+			local isMusic = string.find(string.lower(o.Name), "music", 1, true) or (o.Looped and o.Parent == SoundService)
+			o.SoundGroup = isMusic and music or sfx
+		end
+	end
+	for _, root in ipairs({ workspace, SoundService }) do
+		root.DescendantAdded:Connect(adopt)
+		for _, o in ipairs(root:GetDescendants()) do
+			adopt(o)
+		end
+	end
+	SettingsStore.bind("music", function(v) music.Volume = v end)
+	SettingsStore.bind("sfx", function(v) sfx.Volume = v end)
+end
+
+return Audio
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00016"><Properties><string name="Name">Equipment</string><ProtectedString name="Source"><![CDATA[-- Equipment: the player's items. It does not keep its own list: items are ordinary Roblox Tools from
+-- player.Backpack and from the character, which the server gives out. Equipping goes through
+-- Humanoid:EquipTool, so it works with every weapon made as a Tool.
+-- Optional on a Tool: TextureId (picture), ToolTip (description), attribute GuiIcon = "sword", "knife",
+-- "hammer" (built-in icon when there is no picture).
+local Players = game:GetService("Players")
+
+local Config = require(script.Parent.Parent.Config)
+
+local Equipment = {}
+
+local player = Players.LocalPlayer
+local listeners = {}
+local order = setmetatable({}, { __mode = "k" })   -- tool -> number of its first appearance
+local nextOrder = 0
+local items = {}                                   -- list of { tool, key, name, equipped }
+local slots = {}                                   -- slot number -> item key
+local pending = false
+
+local function collect()
+	local tools = {}
+	local function scan(container)
+		if container then
+			for _, child in ipairs(container:GetChildren()) do
+				if child:IsA("Tool") then
+					if not order[child] then
+						nextOrder = nextOrder + 1
+						order[child] = nextOrder
+					end
+					table.insert(tools, child)
+				end
+			end
+		end
+	end
+	scan(player.Character)
+	scan(player:FindFirstChildOfClass("Backpack"))
+	table.sort(tools, function(a, b) return order[a] < order[b] end)
+
+	-- the key survives a respawn: the name and the number among items with the same name
+	local count = {}
+	local list = {}
+	for _, tool in ipairs(tools) do
+		count[tool.Name] = (count[tool.Name] or 0) + 1
+		table.insert(list, {
+			tool = tool,
+			name = tool.Name,
+			key = tool.Name .. "#" .. count[tool.Name],
+			equipped = tool.Parent == player.Character,
+		})
+	end
+	return list
+end
+
+local function assignSlots()
+	local present, placed = {}, {}
+	for _, item in ipairs(items) do
+		present[item.key] = true
+	end
+	for i = 1, Config.HotbarSlots do
+		if slots[i] then
+			placed[slots[i]] = true
+		end
+	end
+	for _, item in ipairs(items) do
+		if not placed[item.key] then
+			local free = nil
+			for i = 1, Config.HotbarSlots do
+				if not slots[i] then
+					free = i
+					break
+				end
+			end
+			if not free then
+				-- a slot whose item is gone can be reused
+				for i = 1, Config.HotbarSlots do
+					if not present[slots[i]] then
+						free = i
+						break
+					end
+				end
+			end
+			if not free then
+				return
+			end
+			slots[free] = item.key
+			placed[item.key] = true
+		end
+	end
+end
+
+local function refresh()
+	pending = false
+	items = collect()
+	assignSlots()
+	for _, fn in ipairs(listeners) do
+		fn()
+	end
+end
+
+-- several changes in one moment (respawn, switching weapons) become one update
+local function changed()
+	if not pending then
+		pending = true
+		task.defer(refresh)
+	end
+end
+
+function Equipment.items()
+	return items
+end
+
+function Equipment.find(key)
+	for _, item in ipairs(items) do
+		if item.key == key then
+			return item
+		end
+	end
+	return nil
+end
+
+function Equipment.equipped()
+	for _, item in ipairs(items) do
+		if item.equipped then
+			return item
+		end
+	end
+	return nil
+end
+
+function Equipment.inSlot(index)
+	return slots[index] and Equipment.find(slots[index]) or nil
+end
+
+function Equipment.slotOf(key)
+	for i = 1, Config.HotbarSlots do
+		if slots[i] == key then
+			return i
+		end
+	end
+	return nil
+end
+
+-- Puts an item into a slot; if it was in another slot, the two items change places.
+function Equipment.bindSlot(index, key)
+	if index < 1 or index > Config.HotbarSlots or not Equipment.find(key) then
+		return
+	end
+	local from = Equipment.slotOf(key)
+	if from == index then
+		return
+	end
+	local other = slots[index]
+	slots[index] = key
+	if from then
+		slots[from] = other
+	end
+	changed()
+end
+
+local function humanoid()
+	local character = player.Character
+	local h = character and character:FindFirstChildOfClass("Humanoid")
+	if h and h.Health > 0 then
+		return h
+	end
+	return nil
+end
+
+function Equipment.equip(key)
+	local h, item = humanoid(), Equipment.find(key)
+	if h and item and not item.equipped then
+		h:EquipTool(item.tool)
+	end
+end
+
+function Equipment.unequip()
+	local h = humanoid()
+	if h then
+		h:UnequipTools()
+	end
+end
+
+function Equipment.toggle(key)
+	local item = Equipment.find(key)
+	if item and item.equipped then
+		Equipment.unequip()
+	elseif item then
+		Equipment.equip(key)
+	end
+end
+
+function Equipment.toggleSlot(index)
+	local item = Equipment.inSlot(index)
+	if item then
+		Equipment.toggle(item.key)
+	end
+end
+
+-- step = 1 or -1: the next filled slot
+function Equipment.cycle(step)
+	local n = Config.HotbarSlots
+	local item = Equipment.equipped()
+	local start = item and Equipment.slotOf(item.key) or (step > 0 and 0 or n + 1)
+	for i = 1, n do
+		local index = (start + step * i - 1) % n + 1
+		local candidate = Equipment.inSlot(index)
+		if candidate and not candidate.equipped then
+			Equipment.equip(candidate.key)
+			return
+		end
+	end
+end
+
+function Equipment.onChanged(fn)
+	table.insert(listeners, fn)
+	fn()
+end
+
+function Equipment.start()
+	local function watch(container)
+		container.ChildAdded:Connect(function(child)
+			if child:IsA("Tool") then
+				changed()
+			end
+		end)
+		container.ChildRemoved:Connect(function(child)
+			if child:IsA("Tool") then
+				changed()
+			end
+		end)
+		changed()
+	end
+	player.CharacterAdded:Connect(watch)
+	if player.Character then
+		watch(player.Character)
+	end
+	player.ChildAdded:Connect(function(child)          -- a new Backpack appears after every respawn
+		if child:IsA("Backpack") then
+			watch(child)
+		end
+	end)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if backpack then
+		watch(backpack)
+	end
+	refresh()
+end
+
+return Equipment
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00017"><Properties><string name="Name">Graphics</string><ProtectedString name="Source"><![CDATA[-- Graphics: the quality setting. A script cannot change the graphics level of the Roblox client, so this
+-- does what really helps on this map: on lower settings the decorations of distant worlds are taken out
+-- of the scene for this player only. The terrain is never touched and the map on the server stays as it is.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(script.Parent.Parent.Config)
+local SettingsStore = require(script.Parent.SettingsStore)
+
+local Graphics = {}
+
+function Graphics.start()
+	local map = workspace:WaitForChild("CanyonMap", 20)
+	local configModule = ReplicatedStorage:WaitForChild("MapConfig", 5)
+	if not (map and configModule) then
+		return
+	end
+	local MapConfig = require(configModule)
+	local folders = {}                  -- world id -> { home = world folder, deco = Decorations }
+	for _, w in ipairs(MapConfig.Worlds) do
+		local home = map:FindFirstChild(w.folder)
+		local deco = home and home:FindFirstChild("Decorations")
+		if deco then
+			folders[w.id] = { home = home, deco = deco }
+		end
+	end
+
+	local radius = math.huge
+	local lastWorld = 1
+	local running = false
+	local function apply()
+		if running then
+			return
+		end
+		running = true
+		local again = true
+		while again do
+			again = false
+			local character = Players.LocalPlayer.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			local world = root and MapConfig.worldAt(root.Position)
+			lastWorld = world and world.id or lastWorld
+			for id, f in pairs(folders) do
+				local visible = math.abs(id - lastWorld) <= radius
+				local parent = visible and f.home or nil
+				if f.deco.Parent ~= parent then
+					f.deco.Parent = parent
+					again = true
+					task.wait()        -- one world per frame, no freezes
+					break
+				end
+			end
+		end
+		running = false
+	end
+	SettingsStore.bind("graphics", function(level)
+		radius = Config.Graphics[level].radius
+		task.spawn(apply)
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			if radius < math.huge then
+				apply()
+			end
+		end
+	end)
+end
+
+return Graphics
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00018"><Properties><string name="Name">Layout</string><ProtectedString name="Source"><![CDATA[-- Layout: one place that knows the screen. Works in the safe area of the ScreenGui (below the Roblox
+-- top bar, without notches) and tells every panel how big it should be.
+local UserInputService = game:GetService("UserInputService")
+
+local Layout = {}
+
+local listeners = {}
+local gui = nil
+local info = nil
+
+local function measure()
+	local size = gui.AbsoluteSize
+	local w, h = size.X, size.Y
+	local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+	local phone = touch and math.min(w, h) <= 500
+	local scale
+	if phone then
+		scale = math.clamp(math.min(w, h) / 330, 0.92, 1.1)      -- buttons stay at least 44 points wide
+	elseif touch then
+		scale = math.clamp(math.min(w, h) / 760, 1, 1.35)
+	else
+		scale = math.clamp(math.min(h / 860, w / 1200), 0.9, 1.8)
+	end
+	return {
+		width = w,
+		height = h,
+		scale = scale,
+		touch = touch,
+		phone = phone,
+		narrow = w < 600,
+		keyboard = UserInputService.KeyboardEnabled and not touch,
+	}
+end
+
+function Layout.get()
+	return info
+end
+
+-- Calls fn(info) now and after every change of the screen or of the input device.
+function Layout.bind(fn)
+	table.insert(listeners, fn)
+	fn(info)
+end
+
+function Layout.start(screenGui)
+	gui = screenGui
+	info = measure()
+	local function update()
+		info = measure()
+		for _, fn in ipairs(listeners) do
+			fn(info)
+		end
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
+	UserInputService:GetPropertyChangedSignal("KeyboardEnabled"):Connect(update)
+	UserInputService:GetPropertyChangedSignal("MouseEnabled"):Connect(update)
+	UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(update)
+end
+
+return Layout
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00019"><Properties><string name="Name">SettingsStore</string><ProtectedString name="Source"><![CDATA[-- SettingsStore: the player's settings on the client. Loads them from the server, sends changes back
+-- (the server checks and saves them) and tells the interface when something changes.
+local Config = require(script.Parent.Parent.Config)
+
+local SettingsStore = {}
+
+local values = Config.cleanSettings(nil)
+local listeners = {}
+local remotes = nil
+local sendToken = 0
+local loadedOnce = false         -- nothing is sent before the saved settings have arrived
+local touched = {}            -- changed by the player before the server answered
+
+SettingsStore.persistent = nil  -- true / false when known: does the server keep the settings after leaving
+
+local function notify(key)
+	for _, l in ipairs(listeners) do
+		if l.key == nil or l.key == key then
+			l.fn(values[key], key)
+		end
+	end
+end
+
+function SettingsStore.get(key)
+	return values[key]
+end
+
+local function send()
+	if not (remotes and loadedOnce) then
+		return
+	end
+	-- a slider makes many changes in a row: only the last state is sent
+	sendToken = sendToken + 1
+	local mine = sendToken
+	task.delay(0.6, function()
+		if mine == sendToken then
+			remotes.SaveSettings:FireServer(values)
+		end
+	end)
+end
+
+function SettingsStore.set(key, value)
+	if values[key] == value then
+		return
+	end
+	values[key] = value
+	touched[key] = true
+	notify(key)
+	send()
+end
+
+-- fn(value, key) now and after every change
+function SettingsStore.bind(key, fn)
+	table.insert(listeners, { key = key, fn = fn })
+	fn(values[key], key)
+end
+
+function SettingsStore.start(folder)
+	remotes = folder
+	task.spawn(function()
+		local ok, loaded, persistent = pcall(function()
+			return folder.GetSettings:InvokeServer()
+		end)
+		SettingsStore.persistent = ok and persistent == true
+		if ok then
+			local clean = Config.cleanSettings(loaded)
+			for key, value in pairs(clean) do
+				if not touched[key] and values[key] ~= value then
+					values[key] = value
+					notify(key)
+				end
+			end
+		end
+		loadedOnce = true
+		if next(touched) then
+			send()
+		end
+		if SettingsStore.onLoaded then
+			SettingsStore.onLoaded()
+		end
+	end)
+end
+
+return SettingsStore
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00020"><Properties><string name="Name">Social</string><ProtectedString name="Source"><![CDATA[-- Social: the chat button and the friends button, both use the standard Roblox systems.
+local Players = game:GetService("Players")
+local SocialService = game:GetService("SocialService")
+local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
+
+local Config = require(script.Parent.Parent.Config)
+local Kit = require(script.Parent.Parent.Kit)
+
+local Social = {}
+
+local window, input = nil, nil
+local listeners = {}
+local open = true
+
+local function notify()
+	for _, fn in ipairs(listeners) do
+		fn(open)
+	end
+end
+
+function Social.setChat(on)
+	if window then
+		window.Enabled = on
+		if input then
+			input.Enabled = on
+		end
+	else
+		local ok = pcall(function()
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, on)
+		end)
+		if not ok then
+			Kit.toast(Config.Text.chatFailed)
+			return
+		end
+	end
+	open = on
+	notify()
+end
+
+function Social.toggleChat()
+	Social.setChat(not open)
+end
+
+function Social.onChat(fn)
+	table.insert(listeners, fn)
+	fn(open)
+end
+
+-- The chat window normally covers the top left corner, where our buttons are. It is moved to the lower
+-- left on a computer and to the upper right on touch screens, away from the movement controls.
+function Social.start(touch)
+	if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+		window = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+			or TextChatService:WaitForChild("ChatWindowConfiguration", 5)
+		input = TextChatService:FindFirstChildOfClass("ChatInputBarConfiguration")
+	end
+	if window then
+		window.HorizontalAlignment = touch and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left
+		window.VerticalAlignment = touch and Enum.VerticalAlignment.Top or Enum.VerticalAlignment.Bottom
+		window.HeightScale = 0.8
+		window.WidthScale = 0.85
+		window:GetPropertyChangedSignal("Enabled"):Connect(function()
+			if open ~= window.Enabled then
+				open = window.Enabled
+				notify()
+			end
+		end)
+	end
+	Social.setChat(not touch)
+end
+
+local asking = false
+function Social.invite()
+	if asking then
+		return
+	end
+	asking = true
+	local player = Players.LocalPlayer
+	local ok, can = pcall(function()
+		return SocialService:CanSendGameInviteAsync(player)
+	end)
+	if ok and can then
+		ok = pcall(function()
+			SocialService:PromptGameInvite(player)
+		end)
+	end
+	asking = false
+	if not (ok and can) then
+		Kit.toast(Config.Text.inviteFailed)
+	end
+end
+
+return Social
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="GUI00021"><Properties><string name="Name">StatSource</string><ProtectedString name="Source"><![CDATA[-- StatSource: reads a player statistic and reports every change.
+-- Looks for leaderstats.<name> (IntValue / NumberValue) first, then for the player attribute <name>.
+-- Both belong to the server, the interface only reads them.
+local StatSource = {}
+
+local function findValue(player, name)
+	local stats = player:FindFirstChild("leaderstats")
+	local value = stats and stats:FindFirstChild(name)
+	if value and (value:IsA("IntValue") or value:IsA("NumberValue")) then
+		return value
+	end
+	return nil
+end
+
+-- callback(number) or callback(nil) when this statistic does not exist yet
+function StatSource.watch(player, name, callback)
+	local value, connection = nil, nil
+	local function push()
+		local v
+		if value then
+			v = value.Value
+		else
+			v = player:GetAttribute(name)
+		end
+		if type(v) ~= "number" or v ~= v then
+			v = nil
+		end
+		callback(v)
+	end
+	local function attach()
+		local found = findValue(player, name)
+		if found ~= value then
+			if connection then
+				connection:Disconnect()
+				connection = nil
+			end
+			value = found
+			if value then
+				connection = value:GetPropertyChangedSignal("Value"):Connect(push)
+			end
+			push()
+		end
+	end
+	local function watchFolder(folder)
+		if folder.Name == "leaderstats" then
+			folder.ChildAdded:Connect(attach)
+			folder.ChildRemoved:Connect(function() task.defer(attach) end)
+			attach()
+		end
+	end
+	player:GetAttributeChangedSignal(name):Connect(push)
+	player.ChildAdded:Connect(watchFolder)
+	player.ChildRemoved:Connect(function(child)
+		if child.Name == "leaderstats" then
+			attach()
+		end
+	end)
+	local existing = player:FindFirstChild("leaderstats")
+	if existing then
+		watchFolder(existing)
+	end
+	if not value then
+		push()
+	end
+end
+
+return StatSource
+]]></ProtectedString></Properties></Item>
+</Item>
+<Item class="Folder" referent="GUI00023"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteFunction" referent="GUI00001"><Properties><string name="Name">GetSettings</string></Properties></Item>
+<Item class="RemoteEvent" referent="GUI00002"><Properties><string name="Name">SaveSettings</string></Properties></Item>
+</Item>
+</Item>
+</Item>
+<Item class="Folder" referent="GUI00027"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="GUI00026"><Properties><string name="Name">GuiServer</string><bool name="Disabled">true</bool><ProtectedString name="Source"><![CDATA[-- GuiServer: the server side of the interface.
+--   * makes sure every player has Strength, Coins and Money (attributes, start at 0). Only the server can
+--     change them for everybody:  player:SetAttribute("Coins", player:GetAttribute("Coins") + 10)
+--     If your game makes leaderstats with the same names, the interface shows leaderstats instead.
+--   * keeps the interface settings of every player in a DataStore.
+-- It does not give items and does not add money: that is the job of the game itself.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+
+local GameGui = ReplicatedStorage:WaitForChild("GameGui")
+local Config = require(GameGui:WaitForChild("Config"))
+local Remotes = GameGui:WaitForChild("Remotes")
+
+for _, name in ipairs({ "Music", "SFX" }) do
+	if not SoundService:FindFirstChild(name) then
+		local group = Instance.new("SoundGroup")
+		group.Name = name
+		group.Parent = SoundService
+	end
+end
+
+-- not available in Studio until "Enable Studio Access to API Services" is on, and in an unpublished place
+local store = nil
+pcall(function()
+	store = DataStoreService:GetDataStore("GuiSettings_v1")
+end)
+
+local sessions = {}      -- player -> { settings, loaded, persistent, dirty }
+
+local function load(player)
+	local session = { settings = Config.cleanSettings(nil), loaded = false, persistent = false, dirty = false }
+	sessions[player] = session
+	if store then
+		local ok, data = pcall(function()
+			return store:GetAsync("p" .. player.UserId)
+		end)
+		session.persistent = ok
+		if ok and not session.dirty then
+			session.settings = Config.cleanSettings(data)
+		end
+	end
+	session.loaded = true
+end
+
+local function save(player)
+	local session = sessions[player]
+	sessions[player] = nil
+	if session and session.dirty and store then
+		local ok, message = pcall(function()
+			store:SetAsync("p" .. player.UserId, session.settings)
+		end)
+		if not ok then
+			warn("GuiServer: settings of " .. player.Name .. " were not saved: " .. tostring(message))
+		end
+	end
+end
+
+local function join(player)
+	if sessions[player] then
+		return
+	end
+	for _, stat in ipairs(Config.Stats) do
+		if player:GetAttribute(stat.name) == nil then
+			player:SetAttribute(stat.name, 0)
+		end
+	end
+	load(player)
+end
+
+Remotes.GetSettings.OnServerInvoke = function(player)
+	local deadline = os.clock() + 15
+	while not (sessions[player] and sessions[player].loaded) do
+		if os.clock() > deadline or player.Parent == nil then
+			return nil, false
+		end
+		task.wait(0.1)
+	end
+	return sessions[player].settings, sessions[player].persistent
+end
+
+-- The message only changes the memory of the server; the DataStore is written once, when the player leaves.
+Remotes.SaveSettings.OnServerEvent:Connect(function(player, raw)
+	local session = sessions[player]
+	if session and type(raw) == "table" then
+		session.settings = Config.cleanSettings(raw)
+		session.dirty = true
+	end
+end)
+
+Players.PlayerAdded:Connect(join)
+Players.PlayerRemoving:Connect(save)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(join, player)
+end
+game:BindToClose(function()
+	local waiting = 0
+	for _, player in ipairs(Players:GetPlayers()) do
+		waiting = waiting + 1
+		task.spawn(function()
+			save(player)
+			waiting = waiting - 1
+		end)
+	end
+	while waiting > 0 do
+		task.wait()
+	end
+end)
+]]></ProtectedString></Properties></Item>
+</Item>
+<Item class="Folder" referent="GUI00029"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="GUI00028"><Properties><string name="Name">GuiClient</string><bool name="Disabled">true</bool><ProtectedString name="Source"><![CDATA[-- GuiClient: starts the interface. All parts live in ReplicatedStorage.GameGui.
+local ContextActionService = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
+
+local Root = ReplicatedStorage:WaitForChild("GameGui")
+local Components = Root:WaitForChild("Components")
+local Controllers = Root:WaitForChild("Controllers")
+
+local Config = require(Root:WaitForChild("Config"))
+local Kit = require(Root:WaitForChild("Kit"))
+local Layout = require(Controllers:WaitForChild("Layout"))
+local Equipment = require(Controllers:WaitForChild("Equipment"))
+local SettingsStore = require(Controllers:WaitForChild("SettingsStore"))
+local Social = require(Controllers:WaitForChild("Social"))
+local Audio = require(Controllers:WaitForChild("Audio"))
+local Graphics = require(Controllers:WaitForChild("Graphics"))
+
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+local function screen(name, displayOrder)
+	return Kit.make("ScreenGui", {
+		Name = name, ResetOnSpawn = false, DisplayOrder = displayOrder, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+	}, playerGui)
+end
+local hud = screen("GameHud", 5)
+local windowsGui = screen("GameWindows", 20)
+
+Layout.start(hud)
+Kit.setupWindows(windowsGui)
+Kit.setupToast(windowsGui)
+Equipment.start()
+
+-- our equipment bar replaces the standard one (the items are the same)
+task.spawn(function()
+	for _ = 1, 20 do
+		if pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false) end) then
+			return
+		end
+		task.wait(0.5)
+	end
+end)
+
+local windows = {}
+windows.inventory = require(Components:WaitForChild("InventoryWindow")).create(windowsGui)
+windows.settings = require(Components:WaitForChild("SettingsWindow")).create(windowsGui)
+windows.menu = require(Components:WaitForChild("MenuWindow")).create(windowsGui, windows)
+require(Components:WaitForChild("TopBar")).start(hud, windows)
+require(Components:WaitForChild("StatsPanel")).start(hud)
+require(Components:WaitForChild("Hotbar")).start(hud)
+
+SettingsStore.start(Root:WaitForChild("Remotes"))
+task.spawn(Social.start, Layout.get().touch)
+task.spawn(Audio.start)
+task.spawn(Graphics.start)
+
+-- keyboard
+local slotOfKey = {}
+for i, key in ipairs(Config.SlotKeys) do
+	if i <= Config.HotbarSlots then
+		slotOfKey[key] = i
+	end
+end
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed or UserInputService:GetFocusedTextBox() then
+		return
+	end
+	local key = input.KeyCode
+	if slotOfKey[key] then
+		Equipment.toggleSlot(slotOfKey[key])
+	elseif key == Config.BackpackKey then
+		windows.inventory.toggle()
+	elseif key == Config.MenuKey then
+		windows.menu.toggle()
+	end
+end)
+
+-- gamepad: the bumpers switch items, as in the standard Roblox bar
+ContextActionService:BindAction("GameGuiCycleItems", function(_, state, input)
+	if state == Enum.UserInputState.Begin then
+		Equipment.cycle(input.KeyCode == Enum.KeyCode.ButtonR1 and 1 or -1)
+	end
+	return Enum.ContextActionResult.Pass
+end, false, Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1)
+]]></ProtectedString></Properties></Item>
+</Item>
+</Item>
+</roblox>
