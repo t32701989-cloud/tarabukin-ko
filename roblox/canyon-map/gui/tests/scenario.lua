@@ -59,7 +59,7 @@ local function hud() return M.playerGui.GameHud end
 local function win(name) return M.playerGui.GameWindows[name] end
 local function text(o) return M.get(o, "Text") end
 
-local WEAPONS = {
+local ITEMS = {
 	{ "Деревянный меч", "sword", "Простой меч для первых боёв." }, { "Нож", "knife", "Лёгкий и быстрый." },
 	{ "Молот", "hammer", "Медленный, но тяжёлый." }, { "Ящик", nil, nil }, { "Нож", "knife", "Второй нож с таким же названием." },
 	{ "Очень длинное название предмета", "sword", "Проверка длинного названия и длинного описания: текст должен переноситься и не вылезать за карточку." },
@@ -124,7 +124,7 @@ function SCENARIO.desktop()
 	eq(win("Dimmer").Visible, false, "dimmer is gone")
 
 	-- weapons appear
-	for _, t in ipairs(WEAPONS) do M.tool(t[1], t[2], t[3]) end
+	for _, t in ipairs(ITEMS) do M.tool(t[1], t[2], t[3]) end
 	M.step(0.4)
 	local count = bar.Bag.Panel.Buttons.Backpack.Count
 	eq(text(count.TextLabel), "7", "count on the backpack")
@@ -155,10 +155,10 @@ function SCENARIO.desktop()
 	local grid, card = inv.Body.Grid, inv.Body.Details
 	M.click(grid.Item7.Button)
 	eq(text(card.ItemName), "Стальной меч", "item chosen")
-	eq(text(card.Equip.Button.Content.Label), "Взять в руки", "button text")
+	eq(text(card.Equip.Button.Face.Label), "Взять в руки", "button text")
 	M.click(card.Equip.Button)
 	eq(character:FindFirstChildOfClass("Tool").Name, "Стальной меч", "equip from the inventory")
-	eq(text(card.Equip.Button.Content.Label), "Убрать", "button text changed")
+	eq(text(card.Equip.Button.Face.Label), "Убрать", "button text changed")
 	eq(text(card.State), "В руках", "state")
 	M.click(card.Slots.Slot1.Button)
 	shot("pc_inventory", "Рюкзак (тестовые предметы)")
@@ -184,7 +184,7 @@ function SCENARIO.desktop()
 	M.step(0.2)
 	eq(#hot.Panel.Slot3.Button.IconBox:GetChildren(), 0, "slot of a removed item is empty")
 	-- respawn: slots stay
-	M.spawnCharacter(300, { WEAPONS[1], WEAPONS[2], WEAPONS[3], WEAPONS[4] })
+	M.spawnCharacter(300, { ITEMS[1], ITEMS[2], ITEMS[3], ITEMS[4] })
 	M.step(0.5)
 	M.key("Two")
 	eq(M.player.Character:FindFirstChildOfClass("Tool").Name, "Молот", "slots survive the respawn")
@@ -364,7 +364,7 @@ end
 
 -- touch: every size, taps, sliding, the movement controls stay free
 local function touchTour(name, w, h)
-	start(w, h, true, 1000, { WEAPONS[1], WEAPONS[2], WEAPONS[3] })
+	start(w, h, true, 1000, { ITEMS[1], ITEMS[2], ITEMS[3] })
 	M.player:SetAttribute("Coins", 12345) M.player:SetAttribute("Money", 4500000) M.player:SetAttribute("Strength", 987)
 	M.step(0.6)
 	eq(M.chatWindow.Enabled, false, "chat closed on touch screens")
@@ -406,8 +406,50 @@ function SCENARIO.phone_small() touchTour("phone_small", 640, 360) end
 function SCENARIO.phone() touchTour("phone", 844, 390) end
 function SCENARIO.phone_upright() touchTour("phone_upright", 390, 844) end
 function SCENARIO.tablet() touchTour("tablet", 1024, 768) end
+-- the three real weapons on a computer: icons are made from the models
+function SCENARIO.weapons()
+	start(1280, 720, false, 20, { ITEMS[1], ITEMS[2], ITEMS[3] })
+	local hot = hud().Hotbar.Panel
+	for i = 1, 3 do
+		local icon = hot["Slot" .. i].Button.IconBox:FindFirstChildOfClass("ViewportFrame")
+		ok(icon ~= nil and icon.CurrentCamera ~= nil, "icon " .. i .. " shows the model")
+		for _, o in ipairs(icon:GetDescendants()) do ok(o:IsA("BasePart") or o:IsA("Camera"), "only parts in the icon") end
+	end
+	shot("weapons_hud", "")
+	local character = M.player.Character
+	for i, key in ipairs({ "One", "Two", "Three" }) do
+		M.key(key)
+		eq(character:FindFirstChildOfClass("Tool").Name, ITEMS[i][1], "equip")
+		shot("weapons_hot" .. i, "")
+	end
+	M.key("B")
+	local body = win("Inventory").Panel.Body
+	local before = body.Grid.Item1
+	for i = 1, 3 do
+		M.click(body.Grid["Item" .. i].Button)
+		eq(text(body.Details.ItemName), ITEMS[i][1], "name")
+		eq(text(body.Details.About), WEAPONS[ITEMS[i][1]].tip, "description")
+		eq(text(body.Details.SlotTitle), "Слот на панели: " .. i, "slot")
+		shot("weapons_bag" .. i, "")
+		M.click(body.Details.Equip.Button)
+		eq(character:FindFirstChildOfClass("Tool") and character:FindFirstChildOfClass("Tool").Name, i < 3 and ITEMS[i][1] or ITEMS[3][1], "button")
+		eq(body.Grid["Item" .. i].Button.InHands.Visible, true, "mark of the item in the hands")
+	end
+	eq(body.Grid.Item1, before, "cards are not rebuilt when the weapon changes")
+	-- the parts of a Tool may come later than the Tool
+	M.lateParts = 0.3
+	M.spawnCharacter(20, {})
+	M.step(0.2)
+	task.spawn(M.tool, "Молот")
+	M.step(0.1)
+	M.step(1)
+	local found = 0
+	for i = 1, 5 do found += hot["Slot" .. i].Button.IconBox:FindFirstChildOfClass("ViewportFrame") and 1 or 0 end
+	eq(found, 1, "icon appears when the model has arrived")
+end
+
 function SCENARIO.fullhd()
-	start(1920, 1080, false, 2200, WEAPONS)
+	start(1920, 1080, false, 2200, ITEMS)
 	M.player:SetAttribute("Coins", 12345) M.player:SetAttribute("Money", 4500000) M.player:SetAttribute("Strength", 987)
 	M.key("One")
 	M.step(0.6)
@@ -426,7 +468,10 @@ function SCENARIO.install()
 		M.create("Folder", "GameGui", M.create("Folder", "ReplicatedStorage", box))
 		M.create("Script", "GuiServer", M.create("Folder", "ServerScriptService", box)).Enabled = false
 		M.create("LocalScript", "GuiClient", M.create("Folder", "StarterPlayerScripts", box)).Enabled = false
+		M.create("Tool", "Нож", M.create("Folder", "StarterPack", box))
+		if _ == 1 then M.create("Tool", "Тестовый меч", game:GetService("StarterPack")) M.create("Tool", "Мой лук", game:GetService("StarterPack")) end
 		INSTALL()
+		eq(#game:GetService("StarterPack"):GetChildren(), 2, "one knife, the player's own item stays, the sample is gone")
 		eq(workspace:FindFirstChild("GameGui_Install"), nil, "box removed")
 		eq(#pack.StarterPlayerScripts:GetChildren(), 1, "one client script")
 		eq(pack.StarterPlayerScripts.GuiClient.Enabled, true, "client script on")

@@ -1,8 +1,9 @@
 -- Equipment: the player's items. It does not keep its own list: items are ordinary Roblox Tools from
 -- player.Backpack and from the character, which the server gives out. Equipping goes through
 -- Humanoid:EquipTool, so it works with every weapon made as a Tool.
--- Optional on a Tool: TextureId (picture), ToolTip (description), attribute GuiIcon = "sword", "knife",
--- "hammer" (built-in icon when there is no picture).
+-- Optional on a Tool: ToolTip (description), Color3Value "GuiColor" (color of its card), TextureId (picture).
+-- Without a picture the icon shows the model of the Tool itself; a Tool without a model can choose a drawn icon
+-- with the attribute GuiIcon = "sword", "knife", "hammer".
 local Players = game:GetService("Players")
 
 local Config = require(script.Parent.Parent.Config)
@@ -13,9 +14,12 @@ local player = Players.LocalPlayer
 local listeners = {}
 local order = setmetatable({}, { __mode = "k" })   -- tool -> number of its first appearance
 local nextOrder = 0
-local items = {}                                   -- list of { tool, key, name, equipped }
+local version = setmetatable({}, { __mode = "k" }) -- tool -> number that grows when its model changes
+local items = {}                                   -- list of { tool, key, name, equipped, version }
 local slots = {}                                   -- slot number -> item key
 local pending = false
+
+local changed
 
 local function collect()
 	local tools = {}
@@ -26,6 +30,11 @@ local function collect()
 					if not order[child] then
 						nextOrder = nextOrder + 1
 						order[child] = nextOrder
+						version[child] = 0
+						child.DescendantAdded:Connect(function()      -- parts may arrive after the Tool itself
+							version[child] = version[child] + 1
+							changed()
+						end)
 					end
 					table.insert(tools, child)
 				end
@@ -46,6 +55,7 @@ local function collect()
 			name = tool.Name,
 			key = tool.Name .. "#" .. count[tool.Name],
 			equipped = tool.Parent == player.Character,
+			version = version[tool],
 		})
 	end
 	return list
@@ -98,7 +108,7 @@ local function refresh()
 end
 
 -- several changes in one moment (respawn, switching weapons) become one update
-local function changed()
+function changed()
 	if not pending then
 		pending = true
 		task.defer(refresh)

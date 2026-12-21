@@ -24,6 +24,54 @@ local V2 = datatype("Vector2", { "X", "Y" })
 Vector2 = { new = function(x, y) return setmetatable({ X = x or 0, Y = y or 0 }, V2) end }
 local V3 = datatype("Vector3", { "X", "Y", "Z" })
 Vector3 = { new = function(x, y, z) return setmetatable({ X = x or 0, Y = y or 0, Z = z or 0 }, V3) end }
+V3.__add = function(a, b) return Vector3.new(a.X + b.X, a.Y + b.Y, a.Z + b.Z) end
+V3.__sub = function(a, b) return Vector3.new(a.X - b.X, a.Y - b.Y, a.Z - b.Z) end
+V3.__mul = function(a, k) return Vector3.new(a.X * k, a.Y * k, a.Z * k) end
+V3.__div = function(a, k) return Vector3.new(a.X / k, a.Y / k, a.Z / k) end
+V3.__index = function(v, k)
+	if k == "Magnitude" then return math.sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z) end
+	if k == "Unit" then return v / v.Magnitude end
+	return rawget(V3, k) or error("Vector3 has no " .. tostring(k), 2)
+end
+-- R = rows of the rotation matrix
+local CFm = { __type = "CFrame" }
+local function cf(p, R) return setmetatable({ Position = p, R = R }, CFm) end
+local function rotate(R, v)
+	return Vector3.new(R[1][1] * v.X + R[1][2] * v.Y + R[1][3] * v.Z, R[2][1] * v.X + R[2][2] * v.Y + R[2][3] * v.Z, R[3][1] * v.X + R[3][2] * v.Y + R[3][3] * v.Z)
+end
+local function turned(R) return { { R[1][1], R[2][1], R[3][1] }, { R[1][2], R[2][2], R[3][2] }, { R[1][3], R[2][3], R[3][3] } } end
+local function times(A, B)
+	local out = {}
+	for i = 1, 3 do out[i] = {} for j = 1, 3 do out[i][j] = A[i][1] * B[1][j] + A[i][2] * B[2][j] + A[i][3] * B[3][j] end end
+	return out
+end
+local NOTURN = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }
+CFm.__mul = function(a, b)
+	if getmetatable(b) == V3 then return rotate(a.R, b) + a.Position end
+	return cf(rotate(a.R, b.Position) + a.Position, times(a.R, b.R))
+end
+CFm.__add = function(a, v) return cf(a.Position + v, a.R) end
+CFm.__index = function(c, k)
+	if k == "Rotation" then return cf(Vector3.new(), c.R) end
+	return rawget(CFm, k) or error("CFrame has no " .. tostring(k), 2)
+end
+function CFm:Inverse() local T = turned(self.R) return cf(rotate(T, self.Position) * -1, T) end
+function CFm:ToObjectSpace(b) return self:Inverse() * b end
+function CFm:PointToObjectSpace(v) return self:Inverse() * v end
+function CFm:PointToWorldSpace(v) return self * v end
+function CFm:VectorToWorldSpace(v) return rotate(self.R, v) end
+CFrame = {
+	new = function(x, y, z)
+		if realType(x) == "table" then return cf(x, NOTURN) end
+		return cf(Vector3.new(x, y, z), NOTURN)
+	end,
+	rows = function(x, y, z, R) return cf(Vector3.new(x, y, z), R) end,          -- only for the tests
+	Angles = function(x, y, z)
+		local function s(a) return math.cos(a), math.sin(a) end
+		local cx, sx = s(x) local cy, sy = s(y) local cz, sz = s(z)
+		return cf(Vector3.new(), times(times({ { 1, 0, 0 }, { 0, cx, -sx }, { 0, sx, cx } }, { { cy, 0, sy }, { 0, 1, 0 }, { -sy, 0, cy } }), { { cz, -sz, 0 }, { sz, cz, 0 }, { 0, 0, 1 } }))
+	end,
+}
 local UD = datatype("UDim", { "Scale", "Offset" })
 UDim = { new = function(s, o) return setmetatable({ Scale = s or 0, Offset = o or 0 }, UD) end }
 local UD2 = datatype("UDim2", { "X", "Y" })
@@ -37,6 +85,12 @@ UDim2.fromScale = function(x, y) return UDim2.new(x, 0, y, 0) end
 UDim2.fromOffset = function(x, y) return UDim2.new(0, x, 0, y) end
 local C3 = datatype("Color3", { "R", "G", "B" })
 Color3 = { new = function(r, g, b) return setmetatable({ R = r, G = g, B = b }, C3) end }
+C3.Lerp = function(a, b, t) return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t) end
+local CS = datatype("ColorSequence", { "a", "b" })
+ColorSequence = { new = function(a, b)
+	assert(getmetatable(a) == C3 and getmetatable(b) == C3, "ColorSequence needs colors")
+	return setmetatable({ a = a, b = b }, CS)
+end }
 Color3.fromRGB = function(r, g, b) return Color3.new(r / 255, g / 255, b / 255) end
 local TI = datatype("TweenInfo", {})
 TweenInfo = { new = function(t, s, d) return setmetatable({ Time = t, Style = s, Dir = d }, TI) end }
@@ -152,7 +206,7 @@ local DEFAULT = {
 	ZIndex = 1, Scale = 1, BackgroundColor3 = Color3.fromRGB(163, 162, 165), TextColor3 = Color3.new(0, 0, 0), Color = Color3.new(0, 0, 0),
 	Thickness = 1, ScrollingEnabled = true, CornerRadius = UDim.new(0, 8), Volume = 0.5, CanvasPosition = Vector2.new(), TextSize = 14,
 	PaddingLeft = UDim.new(), PaddingRight = UDim.new(), PaddingTop = UDim.new(), PaddingBottom = UDim.new(), Padding = UDim.new(),
-	Health = 100,
+	Health = 100, CFrame = CFrame.new(), Grip = CFrame.new(), Transparency = 0,
 }
 local methods = {}
 local function get(o, key)
@@ -220,6 +274,13 @@ local function setParent(o, parent)
 	end
 end
 
+function methods.Clone(o)
+	local copy = M.create(data[o].class)
+	for k, v in pairs(data[o].p) do data[copy].p[k] = v end
+	for k, v in pairs(data[o].attrs) do data[copy].attrs[k] = v end
+	for _, c in ipairs(data[o].children) do setParent(methods.Clone(c), copy) end
+	return copy
+end
 local layoutOf
 local function check(o, key, value)
 	local d = data[o]
@@ -438,7 +499,8 @@ local function place(o, px, py, pw, ph, total, force)
 	local size, pos, anchor = get(o, "Size"), get(o, "Position"), get(o, "AnchorPoint")
 	local w, h, x, y
 	if force and force.w then w, h = force.w * s, force.h * s else
-		w = (size.X.Scale * pw + size.X.Offset * total) * s
+		local yy = (get(o, "SizeConstraint") or {}).Name == "RelativeYY"
+		w = (size.X.Scale * (yy and ph or pw) + size.X.Offset * total) * s
 		h = (size.Y.Scale * ph + size.Y.Offset * total) * s
 	end
 	if force then x, y = force.x, force.y else
@@ -649,8 +711,30 @@ function M.spawnCharacter(z, tools)
 end
 function M.tool(name, icon, tip)
 	local t = create("Tool", name)
-	if icon then t:SetAttribute("GuiIcon", icon) end
+	local weapon = WEAPONS and WEAPONS[name]
+	if icon and not weapon then t:SetAttribute("GuiIcon", icon) end
 	if tip then rawSet(t, "ToolTip", tip) end
+	local late = M.lateParts
+	if late then setParent(t, M.player.Backpack) task.wait(late) end
+	if weapon then
+		rawSet(t, "ToolTip", weapon.tip)
+		rawSet(t, "Grip", weapon.grip)
+		local h = create("Part", "Handle")
+		rawSet(h, "Transparency", 1)
+		rawSet(h, "Size", Vector3.new(0.3, 0.9, 0.3))
+		rawSet(h, "CFrame", CFrame.new(50, 7, -3) * CFrame.Angles(0.3, 1, 2))      -- anywhere in the world
+		setParent(h, t)
+		local c = create("Color3Value", "GuiColor")
+		rawSet(c, "Value", weapon.accent)
+		setParent(c, t)
+		for _, p in ipairs(weapon.parts) do
+			local part = create(p.shape == "Wedge" and "WedgePart" or "Part", p.name)
+			if p.shape == "Cylinder" then rawSet(part, "Shape", Enum.PartType.Cylinder) end
+			rawSet(part, "Size", p.size) rawSet(part, "Color", p.color) rawSet(part, "CFrame", h.CFrame * p.cf)
+			setParent(create("Weld", "Weld"), part)
+			setParent(part, t)
+		end
+	end
 	setParent(t, M.player.Backpack)
 	return t
 end
@@ -697,6 +781,27 @@ end
 local function num(v) return string.format("%.3f", v) end
 local function str(s) return '"' .. string.gsub(string.gsub(s, "\\", "\\\\"), '"', '\\"') .. '"' end
 local function rgb(c) return string.format('"%d,%d,%d"', math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255)) end
+local function list(...)
+	local out = {}
+	for i, v in ipairs({ ... }) do out[i] = string.format("%.4f", v) end
+	return "[" .. table.concat(out, ",") .. "]"
+end
+local function matrix(c) return "[" .. list(unpack(c.R[1])) .. "," .. list(unpack(c.R[2])) .. "," .. list(unpack(c.R[3])) .. "]" end
+local function color255(c) return list(c.R * 255, c.G * 255, c.B * 255) end
+function M.viewport(o)
+	local cam, parts = get(o, "CurrentCamera"), {}
+	for _, p in ipairs(data[o].children) do
+		if methods.IsA(p, "BasePart") then
+			local size, c = get(p, "Size"), get(p, "CFrame")
+			local shape = data[p].class == "WedgePart" and "Wedge" or data[p].p.Shape and "Cylinder" or "Block"
+			table.insert(parts, string.format('{"shape":"%s","size":%s,"pos":%s,"rot":%s,"color":%s}', shape, list(size.X, size.Y, size.Z),
+				list(c.Position.X, c.Position.Y, c.Position.Z), matrix(c), color255(get(p, "Color"))))
+		end
+	end
+	local at, d = get(cam, "CFrame"), get(o, "LightDirection")
+	return string.format('{"cam":{"pos":%s,"rot":%s,"fov":%s},"ambient":%s,"light":%s,"dir":%s,"parts":[%s]}', list(at.Position.X, at.Position.Y, at.Position.Z),
+		matrix(at), num(get(cam, "FieldOfView")), color255(get(o, "Ambient")), color255(get(o, "LightColor")), list(d.X, d.Y, d.Z), table.concat(parts, ","))
+end
 function M.dump()
 	local out = {}
 	draw(function(o, b, clip)
@@ -709,13 +814,21 @@ function M.dump()
 			table.insert(f, '"r":' .. num(math.min(r.Scale * math.min(b.w, b.h) + r.Offset * b.s, math.min(b.w, b.h) / 2)))
 		end
 		local stroke = childOfClass(o, "UIStroke")
-		if stroke then table.insert(f, string.format('"stroke":[%s,%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Transparency")), num(get(stroke, "Thickness") * b.s))) end
+		if stroke and not isA(class, "TextLabel") then table.insert(f, string.format('"stroke":[%s,%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Transparency")), num(get(stroke, "Thickness") * b.s))) end
 		if clip then table.insert(f, string.format('"clip":[%s,%s,%s,%s]', num(clip.x), num(clip.y + TOP), num(clip.w), num(clip.h))) end
 		if isA(class, "TextLabel") and get(o, "Text") ~= "" then
+			if stroke then table.insert(f, string.format('"ink":[%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Thickness") * b.s))) end
 			table.insert(f, string.format('"text":%s,"tc":%s,"tt":%s,"ts":%s,"font":"%s","xa":"%s","ya":"%s","wrap":%s,"cut":%s', str(get(o, "Text")), rgb(get(o, "TextColor3")),
 				num(get(o, "TextTransparency")), num(get(o, "TextSize") * b.s), get(o, "Font").Name, get(o, "TextXAlignment").Name,
 				(get(o, "TextYAlignment") or Enum.TextYAlignment.Center).Name, tostring(get(o, "TextWrapped")), tostring((get(o, "TextTruncate") or {}).Name == "AtEnd")))
 		end
+		local gradient = childOfClass(o, "UIGradient")
+		if gradient then
+			local g = get(gradient, "Color")
+			assert(get(gradient, "Rotation") == 90, "the preview draws only vertical gradients")
+			table.insert(f, '"grad":[' .. rgb(g.a) .. "," .. rgb(g.b) .. "]")
+		end
+		if class == "ViewportFrame" then table.insert(f, '"view":' .. M.viewport(o)) end
 		if isA(class, "ImageLabel") then table.insert(f, '"image":' .. str(get(o, "Image"))) end
 		if isA(class, "ScrollingFrame") then table.insert(f, string.format('"canvas":%s,"scroll":%s', num(b.canvas), num(b.scroll))) end
 		table.insert(out, "{" .. table.concat(f, ",") .. "}")

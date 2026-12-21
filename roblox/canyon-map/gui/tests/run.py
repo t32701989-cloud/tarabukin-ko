@@ -4,6 +4,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GUI = os.path.dirname(HERE)
@@ -36,27 +38,46 @@ for k, v in sources().items():
     base += "SOURCES[%s] = function(script)\n%s\nend\n" % (json.dumps(k), v)
 import build_gui
 base += "INSTALL = function()\n%s\nend\n" % build_gui.INSTALL
+import weapons
+base += "WEAPONS = {\n"
+for w in weapons.build():
+    base += "[%s] = { tip = %s, accent = Color3.fromRGB(%d,%d,%d), grip = CFrame.Angles(math.rad(%d), 0, 0), parts = {\n" % (
+        json.dumps(w.name, ensure_ascii=False), json.dumps(w.tip, ensure_ascii=False), *w.accent, weapons.TILT)
+    for q in w.parts:
+        rows = ",".join("{%r,%r,%r}" % tuple(float(v) for v in r) for r in q["rot"])
+        base += '{shape=%s,name=%s,size=Vector3.new(%f,%f,%f),color=Color3.fromRGB(%d,%d,%d),cf=CFrame.rows(%f,%f,%f,{%s})},\n' % (
+            json.dumps(q["shape"]), json.dumps(q["name"]), *q["size"], *q["color"], *q["pos"], rows)
+    base += "} },\n"
+base += "}\n"
 scenario = read(os.path.join(HERE, "scenario.lua"))
 names = re.findall(r"^function SCENARIO\.(\w+)", scenario, re.M)
-bad = 0
-for deferred in (False, True):
-    for name in names:
-        path = os.path.join("/tmp", "gui_test_%d.lua" % os.getpid())
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(base + "NAME, DEFERRED, SHOTS = %s, %s, %s\n" % (json.dumps(name), str(deferred).lower(), str(bool(out) and not deferred).lower()) + scenario)
-        r = subprocess.run([luau, path], capture_output=True, text=True, timeout=300)
-        os.remove(path)
-        for line in r.stdout.split("\n"):
-            if line.startswith("DUMP "):
-                n, note, w, h, touch, data = line[5:].split("\t")
-                os.makedirs(out, exist_ok=True)
-                with open(os.path.join(out, n + ".json"), "w") as f:
-                    json.dump({"note": note, "w": int(w), "h": int(h), "touch": touch == "true", "items": json.loads(data)}, f)
-            elif line:
-                print(line[:600])
-        if r.returncode or r.stderr:
-            print(name, "CRASHED", r.stderr[:1500])
-        if r.returncode or ", 0 failed" not in r.stdout:
-            bad += 1
+
+
+def scenario_run(job):
+    deferred, name = job
+    with tempfile.NamedTemporaryFile("w", suffix=".lua", encoding="utf-8", delete=False) as f:
+        f.write(base + "NAME, DEFERRED, SHOTS = %s, %s, %s\n" % (json.dumps(name), str(deferred).lower(), str(bool(out) and not deferred).lower()) + scenario)
+    try:
+        r = subprocess.run([luau, f.name], capture_output=True, text=True, timeout=300)
+    finally:
+        os.remove(f.name)
+    lines = []
+    for line in r.stdout.split("\n"):
+        if line.startswith("DUMP "):
+            n, note, w, h, touch, data = line[5:].split("\t")
+            os.makedirs(out, exist_ok=True)
+            with open(os.path.join(out, n + ".json"), "w") as f:
+                json.dump({"note": note, "w": int(w), "h": int(h), "touch": touch == "true", "items": json.loads(data)}, f)
+        elif line:
+            lines.append(line[:600])
+    if r.returncode or r.stderr:
+        lines.append("%s CRASHED %s" % (name, r.stderr[:1500]))
+    return "\n".join(lines), bool(r.returncode or ", 0 failed" not in r.stdout)
+
+
+with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
+    results = list(pool.map(scenario_run, [(d, n) for d in (False, True) for n in names]))
+print("\n".join(r[0] for r in results))
+bad = sum(r[1] for r in results)
 print("scenarios with problems:", bad)
 sys.exit(1 if bad else 0)

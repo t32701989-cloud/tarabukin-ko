@@ -2,11 +2,15 @@
 
 python3 build_gui.py
   ../CanyonGame.rbxlx   copy of CanyonMap.rbxlx + the interface; the map itself stays byte for byte the same
-  ../GameGui.rbxmx      only the interface, for a place that was already edited in Studio (see INSTALL)
+  ../GameGui.rbxmx      only the interface and the weapons, for a place that was already edited in Studio (see INSTALL)
 """
+import math
 import os
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
+
+import rbx
+import weapons
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -14,6 +18,8 @@ GUI = os.path.join(ROOT, "gui")
 
 # one line for the Command Bar after "Insert from File" of GameGui.rbxmx
 INSTALL = (
+    'for _, name in {"Тестовый меч", "Тестовый нож", "Тестовый молот"} do '          # samples from the old README
+    'local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end '
     'local box = workspace:FindFirstChild("GameGui_Install") '
     'for _, place in box:GetChildren() do '
     'local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) '
@@ -63,6 +69,40 @@ def client(x, off=False):
     return x.item("LocalScript", "GuiClient", source=read("client", "GuiClient.client.lua"), off=off)
 
 
+def frame(name, cf):
+    return '<CoordinateFrame name="%s">%s</CoordinateFrame>' % (name, rbx._cf(cf))
+
+
+def tool(x, weapon):
+    """Tool with an invisible Handle; every visible part is welded to it"""
+    flags = "".join('<bool name="%s">%s</bool>' % (k, v) for k, v in (
+        ("Anchored", "false"), ("CanCollide", "false"), ("CanTouch", "false"), ("CanQuery", "false"), ("CastShadow", "false"), ("Massless", "true")))
+    smooth = "".join('<token name="%s">0</token>' % p for p in rbx.SURF_PROP.values())
+
+    def part(cls, name, size, cf, color, extra="", children=""):
+        return x.item(cls, name, children, extra=flags + smooth + frame("CFrame", cf) + '<Color3uint8 name="Color3uint8">%s</Color3uint8>' % rbx._c3u8(color)
+                      + '<token name="Material">272</token><Vector3 name="size"><X>%.4f</X><Y>%.4f</Y><Z>%.4f</Z></Vector3>' % tuple(size) + extra)
+
+    out = part("Part", "Handle", (0.3, 0.9, 0.3), rbx.CF(), (120, 80, 50), '<float name="Transparency">1</float><token name="shape">1</token>')
+    handle = "GUI%05d" % x.n
+    for p in weapon.parts:
+        cf = rbx.CF(p["pos"], p["rot"])
+        x.n += 1
+        ref = x.n                                         # the weld is written inside the part, so its number is taken first
+        weld = x.item("Weld", "Weld", extra='<Ref name="Part0">%s</Ref><Ref name="Part1">GUI%05d</Ref>' % (handle, ref) + frame("C0", cf) + frame("C1", rbx.CF()))
+        keep, x.n = x.n, ref - 1
+        shape = {"Block": '<token name="shape">1</token>', "Cylinder": '<token name="shape">2</token>', "Wedge": ""}[p["shape"]]
+        out += part("WedgePart" if p["shape"] == "Wedge" else "Part", p["name"], p["size"], cf, p["color"], shape, weld)
+        x.n = keep
+    out += x.item("Color3Value", "GuiColor", extra='<Color3 name="Value"><R>%.4f</R><G>%.4f</G><B>%.4f</B></Color3>' % tuple(c / 255 for c in weapon.accent))
+    return x.item("Tool", weapon.name, out, extra='<string name="ToolTip">%s</string><bool name="CanBeDropped">false</bool><bool name="RequiresHandle">true</bool>' % escape(weapon.tip)
+                  + frame("Grip", rbx.RX(math.radians(weapons.TILT))))
+
+
+def tools(x):
+    return "".join(tool(x, w) for w in weapons.build())
+
+
 def build_place(text):
     x = Xml()
     for service, content in (("ReplicatedStorage", game_gui(x)), ("ServerScriptService", server(x))):
@@ -70,8 +110,9 @@ def build_place(text):
         assert text.count(head) == 1, service
         text = text.replace(head, head + content)
     tail = (x.item("StarterPlayer", "StarterPlayer", x.item("StarterPlayerScripts", "StarterPlayerScripts", client(x)))
+            + x.item("StarterPack", "StarterPack", tools(x))
             + x.item("TextChatService", "TextChatService", extra='<token name="ChatVersion">1</token>'))
-    assert 'class="StarterPlayer"' not in text and 'class="TextChatService"' not in text
+    assert 'class="StarterPack"' not in text and 'class="StarterPlayer"' not in text and 'class="TextChatService"' not in text
     end = text.rindex("</roblox>")
     return text[:end] + tail + text[end:]
 
@@ -80,7 +121,7 @@ def build_model():
     x = Xml()
     box = x.item("Folder", "GameGui_Install", x.item("Folder", "ReplicatedStorage", game_gui(x))
                  + x.item("Folder", "ServerScriptService", server(x, off=True))
-                 + x.item("Folder", "StarterPlayerScripts", client(x, off=True)))
+                 + x.item("Folder", "StarterPlayerScripts", client(x, off=True)) + x.item("Folder", "StarterPack", tools(x)))
     return '<roblox xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="4">\n%s</roblox>\n' % box
 
 
@@ -115,8 +156,25 @@ def main():
     added = [k for k in b if k not in a]
     ET.fromstring(build_model().encode())
     print("place: %d old instances unchanged, %d added" % (len(a), len(added)))
-    for k in added:
-        print("  +", b[k][0], k.replace("#1", ""))
+    check_tools(ET.fromstring(new.encode()))
+    check_tools(ET.fromstring(build_model().encode()))
+
+
+def check_tools(root):
+    refs = [i.get("referent") for i in root.iter("Item")]
+    assert len(refs) == len(set(refs)), "referents repeat"
+    found = {t.find("Properties/string[@name='Name']").text: t for t in root.iter("Item") if t.get("class") == "Tool"}
+    for w in weapons.build():
+        children = found[w.name].findall("Item")
+        handle, parts = children[0], children[1:-1]
+        assert len(parts) == len(w.parts)
+        for p, want in zip(parts, w.parts):
+            weld = p.find("Item[@class='Weld']/Properties")
+            assert weld.find("Ref[@name='Part0']").text == handle.get("referent") and weld.find("Ref[@name='Part1']").text == p.get("referent")
+            place = [v.text for v in p.find("Properties/CoordinateFrame[@name='CFrame']")]
+            assert place == [v.text for v in weld.find("CoordinateFrame[@name='C0']")], "the weld would move the part"
+            assert all(abs(float(a) - b) < 1e-3 for a, b in zip(place, want["pos"]))
+        print("  %s: %d parts, welds are right" % (w.name, len(parts)))
 
 
 if __name__ == "__main__":

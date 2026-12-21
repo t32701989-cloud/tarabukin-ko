@@ -17,9 +17,24 @@ Config.Colors = {
 }
 Config.PanelTransparency = 0.22
 
+-- Look of the item cards and of the equipment bar. The color of an item itself is a Color3Value "GuiColor"
+-- inside the Tool.
+Config.Item = {
+	Accent = Color3.fromRGB(122, 140, 186),   -- items without their own color
+	Top = Color3.fromRGB(66, 74, 100),        -- background of a cell, from top to bottom
+	Bottom = Color3.fromRGB(36, 41, 57),
+	Empty = Color3.fromRGB(30, 34, 47),
+	Plate = Color3.fromRGB(18, 20, 29),       -- name plates and badges
+	Outline = Color3.fromRGB(11, 12, 18),
+	Selected = Color3.fromRGB(255, 211, 84),
+	Equip = Color3.fromRGB(86, 200, 92),
+	Unequip = Color3.fromRGB(232, 92, 84),
+}
+
 Config.Font = {
 	Regular = Enum.Font.GothamMedium,
 	Bold = Enum.Font.GothamBold,
+	Heavy = Enum.Font.GothamBlack,
 }
 
 -- Player statistics. `name` is looked up as leaderstats.<name> first, then as a player attribute.
@@ -63,6 +78,8 @@ Config.Text = {
 	unequip = "Убрать",
 	inHands = "В руках",
 	slot = "Слот на панели",
+	inSlot = "Слот на панели: %d",
+	noSlot = "Слот не выбран",
 	inventoryEmpty = "Рюкзак пуст",
 	inventoryEmptyHint = "Полученное оружие и предметы появятся здесь",
 	pickItem = "Выбери предмет",
