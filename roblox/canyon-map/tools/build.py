@@ -8,11 +8,12 @@ import os
 import random
 import sys
 
-from rbx import Node, part, T, write_place, iter_parts
+from rbx import Node, write_node, write_place, iter_parts
 from terrain import (BLOCK, WORLD_COUNT, WORLD_LEN, FIELDS, FIELD_LEN, PATH_HALF, LEDGE_X1, EDGE_X, LEDGE_TOP,
                      PLATEAU_TOP, STRIP_LEN, floor_y, z0_of, TexRef, build_world, build_caps)
 from themes import WORLDS
 from deco import build_deco
+from farm import build_farm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -185,10 +186,12 @@ def export_parts(nodes, path):
     for root in nodes:
         for f in root.children:
             if f.name[:2].isdigit():
-                deco_ids.update(id(p) for p in iter_parts(f.children[1]))
+                deco_ids.update(id(p) for d in f.children if d.name != "Terrain" for p in iter_parts(d))
     for root in nodes:
         for p in iter_parts(root):
             pr = p.props
+            if pr.get("transparency") == 1:          # invisible colliders
+                continue
             cf = pr["cf"]
             tex = {c.props["face"]: c.name for c in p.children if c.cls == "Texture"}
             out.append({
@@ -202,11 +205,26 @@ def export_parts(nodes, path):
                 "tex": tex,
                 "d": 1 if id(p) in deco_ids else 0,
                 "st": sorted(f for f, v in (pr.get("studs") or {}).items() if v == "Studs"),
+                **({"text": pr["text"]} if pr.get("text") else {}),
             })
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         json.dump(out, f, separators=(",", ":"))
     return len(out)
+
+
+def write_farm_model(path, ids):
+    """the farm and the open start wall alone, for a place that is already being edited"""
+    farm, entrance, _ = build_farm(ids)
+    box = Node("Folder", "FarmSpawn_Install")
+    entrance.name = "StartWall"
+    box.add(farm)
+    box.add(entrance)
+    buf = ['<roblox xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="4">\n']
+    write_node(box, buf)
+    buf.append("</roblox>\n")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("".join(buf))
 
 
 def main():
@@ -218,10 +236,14 @@ def main():
         world, deco = build_world(w, tex, rng)
         build_deco(w, deco, random.Random(100 + w))
         canyon.add(world)
-    canyon.add(build_caps(tex, rng))
-    spawn = Node("Folder", "Spawn")
-    part(spawn, "SpawnLocation", (12, 1, 12), T(0, 0.5, 20), (255, 255, 255), cls="SpawnLocation", studs={"Top": "Studs"})
-    canyon.add(spawn)
+    # the start wall is open: the farm (spawn area, z < 0) stands in front of world 1
+    caps = build_caps(tex, rng)
+    first_end = next(i for i, p in enumerate(caps.children) if p.name == "EndWallDirt")
+    farm, entrance, _ = build_farm(ids)
+    caps.children = entrance.children + caps.children[first_end:]
+    canyon.add(caps)
+    canyon.add(farm)
+    write_farm_model(os.path.join(ROOT, "FarmSpawn.rbxmx"), ids)
 
     cfg = Node("ModuleScript", "MapConfig", source=map_config(ids))
     apply_mod = Node("ModuleScript", "ApplyTextures", source=APPLY_MODULE)
@@ -234,7 +256,7 @@ def main():
     terr = sum(1 for w in canyon.children for f in w.children if f.name in ("Terrain",) for _ in iter_parts(f))
     n = export_parts([canyon], os.path.join(ROOT, "preview", "parts.json"))
     print("parts: %d (terrain %d, decorations %d), textures placed: %d" % (len(parts), terr, len(parts) - terr, tex.count))
-    print("models per world:", [sum(1 for c in w.children[1].children) for w in canyon.children if w.name[:2].isdigit()])
+    print("models per world:", [sum(1 for c in w.children[1].children) for w in canyon.children if w.name[:2].isdigit() and w.name[:2] != "00"])
     print("wrote", out, "size %.1f MB" % (os.path.getsize(out) / 1e6), "preview parts", n)
 
 

@@ -142,8 +142,8 @@ def _props(n):
     elif n.cls in ("Script", "ModuleScript", "LocalScript"):
         assert "]]>" not in pr["source"]
         out.append('<ProtectedString name="Source"><![CDATA[%s]]></ProtectedString>' % pr["source"])
-    for k, v in pr.get("attrs", {}).items():
-        pass
+    if pr.get("raw"):                       # ready-made XML of other classes (SurfaceGui, TextLabel)
+        out.append(pr["raw"])
     return "".join(out)
 
 
