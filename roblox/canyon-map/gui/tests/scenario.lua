@@ -499,8 +499,9 @@ local PLACES = {
 local Shop, Config, Data
 local function shopStart(w, h, touch, money, tools, z)
 	Shop = M.create("Folder", "Shop", ReplicatedStorage)
-	for _, name in ipairs({ "Config", "PetData", "PetModel", "PlayHud", "ShopWindow" }) do module(Shop, name, SOURCES["shop/" .. name]) end
+	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "ZoneView" }) do module(Shop, name, SOURCES["shop/" .. name]) end
 	Config = require(Shop.Config)
+	if TWEAK then TWEAK() end
 	local items = M.create("Folder", "Items", Shop)
 	for _, kind in ipairs({ "weapon", "rope", "bait" }) do for _, item in ipairs(Config.Goods[kind]) do M.itemTool(item.name, items) end end
 	M.action(Shop) M.play(Shop)
@@ -520,6 +521,18 @@ local function shopStart(w, h, touch, money, tools, z)
 		M.create("TextLabel", "Label", M.create("SurfaceGui", "Text", part("Board", M.create("Model", "Sign", pen), 0, 0, 0)))
 	end
 	part("SpawnLocation", M.create("Folder", "Spawn", place), 0, 0.2, -168)
+	local zones = M.create("Folder", "CatchZones", map)       -- the same names as in tools/zones.py
+	for i, world in ipairs(MapConfig.Worlds) do
+		local f = M.create("Folder", string.format("World%02d", i), zones)
+		local grid = part("Grid", M.create("Model", "Frame", M.create("Model", "Album", f)), 21, world.floorY + 7, world.startZ + 20)
+		M.rawSet(grid, "Size", Vector3.new(16.2, 9.2, 1.5))
+		if i > 1 then
+			local field = M.create("Model", "Field", M.create("Model", "Barrier", f))
+			local wall = part("Wall", field, 0, world.floorY + 43, world.startZ - 1.6) wall.Transparency = 1 wall.CanCollide = true
+			local light = part("Curtain", M.create("Model", "Light", field), 0, 10, world.startZ - 1.6) light.Transparency = 0.6 light.CanCollide = false
+			M.create("TextLabel", "Label", M.create("SurfaceGui", "Text", part("Quest", M.create("Model", "Board", field), 0, 24, world.startZ - 2.6)))
+		end
+	end
 	local ServerScriptService = game:GetService("ServerScriptService")
 	Data = nil
 	SOURCE_OF[M.create("ModuleScript", "PlayerData", ServerScriptService)] = SOURCES["shop/PlayerData"]
@@ -592,21 +605,21 @@ function SCENARIO.shop()
 	M.click(shopCards()[2].Act.Button) M.step(0.4)
 	eq(money(), 250, "nothing is taken") eq(owned(GOODS[2]), 0, "nothing is given")
 	M.click(shopCards()[1].Act.Button) M.step(0.4)
-	eq(money(), 150, "price is taken") eq(owned(GOODS[1]), 1, "knife is given") eq(cardText(1), "Куплено", "button of a bought knife")
-	eq(text(hud().Stats.Money.Panel.Value), "150", "money on the screen")
+	eq(money(), 170, "price is taken") eq(owned(GOODS[1]), 1, "knife is given") eq(cardText(1), "Куплено", "button of a bought knife")
+	eq(text(hud().Stats.Money.Panel.Value), "170", "money on the screen")
 	M.click(shopCards()[1].Act.Button) M.step(0.4)
-	eq(money(), 150, "not sold twice") eq(owned(GOODS[1]), 1, "still one")
-	M.player:SetAttribute("Money", 12800) M.step(0.5)
+	eq(money(), 170, "not sold twice") eq(owned(GOODS[1]), 1, "still one")
+	M.player:SetAttribute("Money", 40300) M.step(0.5)
 	eq(cardText(5), "Купить", "buttons follow the money")
 	M.click(shopCards()[5].Act.Button) M.step(0.4)
 	shot("pc_shop_buy", "Магазин оружия")
 	M.step(3)
 	ok(string.find(text(boards.Money.Rows.List.Label), "1.  Игрок  10.3K", 1, true), "leader board: " .. text(boards.Money.Rows.List.Label))
 	-- double click: one purchase
-	M.player:SetAttribute("Money", 1200)
+	M.player:SetAttribute("Money", 2300)
 	local b = shopCards()[3].Act.Button
 	M.click(b) M.click(b) M.step(0.6)
-	eq(money(), 700, "double click pays once")
+	eq(money(), 500, "double click pays once")
 	-- closing, the prompt opens again, walking away closes
 	M.click(win("Shop").Panel.Header.Close.Button) M.step(0.4)
 	eq(win("Shop").Visible, false, "close button")
@@ -622,35 +635,35 @@ function SCENARIO.shop()
 	go("SellWeapons")
 	eq(text(win("Shop").Panel.Header.Title), "Продать оружие", "title 2")
 	eq(#shopCards(), 3, "only bought weapons, no starter weapons")
-	eq(text(shopCards()[3].Price), "+$1 250", "half of the price")
+	eq(text(shopCards()[3].Pill.Price), "+$15K", "half of the price")
 	shot("pc_shop_sell", "Продажа оружия")
 	M.click(shopCards()[3].Act.Button) M.step(0.4)
-	eq(money(), 1950, "money for the knife") eq(owned(GOODS[5]), 0, "knife is gone") eq(#shopCards(), 2, "card is gone")
+	eq(money(), 15500, "money for the knife") eq(owned(GOODS[5]), 0, "knife is gone") eq(#shopCards(), 2, "card is gone")
 
 	-- respawn: bought weapons and the rope come back, sold ones do not
 	M.spawnCharacter(-168, { ITEMS[1], ITEMS[2], ITEMS[3] }) M.step(0.5)
 	eq(owned(GOODS[1]), 1, "comes back") eq(owned(GOODS[3]), 1, "comes back 2") eq(owned(GOODS[5]), 0, "sold does not") eq(owned("Бечёвка"), 1, "rope comes back")
 	eq(owned("Нож"), 1, "starter weapon is not doubled")
 	M.leave() M.step(1)
-	eq(M.shopWrites, 1, "saved on leaving") eq(M.shopSaved.money, 1950, "saved money") eq(table.concat(M.shopSaved.knives, ","), GOODS[1] .. "," .. GOODS[3], "saved weapons")
+	eq(M.shopWrites, 1, "saved on leaving") eq(M.shopSaved.money, 15500, "saved money") eq(table.concat(M.shopSaved.knives, ","), GOODS[1] .. "," .. GOODS[3], "saved weapons")
 end
 
 function SCENARIO.shop_gear()
-	shopStart(1280, 720, false, 1000, nil)
+	shopStart(1280, 720, false, 2000, nil)
 	go("RopeShop")
 	eq(text(win("Shop").Panel.Header.Title), "Магазин тросов", "title") eq(#shopCards(), 10, "ten ropes")
-	eq(cardText(1), "Выбрано", "the first rope is chosen") eq(text(shopCards()[1].Price), "Бесплатно", "free") eq(text(shopCards()[2].Info), "Сила +20", "strength of a rope")
+	eq(cardText(1), "Выбрано", "the first rope is chosen") eq(text(shopCards()[1].Pill.Price), "Бесплатно", "free") eq(text(shopCards()[2].Info), "Сила +20", "strength of a rope")
 	M.click(shopCards()[3].Act.Button) M.step(0.4)
-	eq(money(), 300, "paid") eq(M.player:GetAttribute("Rope"), "Морской канат", "chosen at once") eq(owned("Морской канат"), 1, "given") eq(owned("Бечёвка"), 0, "one rope at a time")
+	eq(money(), 500, "paid") eq(M.player:GetAttribute("Rope"), "Морской канат", "chosen at once") eq(owned("Морской канат"), 1, "given") eq(owned("Бечёвка"), 0, "one rope at a time")
 	eq(cardText(1), "Выбрать", "the old one can be chosen") eq(cardText(3), "Выбрано", "button")
 	shot("pc_shop_ropes", "Магазин тросов")
 	M.click(shopCards()[1].Act.Button) M.step(0.4)
-	eq(money(), 300, "choosing is free") eq(owned("Бечёвка"), 1, "back to the first") eq(owned("Морской канат"), 0, "put away")
+	eq(money(), 500, "choosing is free") eq(owned("Бечёвка"), 1, "back to the first") eq(owned("Морской канат"), 0, "put away")
 	eq(ask("buy", "Морковка"), false, "bait at the rope stall")
 	go("BaitShop")
 	eq(#shopCards(), 10, "ten baits") eq(text(shopCards()[2].Info), "Сила 27 · удача x1.3", "numbers of a bait")
 	M.click(shopCards()[2].Act.Button) M.step(0.4)
-	eq(money(), 200, "paid 2") eq(M.player:GetAttribute("Bait"), "Морковка", "bait is chosen") eq(owned("Морковка"), 0, "a bait is not a tool")
+	eq(money(), 380, "paid 2") eq(M.player:GetAttribute("Bait"), "Морковка", "bait is chosen") eq(owned("Морковка"), 0, "a bait is not a tool")
 	shot("pc_shop_baits", "Магазин приманок")
 	go("SellWeapons") eq(#shopCards(), 0, "ropes and baits are not sold") eq(ask("sellWeapon", "Морковка"), false, "nor by a message")
 	M.leave() M.step(1)
@@ -663,12 +676,12 @@ function SCENARIO.shop_pets()
 	eq(text(win("Shop").Panel.Header.Title), "Продать питомцев", "title")
 	eq(win("Shop").Panel.Body.Empty.Visible, true, "no pets yet")
 	shot("pc_shop_pets", "Питомцев пока нет")
-	for _, i in ipairs({ 1, 4, 24, 39, 52, 60 }) do eq(Data.addPet(M.player, Config.Pets[i]), true, "pet " .. i) end
+	for _, i in ipairs({ 1, 4, 48, 38, 100, 120 }) do eq(Data.addPet(M.player, Config.Pets[i]), true, "pet " .. i) end
 	M.create("Folder", "Чужой", M.player.Pets)
 	M.step(0.3)
 	eq(#shopCards(), 6, "pets appear at once") eq(text(shopCards()[1].ItemName), "Золотой дракон", "the dearest first") local epic = nil
-	for _, c in ipairs(shopCards()) do if text(c.ItemName) == Config.Pets[39].name then epic = c end end
-	eq(epic and text(epic.Info), "+" .. Config.Pets[39].income .. " силы/с", "gives strength")
+	for _, c in ipairs(shopCards()) do if text(c.ItemName) == Config.Pets[38].name then epic = c end end
+	eq(epic and text(epic.Info), "+" .. Config.Pets[38].income .. " силы/с", "gives strength")
 	shot("pc_shop_pets2", "Продажа питомцев")
 	M.player:SetAttribute("Money", 0)
 	M.click(shopCards()[6].Act.Button) M.step(0.15)
@@ -698,7 +711,7 @@ function SCENARIO.shop_cheat()
 	-- leaderstats of the game are used when they exist
 	local ls = M.create("Folder", "leaderstats")
 	local v = M.create("IntValue", "Money", ls)
-	v.Value = 600
+	v.Value = 1900
 	ls.Parent = M.player
 	M.step(0.2)
 	eq(ask("buy", GOODS[3]), true, "pays from leaderstats") eq(v.Value, 100, "leaderstats") eq(money(), 1000000, "attribute untouched")
@@ -732,6 +745,7 @@ function SCENARIO.shop_saved2()
 	M.step(5)
 	local perSecond = Config.petByName["Щенок"].income + 2 * Config.petByName["Хаски"].income
 	ok(math.abs(money() - before - 5 * perSecond) <= perSecond, "income: " .. money() - before .. " in 5 s, " .. perSecond .. " a second")
+	eq(M.player:GetAttribute("World"), 6, "old progress: the worlds of the pets are open") ok(Config.inAlbum(M.player:GetAttribute("Album"), "Хаски"), "and they are in the album")
 	eq(#workspace.PlayModels:GetChildren() >= 3, true, "pets are drawn in the pen")
 	M.leave() M.step(1)
 	eq(#M.shopSaved.pets, 3, "saved pets") eq(M.shopSaved.strength, 1234, "saved strength")
@@ -759,8 +773,8 @@ local function bigButton() return panel().Panel.Big.Button end
 
 function SCENARIO.play_train()
 	shopStart(1280, 720, false, nil, { ITEMS[1] })
-	eq(mode(), "base", "strength at the spawn") eq(text(panel().Panel.Value), "0 / 1 000", "strength on the panel")
-	shot("pc_play_base", "Сила на спавне")
+	eq(mode(), "base", "quest at the spawn") eq(text(panel().Panel.Title), "Поймай питомцев: 6", "quest") eq(text(panel().Panel.Track.Count), "0 / 6", "nothing is done yet")
+	shot("pc_play_base", "Задание на спавне")
 	local gym = map["00_FarmSpawn"].Gym
 	gym.Bar1.Spot.Train.Triggered:Fire(M.player) M.step(0.3)
 	eq(M.player:GetAttribute("Training"), nil, "too far from the bar") M.step(0.3)
@@ -832,10 +846,12 @@ end
 
 function SCENARIO.play_catch()
 	shopStart(1280, 720, false, 0, { ITEMS[1] }, 60)
-	eq(#wildParts(), 15 * Config.PetsInWorld, "pets in all worlds") eq(mode(), "world", "panel in a world") eq(text(panel().Panel.Note), Config.Text.hintCast, "hint")
+	eq(#wildParts(), 15 * 3 * Config.PetsInGlade, "pets in all worlds") eq(mode(), "world", "panel in a world") eq(text(panel().Panel.Note), Config.Text.hintCast, "hint")
 	for _, p in ipairs(wildParts()) do
 		local world = MapConfig.worldAt(p.Position)
-		eq(Config.Pets[p:GetAttribute("Pet")].world, world.id, "every pet lives in its world") eq(p.Position.Y, world.floorY, "on the ground") ok(math.abs(p.Position.X) <= 34, "between the walls")
+		eq(Config.Pets[p:GetAttribute("Pet")].world, world.id, "every pet lives in its world") eq(p.Position.Y, world.floorY, "on the ground") local near = math.huge
+		for _, z in ipairs(Config.Glades.centers) do near = math.min(near, (p.Position - Vector3.new(0, world.floorY, world.startZ + z)).Magnitude) end
+		ok(near <= Config.Glades.radius, "on a glade " .. near)
 	end
 	takeRope() eq(text(panel().Panel.Note), Config.Text.hintThrow, "hint with the rope")
 	shot("pc_play_world", "В мире каньона")
@@ -865,18 +881,20 @@ function SCENARIO.play_catch()
 	ok(caught, "caught a pet")
 	eq(line(), nil, "the rope is free") ok(string.find(toast(), "в твоём загоне", 1, true), toast())
 	local pets = M.player.Pets:GetChildren() eq(#pets, 1, "one pet") eq(pets[1]:GetAttribute("Slot"), 1, "first place")
+	ok(Config.inAlbum(M.player:GetAttribute("Album"), pets[1].Name), "in the album") eq(M.player:GetAttribute("Quest"), 1, "counts for the quest") eq(text(panel().Panel.Track.Count), "1 / 6", "on the panel")
 	local m, s = money(), strength() M.step(4) ok(money() > m or strength() > s, "the pet earns")
-	M.step(8) eq(#wildParts(), 15 * Config.PetsInWorld, "another pet comes instead")
+	M.step(8) eq(#wildParts(), 15 * 3 * Config.PetsInGlade, "another pet comes instead")
 	-- home
 	M.click(panel().Panel.Small.Button) M.step(0.5)
 	local at = M.player.Character.HumanoidRootPart.Position
 	eq(at.Z, -150, "at the own pen") ok(at.X > 40 and at.X < 56, "in front of the gate " .. at.X) eq(M.player:GetAttribute("Pen"), 1, "pen") eq(text(map["00_FarmSpawn"].Pens.Pen1.Sign.Board.Text.Label), "Игрок", "name on the pen")
-	eq(mode(), "base", "strength again")
+	eq(mode(), "base", "quest again")
 	M.leave() M.step(0.3) eq(text(map["00_FarmSpawn"].Pens.Pen1.Sign.Board.Text.Label), "ЗАГОН 1", "the pen is free")
 end
 
 function SCENARIO.play_strong()
-	shopStart(1280, 720, false, 0, { ITEMS[3] }, 2500)
+	shopStart(1280, 720, false, 0, { ITEMS[3] }, -168)
+	M.player:SetAttribute("World", 11) moveTo(0, 2500) M.step(0.4)
 	takeRope()
 	local l = untilHooked(2412, 2620)
 	if l then
@@ -890,13 +908,14 @@ function SCENARIO.play_strong()
 end
 
 function SCENARIO.play_hit()
+	TWEAK = function() Config.PetsInGlade = 1 end           -- one pet on a glade: nobody else is hit
 	shopStart(1280, 720, false, 0, { ITEMS[1], ITEMS[3] }, 100)
 	-- a pet with nobody around: a weapon hits the nearest one in front
 	local function alone()
 		for _ = 1, 200 do
 			for _, p in ipairs(wildParts()) do
 				local free = p.Position.Z > 45 and p.Position.Z < 220 and p:GetAttribute("State") == "roam" and p:GetAttribute("Energy") == 1 and Config.Pets[p:GetAttribute("Pet")].rarity == 1
-				for _, q in ipairs(wildParts()) do free = free and (q == p or (q.Position - p.Position).Magnitude > 32) end
+				for _, q in ipairs(wildParts()) do free = free and (q == p or (q.Position - p.Position).Magnitude > 30) end
 				if free then return p end
 			end
 			M.step(1)
@@ -914,7 +933,7 @@ function SCENARIO.play_hit()
 	strike(0, -8) ok(math.abs(w:GetAttribute("Energy") - 0.7) < 1e-6, "one hit weakens: " .. w:GetAttribute("Energy")) eq(w:GetAttribute("State"), "stun", "and stuns")
 	strike(0, -8) ok(math.abs(w:GetAttribute("Energy") - 0.7) < 1e-6, "not faster than the weapon")
 	for _ = 1, 5 do M.step(1) strike(0, -8) end
-	eq(w:GetAttribute("Energy"), 0.25, "not below a quarter")
+	eq(w:GetAttribute("Energy"), Config.MinEnergy, "not below the limit")
 	M.step(45) ok(w.Parent == nil or w:GetAttribute("Energy") == 1, "strong again after a rest")
 	-- the shotgun hits up to three pets in front, far away
 	Data.setItem(M.player, "Дробовик", true) Data.giveTools(M.player)
@@ -960,10 +979,19 @@ end
 -- how the game goes for a new player and at the end: seconds to pull a common pet with 5 clicks a second
 function SCENARIO.play_balance()
 	shopStart(1280, 720, false, 0, nil, 60)
-	eq(#Config.Pets, 60, "pets")
-	for w = 1, 15 do for r = 1, 4 do ok(Config.petsOfWorld[w][r] ~= nil, "world " .. w .. " rarity " .. r) end end
+	eq(#Config.Pets, 120, "pets")
+	for w = 1, 15 do
+		eq(#Config.petsOfWorld[w], 8, "eight pets in world " .. w)
+		local n = { 0, 0, 0, 0 }
+		for _, pet in ipairs(Config.petsOfWorld[w]) do n[pet.rarity] += 1 end
+		eq(table.concat(n, ","), "3,2,2,1", "rarities of world " .. w)
+		local quest, good = Config.Quests[w], 0
+		for _, pet in ipairs(Config.petsOfWorld[w]) do good += Config.questCounts(w, pet) and 1 or 0 end
+		ok(good > 0 and (quest.kind ~= "kinds" or quest.need <= good), "the quest can be done " .. w) ok(#Config.questText(w) > 5, "text of the quest")
+		if w > 1 then ok(quest.reward > Config.Quests[w - 1].reward, "bigger reward") end
+	end
 	for i, pet in ipairs(Config.Pets) do
-		if i > 4 then local before = Config.Pets[i - 4] ok(pet.power > before.power and pet.price > before.price, "stronger than in the world before: " .. pet.name) end
+		if i > 8 then local before = Config.Pets[i - 8] ok(pet.power > before.power and pet.price > before.price, "stronger than in the world before: " .. pet.name) end
 	end
 	for _, kind in ipairs({ "weapon", "rope", "bait" }) do
 		for i, item in ipairs(Config.Goods[kind]) do
@@ -972,13 +1000,78 @@ function SCENARIO.play_balance()
 		end
 		eq(#Config.Goods[kind], 10, "ten of " .. kind)
 	end
-	ok(Config.Pets[60].power * Config.MinEnergy < 10000000 + 200000, "the strongest pet can be caught")
-	print("BALANCE first " .. Config.Pets[1].power .. " $" .. Config.Pets[1].income .. "/s, last " .. Config.Pets[60].power .. " $" .. Config.Pets[60].income .. "/s price " .. Config.Pets[60].price)
+	ok(Config.Pets[120].power * Config.MinEnergy < 15000000, "the strongest pet can be caught")
+	print("BALANCE first " .. Config.Pets[1].power .. " $" .. Config.Pets[1].income .. "/s, last " .. Config.Pets[120].power .. " $" .. Config.Pets[120].income .. "/s price " .. Config.Pets[120].price)
+end
+
+-- quests, closed worlds, boards with pets
+function SCENARIO.play_quest()
+	shopStart(1280, 720, false, 0, { ITEMS[1] }, 60)
+	local zones = map.CatchZones
+	local function field(i) return zones[string.format("World%02d", i)].Barrier.Field end
+	local function closed(i) return field(i).Wall.CanCollide end
+	local function board(i) return text(field(i).Board.Quest.Text.Label) end
+	local root = function() return M.player.Character.HumanoidRootPart.Position end
+	M.step(0.5)
+	eq(M.player:GetAttribute("World"), 1, "the first world") eq(closed(2), true, "world 2 is closed") eq(closed(3), true, "world 3 is closed")
+	eq(board(2), "Поймай питомцев: 6  ·  0 из 6", "what to do") eq(board(3), "Закрыто: сначала выполни задание мира 2", "later")
+	-- the board with pets of the world
+	local album = M.playerGui.Album1
+	eq(album.Adornee, zones.World01.Album.Frame.Grid, "on the board") ok(M.playerGui:FindFirstChild("Album5") == nil, "far boards are not drawn")
+	for i = 1, 8 do eq(text(album["Pet" .. i].PetName), Config.Pets[i].name, "name on the board") eq(album["Pet" .. i].InHands.Visible, false, "not caught yet") end
+	-- into the closed world past the barrier
+	moveTo(0, 262) M.step(0.4) ok(root().Z < 240, "sent back: " .. root().Z) ok(string.find(toast(), "Мир 2 закрыт", 1, true), toast())
+	moveTo(0, 1000) M.step(0.4) ok(root().Z < 240, "sent back from far away")
+	takeRope() moveTo(0, 225) M.step(0.6) M.mouse.Hit = CFrame.new(0, -2, 250) M.player.Character:FindFirstChildOfClass("Tool").Activated:Fire() M.step(0.3)
+	eq(line(), nil, "no throwing over the barrier") ok(string.find(toast(), "Мир 2 закрыт", 1, true), toast())
+	-- six pets
+	ok(M.playerGui:FindFirstChild("Album1") == nil, "a far board is removed") moveTo(0, 60) M.step(0.6) album = M.playerGui.Album1
+	local before = money()
+	eq(Data.caught(M.player, Config.Pets[20]), nil, "a pet of another world") eq(M.player:GetAttribute("Quest"), 0, "does not count")
+	for i = 1, 5 do eq(Data.caught(M.player, Config.Pets[1]), nil, "not yet") M.step(0.2) eq(board(2), "Поймай питомцев: 6  ·  " .. i .. " из 6", "the board follows") end
+	eq(album.Pet1.InHands.Visible, true, "caught: marked") eq(album.Pet2.InHands.Visible, false, "the other is not")
+	eq(Data.caught(M.player, Config.Pets[2]), 1, "world 1 is finished") M.step(1.5)
+	eq(M.player:GetAttribute("World"), 2, "world 2 is open") eq(money() - before, Config.Quests[1].reward, "reward") eq(M.player:GetAttribute("Quest"), 0, "a new quest")
+	eq(closed(2), false, "the barrier is open") eq(field(2).Light.Curtain.Transparency, 1, "and not seen") eq(field(2).Board.Quest.Text.Enabled, false, "text too") eq(closed(3), true, "the next one is closed")
+	eq(text(panel().Panel.Title), "Поймай разных видов: 6", "the new quest on the panel") eq(text(panel().Panel.Note), "Задание — в мире 2", "where")
+	shot("pc_play_quest", "Новое задание")
+	moveTo(0, 262) M.step(0.4) eq(root().Z, 262, "world 2 lets in")
+	-- different kinds count once
+	for _ = 1, 3 do Data.caught(M.player, Config.Pets[9]) end eq(M.player:GetAttribute("Quest"), 1, "the same kind counts once")
+	-- home and back
+	M.step(2) M.click(panel().Panel.Small.Button) M.step(0.5) ok(root().Z < 0, "home") eq(text(panel().Panel.Small.Button.Face.Label), "В мир 2", "the way back")
+	M.step(2) M.click(panel().Panel.Small.Button) M.step(0.5) eq(root().Z, 250, "at the entrance of world 2") eq(mode(), "world", "in the world")
+	-- everything to the end
+	local guard = 0
+	while (M.player:GetAttribute("World") or 1) <= 15 and guard < 400 do
+		local w = M.player:GetAttribute("World")
+		guard += 1 Data.caught(M.player, Config.petsOfWorld[w][guard % 8 + 1])
+	end
+	M.step(1.5)
+	eq(M.player:GetAttribute("World"), 16, "all quests are done") for i = 2, 15 do eq(closed(i), false, "open " .. i) end
+	eq(text(panel().Panel.Title), Config.Text.allDone, "the end") moveTo(0, 3500) M.step(0.5) eq(root().Z, 3500, "the last world")
+	M.step(2) M.click(panel().Panel.Small.Button) M.step(0.5) shot("pc_play_done", "Все миры пройдены") eq(text(panel().Panel.Small.Button.Face.Label), "В мир 15", "the last world again")
+	eq(Data.caught(M.player, Config.Pets[120]), nil, "nothing more to finish")
+	M.leave() M.step(1) eq(M.shopSaved.world, 16, "saved world") ok(#M.shopSaved.album >= 60, "saved album " .. #M.shopSaved.album)
+end
+
+function SCENARIO.play_questSaved()
+	M.shopSaved = { money = 5, strength = 7, knives = {}, gear = {}, pets = {}, world = 3, quest = 4, album = { "", "Щенок", "Грибочек", "Нет такого", "" } }
+	shopStart(1280, 720, false, nil, nil)
+	eq(M.player:GetAttribute("World"), 3, "world") eq(M.player:GetAttribute("Quest"), 4, "progress") eq(M.player:GetAttribute("Album"), "|Щенок|Грибочек|", "album")
+	M.leave() M.step(1) eq(M.shopSaved.quest, 4, "saved again")
+	for _, bad in ipairs({ { world = -5, quest = 0 / 0 }, { world = 1e9, quest = 1e9 }, { world = "x", quest = {}, album = 7 } }) do
+		M.shopSaved = bad
+		M.join() M.step(1)
+		local w, q = M.player:GetAttribute("World"), M.player:GetAttribute("Quest")
+		ok(w >= 1 and w <= 16 and w % 1 == 0 and q == 0, "broken save: " .. tostring(w) .. " " .. tostring(q))
+		M.leave() M.step(1)
+	end
 end
 
 local function shopTour(name, w, h)
 	shopStart(w, h, true, 3000, { ITEMS[1], ITEMS[2], ITEMS[3] })
-	shot(name .. "_play_base", "Сила на спавне")
+	shot(name .. "_play_base", "Задание на спавне")
 	go("WeaponShop")
 	shot(name .. "_shop", "Магазин оружия")
 	local grid = win("Shop").Panel.Body.Grid
@@ -992,7 +1085,7 @@ local function shopTour(name, w, h)
 	go("BaitShop") shot(name .. "_shopbait", "Магазин приманок")
 	go("SellWeapons") shot(name .. "_shopsell", "Продажа оружия")
 	M.click(shopCards()[1].Act.Button) M.step(0.4)
-	eq(money(), 2950, name .. ": selling by finger")
+	eq(money(), 2960, name .. ": selling by finger")
 	eq(win("Shop").Panel.Body.Empty.Visible, true, "nothing left")
 	shot(name .. "_shopempty", "Продавать нечего")
 	-- the panel of the game

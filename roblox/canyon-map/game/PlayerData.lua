@@ -2,6 +2,7 @@
 --   * money and strength are player attributes Money and Strength (or leaderstats with the same names)
 --   * bought things are names in session.items; the chosen rope and bait are attributes Rope and Bait
 --   * pets are Folders in player.Pets with attributes Index, Slot, SellPrice
+--   * quests: World is the last open world, Quest what is done of its quest, Album the names of all kinds ever caught
 --   * clients see the list of bought things in the attribute Gear: names with "|" between them
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -153,6 +154,31 @@ function Data.addPet(player, pet)
 	return true
 end
 
+-- ------------------------------------------------------------------ quests
+
+-- a caught pet: writes it into the album and counts it. Returns the world that is finished now (or nil)
+function Data.caught(player, pet)
+	local album = player:GetAttribute("Album") or "|"
+	if not Config.inAlbum(album, pet.name) then
+		album = album .. pet.name .. "|"
+		player:SetAttribute("Album", album)
+	end
+	local world = player:GetAttribute("World") or 1
+	local quest = Config.Quests[world]
+	if not quest or not Config.questCounts(world, pet) then
+		return nil
+	end
+	local done = quest.kind == "kinds" and Config.kindsCaught(album, world) or (player:GetAttribute("Quest") or 0) + 1
+	if done < quest.need then
+		player:SetAttribute("Quest", done)
+		return nil
+	end
+	player:SetAttribute("World", world + 1)
+	player:SetAttribute("Quest", 0)
+	Data.add(player, "Money", quest.reward)
+	return world
+end
+
 -- ------------------------------------------------------------------ loading and saving
 
 local function number(value, default)
@@ -213,6 +239,26 @@ local function load(player)
 			Data.addPet(player, Config.petByName[name])
 		end
 	end
+	-- progress from before the quests: the worlds of the pets in the pen stay open
+	local album, world = "|", 1
+	for _, list in ipairs({ names(data.album), names(data.pets) }) do
+		for _, name in ipairs(list) do
+			local pet = Config.petByName[name]
+			if pet and not Config.inAlbum(album, name) then
+				album = album .. name .. "|"
+				world = math.max(world, pet.world)
+			end
+		end
+	end
+	world = math.clamp(math.floor(number(data.world, world)), 1, #Config.Quests + 1)
+	local quest = Config.Quests[world]
+	local done = math.max(0, math.floor(number(data.quest, 0)))
+	if quest and quest.kind == "kinds" then
+		done = Config.kindsCaught(album, world)
+	end
+	player:SetAttribute("Album", album)
+	player:SetAttribute("Quest", quest and math.min(done, quest.need - 1) or 0)
+	player:SetAttribute("World", world)
 	session.ready = true
 	Data.giveTools(player)
 end
@@ -234,6 +280,7 @@ local function save(player, session)
 	local data = {
 		money = Data.stat(player, "Money"), strength = Data.stat(player, "Strength"), knives = owned(session, "weapon"),
 		gear = gear, rope = player:GetAttribute("Rope"), bait = player:GetAttribute("Bait"), pets = pets,
+		world = player:GetAttribute("World"), quest = player:GetAttribute("Quest"), album = string.split(player:GetAttribute("Album") or "", "|"),
 	}
 	local ok, message = pcall(function()
 		store:SetAsync("p" .. player.UserId, data)

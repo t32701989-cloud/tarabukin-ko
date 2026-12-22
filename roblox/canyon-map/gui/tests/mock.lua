@@ -372,12 +372,17 @@ end }
 function methods.IsA(o, class) return isA(data[o].class, class) end
 function methods.GetChildren(o) return table.clone(data[o].children) end
 function methods.GetDescendants(o) return descendants(o, {}) end
-function methods.FindFirstChild(o, name)
-	for _, c in ipairs(data[o].children) do if data[c].p.Name == name then return c end end
+function methods.FindFirstChild(o, name, deep)
+	for _, c in ipairs(deep and descendants(o, {}) or data[o].children) do if data[c].p.Name == name then return c end end
 	return nil
 end
 function methods.FindFirstChildOfClass(o, class)
 	for _, c in ipairs(data[o].children) do if data[c].class == class then return c end end
+	return nil
+end
+function methods.FindFirstAncestor(o, name)
+	local p = data[o].parent
+	while p do if data[p].p.Name == name then return p end p = data[p].parent end
 	return nil
 end
 function methods.FindFirstAncestorWhichIsA(o, class)

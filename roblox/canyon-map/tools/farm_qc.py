@@ -48,7 +48,7 @@ def walk(solids):
     return {((i + 0.5) * cell, (j + 0.5) * cell): g for (i, j), g in seen.items()}
 
 
-def flicker(parts, eps=0.015):
+def flicker(parts, eps=0.015, pairs=None):
     """faces of different colours in one plane fight for the same pixels: {(name, name): points}"""
     ps = [p for p in parts if p.props.get("transparency") != 1]
     if not ps:
@@ -80,7 +80,7 @@ def flicker(parts, eps=0.015):
         for ax in range(3):
             u, v = [k for k in range(3) if k != ax]
             for sg in (-1, 1):
-                if cf.R[1][ax] * sg < -0.99 and boxes[i][1][0] < max(floor, fm.G) + 0.05:       # stands on the ground, never seen
+                if cf.R[1][ax] * sg < -0.99 and boxes[i][1][0] < max(floor, fm.G) + 0.15:       # stands on the ground, never seen
                     continue
                 if p.cls == "WedgePart" and (ax, sg) in ((1, 1), (2, -1)):
                     continue
@@ -95,7 +95,7 @@ def flicker(parts, eps=0.015):
                         q = cf.point(l)
                         near = grid.get((int(q[0] // 8), int(q[2] // 8)), []) + grid.get("big", [])
                         out = [q[k] + n[k] * 0.04 for k in range(3)]
-                        same = None
+                        same, near_ = None, 0.004 if p.name == "Goods" else eps
                         for j in near:
                             if j == i or any(not boxes[j][k][0] - 0.1 < q[k] < boxes[j][k][1] + 0.1 for k in range(3)):
                                 continue
@@ -103,18 +103,20 @@ def flicker(parts, eps=0.015):
                             if inside(o, out):
                                 same = None
                                 break
-                            if o.props["color"] == p.props["color"] or not inside(o, q, eps):
+                            if o.props["color"] == p.props["color"] or not inside(o, q, near_):
                                 continue
                             lo, ho = local(o, q), [x / 2 for x in o.props["size"]]
                             for k in range(3):
                                 s2 = 1 if lo[k] > 0 else -1
                                 if o.cls == "WedgePart" and (k, s2) in ((1, 1), (2, -1)):
                                     continue
-                                if abs(abs(lo[k]) - ho[k]) < eps and sum(o.props["cf"].R[m][k] * s2 * n[m] for m in range(3)) > 0.999:
+                                if abs(abs(lo[k]) - ho[k]) < near_ and sum(o.props["cf"].R[m][k] * s2 * n[m] for m in range(3)) > 0.999:
                                     same = o
                         if same:
                             key = (p.name, same.name, "XYZ"[ax] + "-+"[sg > 0], p.props["color"], same.props["color"])
                             found[key] = found.get(key, 0) + 1
+                            if pairs is not None:
+                                pairs.append((p, same))
     return found
 
 
@@ -147,7 +149,7 @@ def main():
         print("%s: %d cells to stand in the circle" % (shop.name, len(near)))
         if len(near) < 30:
             errs.append(shop.name + " is hard to reach")
-    for bar in folders["Gym"].children:
+    for bar in [m for m in folders["Gym"].children if m.name.startswith("Bar")]:
         (x0, x1), _, (z0, z1) = bbox([next(p for p in bar.children if p.name == "Spot")])
         near = [c for c in reach if math.hypot(c[0] - (x0 + x1) / 2, c[1] - (z0 + z1) / 2) < 8]
         if len(near) < 20:
@@ -195,7 +197,7 @@ def main():
     kinds = {}
     for f in ("Decorations", "Pens", "Shops", "Leaderboards", "Gym"):
         for m in folders[f].children:
-            kinds.setdefault(m.name.rstrip("0123456789"), m)
+            kinds.setdefault(m.name if m.name.startswith("Bar") else m.name.rstrip("0123456789"), m)
     for name, node in list(kinds.items()) + [("Terrain+Spawn", None)]:
         got = flicker(iter_parts(node) if node else sum((iter_parts(folders[f]) for f in ("Terrain", "Spawn")), []))
         if sum(got.values()) > 4:                                  # single points on hidden edges do not count

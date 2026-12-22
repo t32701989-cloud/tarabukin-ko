@@ -1,7 +1,7 @@
 -- GameServer: wild pets, catching with a rope and a bait, weapons, pull-up bars, pens and their income.
 -- The server moves everything as plain numbers: a wild pet is one invisible part with attributes, every client draws
 -- the model itself (PlayClient). Clients only send wishes through the RemoteEvent Play:
---   "cast", position   "tap"   "cancel"   "hit", position   "bar", number   "rep"   "off"   "home"
+--   "cast", position   "tap"   "cancel"   "hit", position   "bar", number   "rep"   "off"   "home"   "go"
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -13,7 +13,7 @@ local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
 local Data = require(ServerScriptService:WaitForChild("PlayerData"))
 
 local STEP = 0.1
-local SIDE = 34                  -- pets keep away from the walls (the pathway is 42 wide on each side)
+local ROAM = Config.Glades.radius - 3          -- pets walk inside the shining edge of their glade
 local CATCH = Config.Catch
 local random = Random.new()
 
@@ -78,14 +78,32 @@ local function roll(world)
 	for i, rarity in ipairs(Config.Rarity) do
 		n = n - rarity.chance
 		if n <= 0 then
-			return Config.petsOfWorld[world][i]
+			local same = {}
+			for _, pet in ipairs(Config.petsOfWorld[world]) do
+				if pet.rarity == i then
+					table.insert(same, pet)
+				end
+			end
+			return same[random:NextInteger(1, #same)]
 		end
 	end
 	return Config.petsOfWorld[world][1]
 end
 
-local function spotIn(world)
-	return Vector3.new(random:NextNumber(-SIDE, SIDE), world.floorY, random:NextNumber(world.startZ + 14, world.endZ - 14))
+local function centerOf(world, glade)
+	return Vector3.new(0, world.floorY, world.startZ + Config.Glades.centers[glade])
+end
+
+local function spotIn(world, glade)
+	local angle, far = random:NextNumber(0, math.pi * 2), ROAM * math.sqrt(random:NextNumber())
+	return centerOf(world, glade) + Vector3.new(math.sin(angle) * far, 0, math.cos(angle) * far)
+end
+
+-- the nearest place inside the glade of this pet
+local function inside(w, position)
+	local center = centerOf(w.world, w.glade)
+	local d = flat(position - center)
+	return center + (d.Magnitude > ROAM and d.Unit * ROAM or d)
 end
 
 local function setState(w, state)
@@ -100,12 +118,12 @@ local function setEnergy(w, value)
 	w.part:SetAttribute("Energy", value)
 end
 
-local function addWild(world)
+local function addWild(world, glade)
 	local pet = roll(world.id)
-	local position = spotIn(world)
+	local position = spotIn(world, glade)
 	local part = invisible(pet.name, position)
 	local w = {
-		part = part, pet = pet, world = world, position = position, goal = nil, waitUntil = os.clock() + random:NextNumber(0, 4),
+		part = part, pet = pet, world = world, glade = glade, position = position, goal = nil, waitUntil = os.clock() + random:NextNumber(0, 4),
 		energy = 1, hitAt = 0, dieAt = os.clock() + between(Config.PetLife), line = nil,
 	}
 	part:SetAttribute("Pet", pet.index)
@@ -121,7 +139,7 @@ local function removeWild(w, again)
 	if i then
 		table.remove(wild, i)
 		w.part:Destroy()
-		task.delay(again, addWild, w.world)
+		task.delay(again, addWild, w.world, w.glade)
 	end
 end
 
@@ -151,7 +169,7 @@ local function scare(w, from)
 	away = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
 	local to = w.position + away * 20
 	w.waitUntil = 0
-	w.goal = Vector3.new(math.clamp(to.X, -SIDE, SIDE), w.world.floorY, math.clamp(to.Z, w.world.startZ + 8, w.world.endZ - 8))
+	w.goal = inside(w, to)
 	w.fast = true
 end
 
@@ -176,8 +194,7 @@ local function stepWild(w, now)
 			w.waitUntil = now + random:NextNumber(1.5, 5)
 		end
 	elseif now >= w.waitUntil then
-		local to = w.position + Vector3.new(random:NextNumber(-24, 24), 0, random:NextNumber(-24, 24))
-		w.goal = Vector3.new(math.clamp(to.X, -SIDE, SIDE), w.world.floorY, math.clamp(to.Z, w.world.startZ + 14, w.world.endZ - 14))
+		w.goal = inside(w, w.position + Vector3.new(random:NextNumber(-20, 20), 0, random:NextNumber(-20, 20)))
 	end
 end
 
@@ -323,6 +340,10 @@ local function stepReel(line, root, now)
 		if Data.get(player) and Data.addPet(player, pet) then
 			removeWild(w, between({ 4, 8 }))
 			Play:FireClient(player, "caught", pet.index)
+			local finished = Data.caught(player, pet)
+			if finished then
+				Play:FireClient(player, "finished", finished)
+			end
 		else
 			release(w)
 			Play:FireClient(player, "penFull")
@@ -347,7 +368,12 @@ end
 -- ------------------------------------------------------------------ wishes of the players
 
 local wishes = {}
-local waits = { cast = 0.5, tap = CATCH.tapWait, cancel = 0.2, hit = 0, bar = 0.4, rep = Config.RepWait, off = 0.2, home = 2 }
+local waits = { cast = 0.5, tap = CATCH.tapWait, cancel = 0.2, hit = 0, bar = 0.4, rep = Config.RepWait, off = 0.2, home = 2, go = 2 }
+
+-- the last world this player may enter
+local function openWorld(player)
+	return math.min(player:GetAttribute("World") or 1, #MapConfig.Worlds)
+end
 
 local function heldTool(player)
 	return player.Character and player.Character:FindFirstChildOfClass("Tool")
@@ -375,6 +401,10 @@ function wishes.cast(player, state, root, target)
 	local world = MapConfig.worldAt(at)
 	if not world or not MapConfig.worldAt(root.Position) then
 		Play:FireClient(player, "notHere")
+		return
+	end
+	if world.id > openWorld(player) then
+		Play:FireClient(player, "locked", world.id)
 		return
 	end
 	local position = Vector3.new(math.clamp(at.X, -38, 38), world.floorY, at.Z)
@@ -539,6 +569,37 @@ function wishes.home(player, state, root)
 	player.Character:PivotTo(CFrame.lookAt(at, look) + Vector3.new(0, 4, 0))
 end
 
+-- to the entrance of the world with the quest
+function wishes.go(player, state)
+	if state.training then
+		return
+	end
+	if lines[player] then
+		endLine(lines[player])
+	end
+	local world = MapConfig.Worlds[openWorld(player)]
+	local at = Vector3.new(0, world.floorY + 4, world.startZ + 10)
+	player.Character:PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, 1)))
+end
+
+-- the barrier is opened by every client for itself, so the server looks too: nobody walks into a closed world
+local function guard(player, root)
+	if not Data.get(player) then
+		return
+	end
+	local open = openWorld(player)
+	local closed = MapConfig.Worlds[open + 1]
+	if closed and root.Position.Z > closed.startZ + 4 then
+		if lines[player] then
+			endLine(lines[player])
+		end
+		local world = MapConfig.Worlds[open]
+		local at = Vector3.new(math.clamp(root.Position.X, -30, 30), world.floorY + 4, world.endZ - 14)
+		player.Character:PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, 1)))
+		Play:FireClient(player, "locked", open + 1)
+	end
+end
+
 Play.OnServerEvent:Connect(function(player, name, what)
 	local wish = type(name) == "string" and wishes[name]
 	local state = states[player]
@@ -628,8 +689,10 @@ end
 -- ------------------------------------------------------------------ the clock of the game
 
 for _, world in ipairs(MapConfig.Worlds) do
-	for _ = 1, Config.PetsInWorld do
-		addWild(world)
+	for glade = 1, #Config.Glades.centers do
+		for _ = 1, Config.PetsInGlade do
+			addWild(world, glade)
+		end
 	end
 end
 
@@ -639,6 +702,7 @@ local function step()
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root = rootOf(player)
 		if root then
+			guard(player, root)
 			local id = math.floor(root.Position.Z / MapConfig.WORLD_LEN) + 1
 			busy[id - 1], busy[id], busy[id + 1] = true, true, true
 		end

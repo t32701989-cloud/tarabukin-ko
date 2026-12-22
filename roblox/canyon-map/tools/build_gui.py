@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GUI = os.path.join(ROOT, "gui")
 GAME = os.path.join(ROOT, "game")
-MODULES = ("Config", "PetData", "PetModel", "PlayHud", "ShopWindow")
+MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "ZoneView")
 
 # one line for the Command Bar after "Insert from File" of GameGui.rbxmx
 INSTALL = (
@@ -39,10 +39,10 @@ INSTALL = (
 INSTALL_SPAWN = (
     'local box, map = workspace.FarmSpawn_Install, workspace.CanyonMap local farm = box["00_FarmSpawn"] '
     'local shift = Vector3.new(%s) - farm.Spawn.SpawnLocation.Position '
-    'for _, part in {farm, box.StartWall} do for _, p in part:GetDescendants() do if p:IsA("BasePart") then p.CFrame = p.CFrame + shift end end end '
+    'for _, part in {farm, box.StartWall, box.CatchZones} do for _, p in part:GetDescendants() do if p:IsA("BasePart") then p.CFrame = p.CFrame + shift end end end '
     'for _, p in map.StripCaps:GetChildren() do if p:IsA("BasePart") and p.Position.Z < 10 then p:Destroy() end end '
-    'for _, name in {"Spawn", "00_FarmSpawn"} do local old = map:FindFirstChild(name) if old then old:Destroy() end end '
-    'for _, p in box.StartWall:GetChildren() do p.Parent = map.StripCaps end farm.Parent = map box.StartWall:Destroy() '
+    'for _, name in {"Spawn", "00_FarmSpawn", "CatchZones"} do local old = map:FindFirstChild(name) if old then old:Destroy() end end '
+    'for _, p in box.StartWall:GetChildren() do p.Parent = map.StripCaps end farm.Parent = map box.CatchZones.Parent = map box.StartWall:Destroy() '
     'for _, place in box:GetChildren() do '
     'local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) '
     'for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end '
@@ -125,7 +125,7 @@ def tool(x, weapon):
 
     def part(cls, name, size, cf, color, extra="", children=""):
         return x.item(cls, name, children, extra=flags + smooth + frame("CFrame", cf) + '<Color3uint8 name="Color3uint8">%s</Color3uint8>' % rbx._c3u8(color)
-                      + '<token name="Material">272</token><Vector3 name="size"><X>%.4f</X><Y>%.4f</Y><Z>%.4f</Z></Vector3>' % tuple(size) + extra)
+                      + '<token name="Material">%d</token>' % (288 if name == "Glow" else 272) + '<Vector3 name="size"><X>%.4f</X><Y>%.4f</Y><Z>%.4f</Z></Vector3>' % tuple(size) + extra)
 
     out = part("Part", "Handle", (0.3, 0.9, 0.3), rbx.CF(), (120, 80, 50), '<float name="Transparency">1</float><token name="shape">1</token>')
     handle = "GUI%05d" % x.n

@@ -1,6 +1,7 @@
 -- PlayClient: draws the game for this player and sends wishes to the server.
 --   * wild pets and pets in the pens are models made here (PetModel); the server only moves invisible parts
 --   * the rope is a chain of thin parts between the hand and the bait or the pet
+--   * barriers between the worlds and boards with pets are in ZoneView
 --   * clicks with the rope throw the bait and pull, clicks with a weapon hit
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,13 +12,13 @@ local Workspace = game:GetService("Workspace")
 local Shop = ReplicatedStorage:WaitForChild("Shop")
 local Config = require(Shop:WaitForChild("Config"))
 local PetModel = require(Shop:WaitForChild("PetModel"))
+local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
 local Items = Shop:WaitForChild("Items")
 local Play = Shop:WaitForChild("Play")
 local Gui = ReplicatedStorage:WaitForChild("GameGui")
 local Kit = require(Gui:WaitForChild("Kit"))
 local Look = require(Gui:WaitForChild("Config"))
 local NumberFormat = require(Gui:WaitForChild("NumberFormat"))
-local StatSource = require(Gui:WaitForChild("Controllers"):WaitForChild("StatSource"))
 
 local T = Config.Text
 local short = NumberFormat.short
@@ -425,7 +426,12 @@ local hud = require(Shop:WaitForChild("PlayHud")).create(hudGui, {
 	cancel = function() Play:FireServer("cancel") end,
 	leave = function() Play:FireServer("off") end,
 	home = function() Play:FireServer("home") end,
+	go = function() Play:FireServer("go") end,
 })
+local zoneView = nil
+task.spawn(function()
+	zoneView = require(Shop:WaitForChild("ZoneView")).create(gui)
+end)
 
 local function use(tool)
 	if player:GetAttribute("Training") then
@@ -505,6 +511,11 @@ local messages = {
 		local pet = Config.Pets[index]
 		return string.format(T.caught, pet.name, Config.income(pet, short))
 	end,
+	finished = function(world)
+		local quest = Config.Quests[world]
+		return Config.Quests[world + 1] and string.format(T.worldOpen, world + 1, short(quest.reward)) or T.allDone .. " +$" .. short(quest.reward)
+	end,
+	locked = function(world) return string.format(T.locked, world) end,
 	tooStrong = function(index, pullNow, need) return string.format(T.tooStrong, Config.Pets[index].name, short(need), short(pullNow)) end,
 	escaped = function(index) return index and string.format(T.escaped, Config.Pets[index].name) or T.noBite end,
 	noBite = function() return T.noBite end,
@@ -526,11 +537,6 @@ end)
 
 -- ------------------------------------------------------------------ every frame
 
-local strength = 0
-StatSource.watch(player, "Strength", function(v)
-	strength = v or 0
-end)
-
 local waitedLine, waitedState, waitedFrom = nil, nil, 0
 local function showHud(now)
 	local character = player.Character
@@ -550,7 +556,8 @@ local function showHud(now)
 		}
 	end
 	hud.show({
-		place = root and root.Position.Z > 0 and "world" or "base", strength = strength, training = player:GetAttribute("Training"),
+		place = root and root.Position.Z > 0 and "world" or "base", here = root and math.floor(root.Position.Z / MapConfig.WORLD_LEN) + 1 or 0,
+		world = player:GetAttribute("World") or 1, quest = player:GetAttribute("Quest") or 0, training = player:GetAttribute("Training"),
 		rope = tool ~= nil and tool.Name == player:GetAttribute("Rope"), line = line,
 	})
 end
@@ -569,5 +576,8 @@ RunService.RenderStepped:Connect(function(dt)
 	if now >= hudAt then
 		hudAt = now + 0.1
 		showHud(now)
+		if zoneView then
+			zoneView.step(eye)
+		end
 	end
 end)

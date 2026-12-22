@@ -18,7 +18,9 @@ local StatSource = require(Gui.Controllers:WaitForChild("StatSource"))
 
 local T = Config.Text
 local I = Look.Item
-local CELL_W, CELL_H, GAP = 128, 194, 10
+local CELL_W, CELL_H, GAP = 128, 204, 10
+local BANNER = 46                -- line with the hint of the stall; small screens do not show it
+local YELLOW, RED = Color3.fromRGB(255, 226, 120), Color3.fromRGB(255, 142, 130)
 local GRAY = Color3.fromRGB(104, 112, 134)
 local TAKE = Color3.fromRGB(70, 146, 246)
 local SELL = Color3.fromRGB(246, 160, 52)
@@ -37,6 +39,21 @@ function ShopWindow.create(gui)
 	local balance = ItemStyle.text(window.header, {
 		Name = "Balance", Text = "", TextSize = 15, TextColor3 = Color3.fromRGB(124, 232, 150), AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -58, 0, 0), Size = UDim2.new(0, 150, 1, 0), TextXAlignment = Enum.TextXAlignment.Right,
+	})
+
+	-- the color of the stall: a strip under the title and a line with a hint and the picture of the best goods
+	local strip = Kit.make("Frame", { Name = "Strip", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 4) }, window.header)
+	local banner = Kit.make("Frame", { Name = "Banner", Position = UDim2.fromOffset(17, 10), Size = UDim2.new(1, -34, 0, BANNER - 8) }, body)
+	Kit.corner(banner, 11)
+	Kit.stroke(banner, 0, I.Outline, 2)
+	local bannerColor = ItemStyle.gradient(banner, GRAY, GRAY)
+	local hint = ItemStyle.text(banner, {
+		Name = "Hint", Text = "", TextSize = 14, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -112, 1, 0),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	local counter = ItemStyle.text(banner, {
+		Name = "Count", Text = "", TextSize = 15, TextColor3 = YELLOW, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0), Size = UDim2.new(0, 84, 1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right,
 	})
 
 	local grid = Kit.make("ScrollingFrame", {
@@ -122,7 +139,7 @@ function ShopWindow.create(gui)
 			local tool = Shop.Items:FindFirstChild(item.name)
 			local owned = has(item.name)
 			if tool and (mode == "buy" or owned) then
-				local entry = { key = item.name, what = item.name, name = item.name, tool = tool, info = info(item), owned = owned }
+				local entry = { key = item.name, what = item.name, name = item.name, tool = tool, info = info(item), owned = owned, order = item.order }
 				entry.price = mode == "buy" and item.price or Config.sellPrice(item)
 				entry.free = item.price == 0
 				if owned and item.kind ~= "weapon" then
@@ -140,7 +157,15 @@ function ShopWindow.create(gui)
 		Kit.corner(frame, 13)
 		local color = ItemStyle.gradient(frame, I.Top, I.Bottom)
 		color.Color = ItemStyle.cellColors(ItemStyle.accent(tool))
-		Kit.stroke(frame, 0, I.Outline, 2)
+		local edge = Kit.stroke(frame, 0, I.Outline, 2)
+		local accent = ItemStyle.accent(tool)
+		for i, d in ipairs({ 84, 64 }) do                      -- soft light behind the picture
+			local light = Kit.make("Frame", {
+				Name = "Light", BackgroundColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.35 * i), BackgroundTransparency = 0.76, AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0, 46), Size = UDim2.fromOffset(d, d),
+			}, frame)
+			Kit.corner(light, d / 2)
+		end
 		local box = Kit.make("Frame", {
 			Name = "IconBox", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(78, 78),
 		}, frame)
@@ -153,8 +178,20 @@ function ShopWindow.create(gui)
 			Name = "Info", Text = entry.info, TextSize = 11, TextColor3 = Color3.fromRGB(206, 214, 236), Position = UDim2.fromOffset(2, 102),
 			Size = UDim2.new(1, -4, 0, 14), TextXAlignment = Enum.TextXAlignment.Center,
 		})
-		local price = ItemStyle.text(frame, {
-			Name = "Price", Text = "", TextSize = 16, Position = UDim2.fromOffset(5, 118), Size = UDim2.new(1, -10, 0, 20),
+		if entry.order then
+			local plate, number = ItemStyle.badge(frame, UDim2.fromOffset(6, 6))
+			plate.Size = UDim2.fromOffset(22, 20)
+			number.Text = tostring(entry.order)
+			number.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.45)
+		end
+		local check = ItemStyle.check(frame, UDim2.new(1, -6, 0, 6))
+		local pill = Kit.make("Frame", {
+			Name = "Pill", BackgroundColor3 = I.Outline, BackgroundTransparency = 0.45, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 120),
+			Size = UDim2.new(1, -22, 0, 24),
+		}, frame)
+		Kit.corner(pill, 12)
+		local price = ItemStyle.text(pill, {
+			Name = "Price", Text = "", TextSize = 16, Size = UDim2.fromScale(1, 1),
 			TextXAlignment = Enum.TextXAlignment.Center,
 		})
 		local button = ItemStyle.button(frame, {
@@ -164,7 +201,7 @@ function ShopWindow.create(gui)
 				act(entry.what)
 			end,
 		})
-		return { frame = frame, price = price, button = button }
+		return { frame = frame, price = price, button = button, check = check, edge = edge }
 	end
 
 	update = function()
@@ -183,7 +220,10 @@ function ShopWindow.create(gui)
 			end
 			c.frame.LayoutOrder = i
 			c.price.Text = entry.free and T.free or (mode == "buy" and "$" or "+$") .. NumberFormat.short(entry.price)
-			c.price.TextColor3 = Color3.fromRGB(255, 226, 120)
+			c.price.TextColor3 = mode == "buy" and not entry.owned and money < entry.price and RED or YELLOW
+			local mine = entry.chosen or mode == "buy" and entry.owned and entry.chosen == nil
+			c.check.Visible = mine == true
+			c.edge.Color = entry.chosen and I.Equip or I.Outline
 			local text, color = T.sell, SELL
 			if mode == "buy" then
 				if entry.chosen then
@@ -207,6 +247,11 @@ function ShopWindow.create(gui)
 				cards[key] = nil
 			end
 		end
+		local bought = 0
+		for _, entry in ipairs(list) do
+			bought = bought + (entry.owned and 1 or 0)
+		end
+		counter.Text = mode == "buy" and bought .. " / " .. #list or mode == "sellPet" and #list .. " / " .. Config.PenPlaces or tostring(#list)
 		empty.Visible = #list == 0
 		grid.Visible = #list > 0
 		emptyTitle.Text = mode == "sellPet" and T.noPets or T.noWeapons
@@ -224,6 +269,9 @@ function ShopWindow.create(gui)
 		end
 		mode, kind = stall.mode, stall.kind
 		window.title.Text = stall.title
+		hint.Text = stall.hint
+		strip.BackgroundColor3 = stall.color
+		bannerColor.Color = ColorSequence.new(stall.color:Lerp(Color3.new(1, 1, 1), 0.12), stall.color:Lerp(Color3.new(0, 0, 0), 0.28))
 		window.open()
 		update()
 	end
@@ -245,11 +293,16 @@ function ShopWindow.create(gui)
 	end)
 	Layout.bind(function(info)
 		local w = math.min(456, info.width / info.scale - 16)
-		local h = math.min(454, info.height / info.scale - 14)
+		local h = math.min(510, info.height / info.scale - 14)
 		window.layout(w, h, info.scale)
-		grid.Size = UDim2.fromOffset(w - 24, h - 52 - 16)
+		banner.Visible = h > 430
+		local top = banner.Visible and BANNER or 0
+		grid.Position = UDim2.fromOffset(12, 8 + top)
+		grid.Size = UDim2.fromOffset(w - 24, h - 52 - 16 - top)
 		local narrow = w < 430
 		moneyText = narrow and T.moneyShort or T.money
+		hint.TextSize = narrow and 11 or 14
+		hint.Size = UDim2.new(1, narrow and -72 or -112, 1, 0)
 		balance.Size = UDim2.new(0, narrow and 76 or 150, 1, 0)
 		window.title.Size = UDim2.new(1, narrow and -190 or -264, 1, 0)
 		window.title.TextSize = narrow and 15 or 19

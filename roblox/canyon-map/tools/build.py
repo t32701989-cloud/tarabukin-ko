@@ -14,6 +14,7 @@ from terrain import (BLOCK, WORLD_COUNT, WORLD_LEN, FIELDS, FIELD_LEN, PATH_HALF
 from themes import WORLDS
 from deco import build_deco
 from farm import build_farm
+from zones import build_zones
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -226,6 +227,7 @@ def write_farm_model(path, ids):
     entrance.name = "StartWall"
     box.add(farm)
     box.add(entrance)
+    box.add(build_zones())
     buf = ['<roblox xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="4">\n']
     write_node(box, buf)
     buf.append("</roblox>\n")
@@ -249,6 +251,7 @@ def main():
     caps.children = entrance.children + caps.children[first_end:]
     canyon.add(caps)
     canyon.add(farm)
+    canyon.add(build_zones())
     write_farm_model(os.path.join(ROOT, "FarmSpawn.rbxmx"), ids)
 
     cfg = Node("ModuleScript", "MapConfig", source=map_config(ids))
