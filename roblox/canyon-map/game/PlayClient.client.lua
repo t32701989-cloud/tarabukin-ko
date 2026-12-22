@@ -157,6 +157,28 @@ local function drawWild(eye, now, dt)
 	end
 end
 
+-- "+$12" that flies up from a pet in the pen every second
+local GAIN_COLOR = { Money = Color3.fromRGB(120, 255, 40), Strength = Color3.fromRGB(150, 196, 255) }
+local function gain(view)
+	local g = view.gain
+	if not g then
+		local board = make("BillboardGui", { Name = "Gain", Size = UDim2.fromScale(5, 1.5), MaxDistance = 85, LightInfluence = 0, Adornee = view.root }, view.model)
+		local label = make("TextLabel", {
+			Name = "Label", Text = (view.pet.gives == "Money" and "+$" or "+") .. short(view.pet.income), TextColor3 = GAIN_COLOR[view.pet.gives], Font = Look.Font.Heavy,
+			TextScaled = true, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+		}, board)
+		g = { board = board, label = label, ink = make("UIStroke", { Color = Look.Colors.Ink, Thickness = 2 }, label) }
+		view.gain = g
+	end
+	local height = (view.model:GetAttribute("Height") or 4) * 0.6
+	local x = (math.random() - 0.5) * 3
+	g.board.StudsOffsetWorldSpace = Vector3.new(x, height, 0)
+	g.label.TextTransparency, g.ink.Transparency = 0, 0
+	Kit.tween(g.board, 0.9, { StudsOffsetWorldSpace = Vector3.new(x, height + 2.6, 0) })
+	Kit.tween(g.label, 0.9, { TextTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	Kit.tween(g.ink, 0.9, { Transparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+end
+
 local penViews = {}              -- Folder in player.Pets -> view
 local places = {}                -- "pen_slot" -> { position, look }
 
@@ -197,6 +219,13 @@ local function drawPens(eye, now, dt)
 						view.goal = spot.position
 						view.facing = Vector3.new(-spot.side, 0, 0)
 						penViews[object] = view
+					end
+					if now >= (view.nextGain or 0) then
+						view.nextGain = now + 1
+						if view.shown and (view.position - eye).Magnitude < 85 then
+							gain(view)
+						end
+						view.shown = true
 					end
 					if now >= view.nextWalk then               -- small walks around its own place
 						view.nextWalk = now + 2 + math.random() * 5
@@ -428,6 +457,41 @@ local hud = require(Shop:WaitForChild("PlayHud")).create(hudGui, {
 	home = function() Play:FireServer("home") end,
 	go = function() Play:FireServer("go") end,
 })
+
+-- the big buttons, the windows behind them and texts next to the numbers
+local windowsGui = gui:WaitForChild("GameWindows")
+local indexWindow = require(Shop:WaitForChild("IndexWindow")).create(windowsGui)
+local petsWindow = require(Shop:WaitForChild("PetsWindow")).create(windowsGui)
+local side = require(Shop:WaitForChild("SideButtons")).start(hudGui, {
+	shop = function() Play:FireServer("shop") end,
+	index = indexWindow.toggle,
+	pets = petsWindow.toggle,
+})
+local StatsPanel = require(Gui:WaitForChild("Components"):WaitForChild("StatsPanel"))
+StatsPanel.setPlus("Strength", function() Play:FireServer("gym") end)
+
+local function showRope()                                 -- the rope adds its power to the strength
+	local rope = Config.find(player:GetAttribute("Rope"))
+	StatsPanel.setExtra("Strength", rope and string.format(T.ropeExtra, short(rope.power)) or "")
+end
+local function showAlert()                                -- is there money for something new
+	local money, gear = player:GetAttribute("Money") or 0, "|" .. (player:GetAttribute("Gear") or "") .. "|"
+	for _, list in pairs(Config.Goods) do
+		for _, item in ipairs(list) do
+			if item.price > 0 and item.price <= money and not string.find(gear, "|" .. item.name .. "|", 1, true) then
+				side.setAlert(true)
+				return
+			end
+		end
+	end
+	side.setAlert(false)
+end
+player:GetAttributeChangedSignal("Rope"):Connect(showRope)
+player:GetAttributeChangedSignal("Money"):Connect(showAlert)
+player:GetAttributeChangedSignal("Gear"):Connect(showAlert)
+showRope()
+showAlert()
+
 local zoneView = nil
 task.spawn(function()
 	zoneView = require(Shop:WaitForChild("ZoneView")).create(gui)

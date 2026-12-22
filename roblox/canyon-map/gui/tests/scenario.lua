@@ -56,6 +56,9 @@ local function shot(name, note)
 	if SHOTS then print("DUMP " .. name .. "\t" .. (note or "") .. "\t" .. M.screen.w .. "\t" .. M.screen.h .. "\t" .. tostring(M.touch) .. "\t" .. M.dump()) end
 end
 local function hud() return M.playerGui.GameHud end
+local function text_(o) return M.get(o, "Text") end
+local function topbar() return M.playerGui.GameTopBar.TopBar end
+local function stat(name) return text_(hud().Stats[name].Line.Value) end
 local function win(name) return M.playerGui.GameWindows[name] end
 local function text(o) return M.get(o, "Text") end
 
@@ -71,51 +74,47 @@ local SCENARIO = {}
 -- every button on a computer
 function SCENARIO.desktop()
 	start(1280, 720, false, 20, nil)
-	local bar, stats, hot = hud().TopBar, hud().Stats, hud().Hotbar
+	local bar, stats, hot = topbar(), hud().Stats, hud().Hotbar
 	eq(M.core.Backpack, false, "standard backpack bar is off")
-	eq(text(stats.Coins.Panel.Value), "0", "coins start at 0")
+	eq(stat("Money"), "$0", "money starts at 0") eq(M.player:GetAttribute("Coins"), 0, "server made Coins") eq(stats:FindFirstChild("Coins"), nil, "coins are only in the menu")
 	eq(M.player:GetAttribute("Strength"), 0, "server made Strength")
 	shot("pc_start", "Старт: предметов ещё нет, числа 0")
 
 	-- numbers move smoothly to the new value
 	M.player:SetAttribute("Coins", 12345)
+	M.player:SetAttribute("Money", 12345)
 	M.step(0.1)
-	local middle = text(stats.Coins.Panel.Value)
+	local middle = stat("Money")
 	M.step(0.6)
-	ok(middle ~= "0" and middle ~= "12.3K", "smooth transition, got " .. middle)
-	eq(text(stats.Coins.Panel.Value), "12.3K", "coins short")
+	ok(middle ~= "$0" and middle ~= "$12.3K", "smooth transition, got " .. middle)
+	eq(stat("Money"), "$12.3K", "money short") eq(text(stats.Money.Line.Extra), "+$12.3K", "what was added")
 	M.player:SetAttribute("Strength", 987)
 	M.player:SetAttribute("Money", 4500000)
 	M.step(0.6)
-	eq(text(stats.Money.Panel.Value), "4.5M", "money short")
-	M.click(stats.Details.Button)
-	eq(text(stats.Coins.Panel.Value), "12 345", "exact number")
-	shot("pc_details", "Точные числа по стрелке")
-	M.click(stats.Details.Button)
-	eq(text(stats.Coins.Panel.Value), "12.3K", "short again")
-
-	-- chat
-	eq(M.chatWindow.Enabled, true, "chat open on a computer")
-	M.click(bar.Main.Panel.Buttons.Chat.Button)
-	eq(M.chatWindow.Enabled, false, "chat closed")
-	eq(M.chatInput.Enabled, false, "chat input closed")
-	M.click(bar.Main.Panel.Buttons.Chat.Button)
-	eq(M.chatWindow.Enabled, true, "chat opened again")
+	eq(stat("Money"), "$4.5M", "money short") eq(stat("Strength"), "987", "strength")
+	M.step(3) eq(text(stats.Money.Line.Extra), "", "the green text goes away")
+	M.player:SetAttribute("Money", 4400000) M.step(0.6) eq(text(stats.Money.Line.Extra), "", "nothing green when money is spent") eq(stat("Money"), "$4.4M", "less money")
+	eq(M.chatWindow.Enabled, true, "the chat of Roblox is left on")
 
 	-- friends
-	M.click(bar.Main.Panel.Buttons.Friends.Button)
+	M.click(bar.Settings.Button)
+	local links = win("Settings").Panel.Body.List.Links
+	M.click(links.Friends.Button)
 	M.step(0.4)
 	eq(win("Toast").Visible, true, "message when invites do not work")
 	eq(M.invites, 0, "no invite window")
 	M.canInvite = true
-	M.click(bar.Main.Panel.Buttons.Friends.Button)
+	M.click(links.Friends.Button)
 	M.step(0.4)
 	eq(M.invites, 1, "invite window")
 	M.step(4)
 	eq(win("Toast").Visible, false, "message is gone")
+	M.click(links.Menu.Button)
+	eq(win("Menu").Visible, true, "menu from the settings") eq(win("Settings").Visible, false, "one window")
+	M.click(win("Menu").Panel.Header.Close.Button)
 
 	-- empty inventory
-	M.click(bar.Bag.Panel.Buttons.Backpack.Button)
+	M.click(bar.Backpack.Button)
 	eq(win("Inventory").Visible, true, "inventory opens")
 	eq(win("Inventory").Panel.Body.Empty.Visible, true, "empty state")
 	shot("pc_inventory_empty", "Пустой рюкзак")
@@ -126,20 +125,18 @@ function SCENARIO.desktop()
 	-- weapons appear
 	for _, t in ipairs(ITEMS) do M.tool(t[1], t[2], t[3]) end
 	M.step(0.4)
-	local count = bar.Bag.Panel.Buttons.Backpack.Count
-	eq(text(count.TextLabel), "7", "count on the backpack")
 	M.key("One")
 	local character = M.player.Character
 	eq(character:FindFirstChildOfClass("Tool").Name, "Деревянный меч", "key 1 equips")
-	eq(hot.Equipped.Visible, true, "name above the bar")
+	eq(M.get(hot.Slot1.Button.UIStroke, "Transparency"), 0, "the slot is marked") eq(text(hot.Slot1.Button.ItemName), "Деревянный меч", "name in the slot")
 	shot("pc_hotbar", "Оружие в панели (тестовые предметы)")
 	M.key("Three")
 	eq(character:FindFirstChildOfClass("Tool").Name, "Молот", "key 3 switches")
 	M.key("Three")
 	eq(character:FindFirstChildOfClass("Tool"), nil, "key 3 again puts away")
-	M.click(hot.Panel.Slot2.Button)
+	M.click(hot.Slot2.Button)
 	eq(character:FindFirstChildOfClass("Tool").Name, "Нож", "click equips")
-	M.click(hot.Panel.Slot4.Button)
+	M.click(hot.Slot4.Button)
 	eq(character:FindFirstChildOfClass("Tool").Name, "Ящик", "click switches")
 	M.key("Five", true)
 	eq(character:FindFirstChildOfClass("Tool").Name, "Ящик", "keys do nothing while typing")
@@ -184,7 +181,7 @@ function SCENARIO.desktop()
 	ok(M.player.Character:FindFirstChildOfClass("Tool").Name ~= "Молот", "an item from the backpack takes the free slot")
 	for _, t in ipairs(M.player.Backpack:GetChildren()) do t:Destroy() end
 	M.step(0.2)
-	eq(#hot.Panel.Slot3.Button.IconBox:GetChildren(), 0, "slot of a removed item is empty")
+	eq(#hot.Slot3.Button.IconBox:GetChildren(), 0, "slot of a removed item is empty") eq(hot.Slot3.Visible, false, "and hidden")
 	-- respawn: slots stay
 	M.spawnCharacter(300, { ITEMS[1], ITEMS[2], ITEMS[3], ITEMS[4] })
 	M.step(0.5)
@@ -205,7 +202,7 @@ function SCENARIO.desktop()
 	eq(win("Menu").Visible, false, "menu closed by another window")
 	eq(win("Settings").Visible, true, "settings from the menu")
 	M.click(win("Settings").Panel.Header.Close.Button)
-	M.click(bar.Main.Panel.Buttons.Menu.Button)
+	M.key("M")
 	M.click(menu.Buttons.Backpack.Button)
 	eq(win("Inventory").Visible, true, "inventory from the menu")
 	eq(win("Dimmer").Visible, true, "dimmer stays")
@@ -228,21 +225,21 @@ function SCENARIO.desktop()
 
 	-- leaderstats have priority over attributes
 	local ls = M.create("Folder", "leaderstats")
-	local coins = M.create("IntValue", "Coins", ls)
+	local coins = M.create("IntValue", "Money", ls)
 	coins.Value = 77
 	ls.Parent = M.player
 	M.step(0.6)
-	eq(text(stats.Coins.Panel.Value), "77", "leaderstats used")
+	eq(stat("Money"), "$77", "leaderstats used")
 	coins.Value = 78
 	M.step(0.6)
-	eq(text(stats.Coins.Panel.Value), "78", "leaderstats update")
+	eq(stat("Money"), "$78", "leaderstats update")
 end
 
 -- settings: every control, saving, coming back
 function SCENARIO.settings()
 	start(1280, 720, false, 1700, nil)
 	local SoundService = game:GetService("SoundService")
-	local bar = hud().TopBar
+	local bar = topbar()
 	local song = M.create("Sound", "Song", SoundService)
 	local hit = M.create("Sound", "Hit", workspace)
 	M.step(0.1)
@@ -251,7 +248,7 @@ function SCENARIO.settings()
 	M.step(0.1)
 	eq(hit.SoundGroup, SoundService.SFX, "effect goes to SFX")
 	eq(music2.SoundGroup, SoundService.Music, "music goes to Music")
-	M.click(bar.Gear.Panel.Buttons.Settings.Button)
+	M.click(bar.Settings.Button)
 	local list = win("Settings").Panel.Body.List
 	eq(text(win("Settings").Panel.Body.Note), "Настройки сохраняются автоматически", "note")
 	local rows = {}
@@ -280,19 +277,19 @@ function SCENARIO.settings()
 
 	-- graphics; the player stands in world 8
 	eq(decorated(), "111111111111111", "high: everything visible")
-	M.click(rows[3].Segmented.Option1)
+	M.click(rows[3].Segmented.Option1.Button)
 	M.step(1)
 	eq(decorated(), "000000111000000", "low: worlds 7-9")
 	M.data[M.player.Character.HumanoidRootPart].p.Position = Vector3.new(0, 3, 20)
 	M.step(3)
 	eq(decorated(), "110000000000000", "low: follows the player")
-	M.click(rows[3].Segmented.Option2)
+	M.click(rows[3].Segmented.Option2.Button)
 	M.step(1)
 	eq(decorated(), "111100000000000", "medium")
-	M.click(rows[3].Segmented.Option3)
+	M.click(rows[3].Segmented.Option3.Button)
 	M.step(1)
 	eq(decorated(), "111111111111111", "high again")
-	M.click(rows[3].Segmented.Option2)
+	M.click(rows[3].Segmented.Option2.Button)
 
 	-- interface
 	M.click(rows[5].Switch)
@@ -302,11 +299,11 @@ function SCENARIO.settings()
 	M.click(rows[6].Switch)
 	M.click(rows[4].Switch)
 	eq(hud().Hotbar.Visible, false, "everything hidden")
-	eq(bar.Main.Visible, false, "buttons hidden")
-	eq(bar.Gear.Visible, true, "gear stays")
+	eq(bar.Backpack.Visible, false, "buttons hidden")
+	eq(bar.Settings.Visible, true, "gear stays")
 	M.click(win("Settings").Panel.Header.Close.Button)
 	shot("pc_hidden", "Интерфейс выключен: остаётся только шестерёнка")
-	M.click(bar.Gear.Panel.Buttons.Settings.Button)
+	M.click(bar.Settings.Button)
 	M.click(rows[4].Switch)
 	eq(hud().Hotbar.Visible, true, "everything back")
 	eq(hud().Stats.Visible, false, "stats still hidden")
@@ -345,7 +342,7 @@ end
 function SCENARIO.noStore()
 	M.storeDown = true
 	start(1280, 720, false, 20, nil)
-	M.click(hud().TopBar.Gear.Panel.Buttons.Settings.Button)
+	M.click(topbar().Settings.Button)
 	eq(text(win("Settings").Panel.Body.Note), "Сохранение недоступно: действует до выхода", "honest note")
 	M.leave() M.step(1)
 end
@@ -354,7 +351,7 @@ end
 function SCENARIO.slowStore()
 	M.storeDelay = 4
 	start(1280, 720, false, 20, nil, { music = 0.1, sfx = 0.2, graphics = 2, showInterface = true, showStats = true, showHotbar = true })
-	M.click(hud().TopBar.Gear.Panel.Buttons.Settings.Button)
+	M.click(topbar().Settings.Button)
 	local rows = {}
 	for _, r in ipairs(win("Settings").Panel.Body.List:GetChildren()) do if r.Name == "Row" then table.insert(rows, r) end end
 	M.click(rows[5].Switch)
@@ -369,22 +366,22 @@ local function touchTour(name, w, h)
 	start(w, h, true, 1000, { ITEMS[1], ITEMS[2], ITEMS[3] })
 	M.player:SetAttribute("Coins", 12345) M.player:SetAttribute("Money", 4500000) M.player:SetAttribute("Strength", 987)
 	M.step(0.6)
-	eq(M.chatWindow.Enabled, false, "chat closed on touch screens")
+	eq(M.core.ChatActive, false, "chat closed on touch screens")
 	local hot = hud().Hotbar
-	M.click(hot.Panel.Slot1.Button)
+	M.click(hot.Slot1.Button)
 	eq(M.player.Character:FindFirstChildOfClass("Tool").Name, "Деревянный меч", name .. ": tap equips")
-	eq(hot.Panel.Slot1.Button.Key.Visible, false, "no key hints")
+	eq(hot.Slot1.Button.Key.Visible, false, "no key hints")
 	shot(name .. "_hud", "HUD")
-	M.click(hud().TopBar.Bag.Panel.Buttons.Backpack.Button)
+	M.click(topbar().Backpack.Button)
 	M.click(win("Inventory").Panel.Body.Grid.Item2.Button)
 	shot(name .. "_inventory", "Рюкзак")
 	M.click(win("Inventory").Panel.Body.Details.Equip.Button)
 	eq(M.player.Character:FindFirstChildOfClass("Tool").Name, "Нож", name .. ": equip in the window")
 	M.click(win("Inventory").Panel.Header.Close.Button)
-	M.click(hud().TopBar.Main.Panel.Buttons.Menu.Button)
+	M.click(topbar().Settings.Button) M.click(win("Settings").Panel.Body.List.Links.Menu.Button)
 	shot(name .. "_menu", "Меню")
 	M.click(win("Menu").Panel.Body.Continue.Button)
-	M.click(hud().TopBar.Gear.Panel.Buttons.Settings.Button)
+	M.click(topbar().Settings.Button)
 	local list = win("Settings").Panel.Body.List
 	shot(name .. "_settings", "Настройки")
 	local b = M.box(list.Row.Slider.Track)
@@ -411,7 +408,7 @@ function SCENARIO.tablet() touchTour("tablet", 1024, 768) end
 -- the three real weapons on a computer: icons are made from the models
 function SCENARIO.weapons()
 	start(1280, 720, false, 20, { ITEMS[1], ITEMS[2], ITEMS[3] })
-	local hot = hud().Hotbar.Panel
+	local hot = hud().Hotbar
 	for i = 1, 3 do
 		local icon = hot["Slot" .. i].Button.IconBox:FindFirstChildOfClass("ViewportFrame")
 		ok(icon ~= nil and icon.CurrentCamera ~= nil, "icon " .. i .. " shows the model")
@@ -435,7 +432,7 @@ function SCENARIO.weapons()
 		shot("weapons_bag" .. i, "")
 		M.click(body.Details.Equip.Button)
 		eq(character:FindFirstChildOfClass("Tool") and character:FindFirstChildOfClass("Tool").Name, i < 3 and ITEMS[i][1] or ITEMS[3][1], "button")
-		eq(body.Grid["Item" .. i].Button.InHands.Visible, true, "mark of the item in the hands")
+		eq(body.Grid["Item" .. i].Button.Face.InHands.Visible, true, "mark of the item in the hands")
 	end
 	eq(body.Grid.Item1, before, "cards are not rebuilt when the weapon changes")
 	-- the parts of a Tool may come later than the Tool
@@ -499,7 +496,7 @@ local PLACES = {
 local Shop, Config, Data
 local function shopStart(w, h, touch, money, tools, z)
 	Shop = M.create("Folder", "Shop", ReplicatedStorage)
-	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "ZoneView" }) do module(Shop, name, SOURCES["shop/" .. name]) end
+	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView" }) do module(Shop, name, SOURCES["shop/" .. name]) end
 	Config = require(Shop.Config)
 	if TWEAK then TWEAK() end
 	local items = M.create("Folder", "Items", Shop)
@@ -575,7 +572,7 @@ local function shopCards()
 	table.sort(out, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
 	return out
 end
-local function cardText(i) return text(shopCards()[i].Act.Button.Face.Label) end
+local function cardText(i) return text(shopCards()[i].Face.Act.Button.Face.Label) end
 local function owned(name)
 	local n = 0
 	for _, box in ipairs({ M.player.Backpack, M.player.Character }) do for _, t in ipairs(box:GetChildren()) do n += t.Name == name and 1 or 0 end end
@@ -588,7 +585,7 @@ local function ask(...)
 	M.step(0.3)
 	return r[1], r[2]
 end
-local function toast() return text(win("Toast").Panel.TextLabel) end
+local function toast() return text(win("Toast").TextLabel) end
 
 function SCENARIO.shop()
 	local shops, boards = shopStart(1280, 720, false, nil, { ITEMS[1], ITEMS[2], ITEMS[3] })
@@ -599,25 +596,25 @@ function SCENARIO.shop()
 	eq(win("Shop").Visible, true, "opens inside the circle")
 	eq(text(win("Shop").Panel.Header.Title), "Магазин оружия", "title")
 	eq(#shopCards(), 10, "ten weapons")
-	eq(text(shopCards()[6].ItemName), "Дробовик", "the shotgun")
+	eq(text(shopCards()[6].Face.ItemName), "Дробовик", "the shotgun")
 	eq(cardText(1), "Купить", "enough for the first") eq(cardText(2), "Не хватает", "not enough for the second")
-	eq(text(win("Shop").Panel.Header.Balance), "Деньги: 250", "balance")
-	M.click(shopCards()[2].Act.Button) M.step(0.4)
+	eq(text(win("Shop").Panel.Header.Balance), "$250", "balance")
+	M.click(shopCards()[2].Face.Act.Button) M.step(0.4)
 	eq(money(), 250, "nothing is taken") eq(owned(GOODS[2]), 0, "nothing is given")
-	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	M.click(shopCards()[1].Face.Act.Button) M.step(0.4)
 	eq(money(), 170, "price is taken") eq(owned(GOODS[1]), 1, "knife is given") eq(cardText(1), "Куплено", "button of a bought knife")
-	eq(text(hud().Stats.Money.Panel.Value), "170", "money on the screen")
-	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	eq(stat("Money"), "$170", "money on the screen")
+	M.click(shopCards()[1].Face.Act.Button) M.step(0.4)
 	eq(money(), 170, "not sold twice") eq(owned(GOODS[1]), 1, "still one")
 	M.player:SetAttribute("Money", 40300) M.step(0.5)
 	eq(cardText(5), "Купить", "buttons follow the money")
-	M.click(shopCards()[5].Act.Button) M.step(0.4)
+	M.click(shopCards()[5].Face.Act.Button) M.step(0.4)
 	shot("pc_shop_buy", "Магазин оружия")
 	M.step(3)
 	ok(string.find(text(boards.Money.Rows.List.Label), "1.  Игрок  10.3K", 1, true), "leader board: " .. text(boards.Money.Rows.List.Label))
 	-- double click: one purchase
 	M.player:SetAttribute("Money", 2300)
-	local b = shopCards()[3].Act.Button
+	local b = shopCards()[3].Face.Act.Button
 	M.click(b) M.click(b) M.step(0.6)
 	eq(money(), 500, "double click pays once")
 	-- closing, the prompt opens again, walking away closes
@@ -635,9 +632,9 @@ function SCENARIO.shop()
 	go("SellWeapons")
 	eq(text(win("Shop").Panel.Header.Title), "Продать оружие", "title 2")
 	eq(#shopCards(), 3, "only bought weapons, no starter weapons")
-	eq(text(shopCards()[3].Pill.Price), "+$15K", "half of the price")
+	eq(text(shopCards()[3].Face.Price), "+$15K", "half of the price")
 	shot("pc_shop_sell", "Продажа оружия")
-	M.click(shopCards()[3].Act.Button) M.step(0.4)
+	M.click(shopCards()[3].Face.Act.Button) M.step(0.4)
 	eq(money(), 15500, "money for the knife") eq(owned(GOODS[5]), 0, "knife is gone") eq(#shopCards(), 2, "card is gone")
 
 	-- respawn: bought weapons and the rope come back, sold ones do not
@@ -652,17 +649,17 @@ function SCENARIO.shop_gear()
 	shopStart(1280, 720, false, 2000, nil)
 	go("RopeShop")
 	eq(text(win("Shop").Panel.Header.Title), "Магазин тросов", "title") eq(#shopCards(), 10, "ten ropes")
-	eq(cardText(1), "Выбрано", "the first rope is chosen") eq(text(shopCards()[1].Pill.Price), "Бесплатно", "free") eq(text(shopCards()[2].Info), "Сила +20", "strength of a rope")
-	M.click(shopCards()[3].Act.Button) M.step(0.4)
+	eq(cardText(1), "Выбрано", "the first rope is chosen") eq(text(shopCards()[1].Face.Price), "Бесплатно", "free") eq(text(shopCards()[2].Face.Info), "Сила +20", "strength of a rope")
+	M.click(shopCards()[3].Face.Act.Button) M.step(0.4)
 	eq(money(), 500, "paid") eq(M.player:GetAttribute("Rope"), "Морской канат", "chosen at once") eq(owned("Морской канат"), 1, "given") eq(owned("Бечёвка"), 0, "one rope at a time")
 	eq(cardText(1), "Выбрать", "the old one can be chosen") eq(cardText(3), "Выбрано", "button")
 	shot("pc_shop_ropes", "Магазин тросов")
-	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	M.click(shopCards()[1].Face.Act.Button) M.step(0.4)
 	eq(money(), 500, "choosing is free") eq(owned("Бечёвка"), 1, "back to the first") eq(owned("Морской канат"), 0, "put away")
 	eq(ask("buy", "Морковка"), false, "bait at the rope stall")
 	go("BaitShop")
-	eq(#shopCards(), 10, "ten baits") eq(text(shopCards()[2].Info), "Сила 27 · удача x1.3", "numbers of a bait")
-	M.click(shopCards()[2].Act.Button) M.step(0.4)
+	eq(#shopCards(), 10, "ten baits") eq(text(shopCards()[2].Face.Info), "Сила 27 · удача x1.3", "numbers of a bait")
+	M.click(shopCards()[2].Face.Act.Button) M.step(0.4)
 	eq(money(), 380, "paid 2") eq(M.player:GetAttribute("Bait"), "Морковка", "bait is chosen") eq(owned("Морковка"), 0, "a bait is not a tool")
 	shot("pc_shop_baits", "Магазин приманок")
 	go("SellWeapons") eq(#shopCards(), 0, "ropes and baits are not sold") eq(ask("sellWeapon", "Морковка"), false, "nor by a message")
@@ -679,12 +676,12 @@ function SCENARIO.shop_pets()
 	for _, i in ipairs({ 1, 4, 48, 38, 100, 120 }) do eq(Data.addPet(M.player, Config.Pets[i]), true, "pet " .. i) end
 	M.create("Folder", "Чужой", M.player.Pets)
 	M.step(0.3)
-	eq(#shopCards(), 6, "pets appear at once") eq(text(shopCards()[1].ItemName), "Золотой дракон", "the dearest first") local epic = nil
-	for _, c in ipairs(shopCards()) do if text(c.ItemName) == Config.Pets[38].name then epic = c end end
-	eq(epic and text(epic.Info), "+" .. Config.Pets[38].income .. " силы/с", "gives strength")
+	eq(#shopCards(), 6, "pets appear at once") eq(text(shopCards()[1].Face.ItemName), "Золотой дракон", "the dearest first") local epic = nil
+	for _, c in ipairs(shopCards()) do if text(c.Face.ItemName) == Config.Pets[38].name then epic = c end end
+	eq(epic and text(epic.Face.Info), "+" .. Config.Pets[38].income .. " силы/с", "gives strength")
 	shot("pc_shop_pets2", "Продажа питомцев")
 	M.player:SetAttribute("Money", 0)
-	M.click(shopCards()[6].Act.Button) M.step(0.15)
+	M.click(shopCards()[6].Face.Act.Button) M.step(0.15)
 	ok(M.player.Pets:FindFirstChild("Щенок") == nil, "pet is gone")
 	M.step(0.4) ok(money() >= 45, "money for the pet: " .. money())
 	eq(ask("sellPet", M.player.Pets["Чужой"]), false, "unknown pets are not sold")
@@ -758,7 +755,7 @@ function SCENARIO.shop_noStore()
 	M.step(8)
 	eq(money(), 250, "start money")
 	go("WeaponShop")
-	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	M.click(shopCards()[1].Face.Act.Button) M.step(0.4)
 	eq(owned(GOODS[1]), 1, "buying works")
 	M.shopDown = false
 	M.leave() M.step(1)
@@ -1055,6 +1052,54 @@ function SCENARIO.play_quest()
 	M.leave() M.step(1) eq(M.shopSaved.world, 16, "saved world") ok(#M.shopSaved.album >= 60, "saved album " .. #M.shopSaved.album)
 end
 
+-- the big buttons, the index and the window of own pets
+function SCENARIO.play_buttons()
+	shopStart(1280, 720, false, 0, { ITEMS[1] }, 60)
+	local side, right = hud().Side, hud().Right
+	local at = function() return M.player.Character.HumanoidRootPart.Position end
+	eq(side.Shop.Alert.Visible, false, "no money, no mark") eq(text(hud().Stats.Strength.Line.Extra), "(+5)", "power of the rope")
+	M.player:SetAttribute("Money", 100) M.step(0.2) eq(side.Shop.Alert.Visible, true, "money for a knife")
+	M.click(side.Shop.Button) M.step(0.5)
+	eq(at().Z, -94, "at the stalls") eq(win("Shop").Visible, false, "outside of the circles")
+	for _, name in ipairs({ "WeaponShop", "RopeShop" }) do local d = at() - PLACES[name] local flat = math.sqrt(d.X * d.X + d.Z * d.Z) ok(flat > Config.Circle + 3 and flat < 60, name .. " " .. flat) end
+	-- plus: the bar for this strength
+	M.click(hud().Stats.Strength.IconBox.Plus) M.step(0.5)
+	local spot = map["00_FarmSpawn"].Gym.Bar1.Spot.Position eq(at().X, spot.X, "at the first bar") ok((at() - spot).Magnitude < Config.BarReach, "near enough")
+	map["00_FarmSpawn"].Gym.Bar1.Spot.Train.Triggered:Fire(M.player) M.step(0.4) eq(M.player:GetAttribute("Training"), 1, "can train there")
+	M.step(2) M.click(side.Shop.Button) M.step(0.4) ok(at().X < 60, "not away from the bar while training")
+	Shop.Play:FireServer("off") M.step(0.4)
+	for i, strengthNow in ipairs({ 1000, 20000, 5e5, 5e6, 5e7 }) do
+		M.player:SetAttribute("Strength", strengthNow) M.step(2) M.click(hud().Stats.Strength.IconBox.Plus) M.step(0.5)
+		eq(at().X, map["00_FarmSpawn"].Gym["Bar" .. i + 1].Spot.Position.X, "bar " .. i + 1)
+	end
+	-- own pets
+	M.click(right.Pets.Button) M.step(0.3)
+	local pets = win("Pets").Panel
+	eq(pets.Body.Empty.Visible, true, "nobody yet") eq(text(pets.Header.Title), "Мои питомцы · 0 из 18", "title") shot("pc_play_nopets", "Питомцев нет")
+	for _, i in ipairs({ 1, 6, 73, 80, 24, 3 }) do Data.addPet(M.player, Config.Pets[i]) end M.step(0.4)
+	eq(text(pets.Header.Title), "Мои питомцы · 6 из 18", "title follows")
+	local list = {} for _, c in ipairs(pets.Body.Grid:GetChildren()) do if c.Name == "Pet" then table.insert(list, c) end end
+	table.sort(list, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+	eq(#list, 6, "cards") eq(text(list[1].Face.ItemName), Config.Pets[80].name, "the strongest first") ok(string.find(text(pets.Body.Banner.Income), "+$", 1, true), "income")
+	shot("pc_play_pets", "Мои питомцы")
+	M.player.Pets[Config.Pets[80].name]:Destroy() M.step(0.3) eq(text(pets.Header.Title), "Мои питомцы · 5 из 18", "sold")
+	M.click(right.Pets.Button == nil and right or pets.Header.Close.Button) eq(win("Pets").Visible, false, "closed")
+	-- index
+	Data.caught(M.player, Config.Pets[1]) Data.caught(M.player, Config.Pets[8]) M.step(0.2)
+	M.click(side.Index.Button) M.step(0.3)
+	local index = win("Index").Panel
+	eq(text(index.Header.Title), "Индекс · 2 из 120", "all") eq(text(index.Body.World.WorldName), "Мир 1 · " .. MapConfig.Worlds[1].name, "world") eq(text(index.Body.World.Count), "2 / 8", "of the world")
+	local function cell(i) return index.Body.Grid["Pet" .. i].Face end
+	for i = 1, 8 do eq(text(cell(i).ItemName), Config.Pets[i].name, "pet") eq(cell(i).InHands.Visible, i == 1 or i == 8, "mark " .. i) end
+	shot("pc_play_index", "Индекс")
+	M.click(index.Body.World.Back.Button) eq(text(index.Body.World.WorldName), "Мир 15 · " .. MapConfig.Worlds[15].name, "round to the last world") eq(text(cell(1).ItemName), Config.Pets[113].name, "its pets")
+	M.click(index.Body.World.Next.Button) M.click(index.Body.World.Next.Button) eq(text(cell(1).ItemName), Config.Pets[9].name, "world 2")
+	Data.caught(M.player, Config.Pets[9]) M.step(0.2) eq(cell(1).InHands.Visible, true, "marked at once")
+	M.click(index.Header.Close.Button)
+	M.device(1920, 1080, false) M.player:SetAttribute("Strength", 645.5e3) M.player:SetAttribute("Money", 1.2e6) M.step(1) M.player:SetAttribute("Money", 1.2699e6) M.step(0.6) shot("pc_shop_hud", "HUD 1920 x 1080")
+	M.leave() M.step(0.5)
+end
+
 function SCENARIO.play_questSaved()
 	M.shopSaved = { money = 5, strength = 7, knives = {}, gear = {}, pets = {}, world = 3, quest = 4, album = { "", "Щенок", "Грибочек", "Нет такого", "" } }
 	shopStart(1280, 720, false, nil, nil)
@@ -1080,14 +1125,22 @@ local function shopTour(name, w, h)
 	ok(c.y + c.h <= g.y + g.h + 1, name .. ": the last weapon is reachable")
 	ok(c.x >= g.x and c.x + c.w <= g.x + g.w, name .. ": cards fit the width")
 	grid.CanvasPosition = Vector2.new(0, 0)
-	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	M.click(shopCards()[1].Face.Act.Button) M.step(0.4)
 	eq(owned(GOODS[1]), 1, name .. ": buying by finger")
 	go("BaitShop") shot(name .. "_shopbait", "Магазин приманок")
 	go("SellWeapons") shot(name .. "_shopsell", "Продажа оружия")
-	M.click(shopCards()[1].Act.Button) M.step(0.4)
+	M.click(shopCards()[1].Face.Act.Button) M.step(0.4)
 	eq(money(), 2960, name .. ": selling by finger")
 	eq(win("Shop").Panel.Body.Empty.Visible, true, "nothing left")
 	shot(name .. "_shopempty", "Продавать нечего")
+	-- windows of the big buttons
+	go("none") M.step(0.3)
+	M.click(hud().Right.Pets.Button) shot(name .. "_play_nopets", "Питомцев нет") M.click(win("Pets").Panel.Header.Close.Button)
+	for i = 1, 5 do Data.addPet(M.player, Config.Pets[i * 9]) Data.caught(M.player, Config.Pets[i]) end M.step(0.3)
+	M.click(hud().Right.Pets.Button) shot(name .. "_play_pets", "Мои питомцы") M.click(win("Pets").Panel.Header.Close.Button)
+	M.click(hud().Side.Index.Button) shot(name .. "_play_index", "Индекс") M.click(win("Index").Panel.Header.Close.Button)
+	for _, p in ipairs(M.player.Pets:GetChildren()) do p:Destroy() end
+	M.step(1) M.click(hud().Side.Shop.Button) M.step(0.5) eq(M.player.Character.HumanoidRootPart.Position.Z, -94, name .. ": to the stalls by finger")
 	-- the panel of the game
 	go("none") moveTo(20, -106)
 	map["00_FarmSpawn"].Gym.Bar1.Spot.Train.Triggered:Fire(M.player) M.step(0.4)

@@ -4,7 +4,7 @@
 local Icons = {}
 
 local WHITE = Color3.fromRGB(245, 247, 252)
-local INK = Color3.fromRGB(24, 27, 36)
+local INK = Color3.fromRGB(20, 20, 24)
 local STEEL = Color3.fromRGB(214, 224, 240)
 local STEEL_D = Color3.fromRGB(158, 172, 200)
 local WOOD = Color3.fromRGB(176, 116, 70)
@@ -15,6 +15,8 @@ local GREEN_D = Color3.fromRGB(46, 146, 86)
 local RED = Color3.fromRGB(255, 122, 104)
 local RED_D = Color3.fromRGB(206, 74, 66)
 local AMBER = Color3.fromRGB(255, 176, 84)
+local PAW = Color3.fromRGB(222, 166, 100)
+local PAW_D = Color3.fromRGB(172, 108, 50)
 local AMBER_D = Color3.fromRGB(214, 122, 44)
 
 -- Turns a list of shapes around the middle of the icon.
@@ -50,14 +52,37 @@ local SHAPES = {
 		{ 9, 17, 13.4, 7.4, r = 3.7 },
 	},
 	backpack = {
-		{ 12, 4.6, 7, 5, r = 2.5, line = 1.8, c = AMBER_D },
-		{ 3.6, 15.4, 3.6, 7, r = 1.8, c = AMBER_D },
-		{ 20.4, 15.4, 3.6, 7, r = 1.8, c = AMBER_D },
-		{ 12, 13.4, 15.4, 17, r = 5, c = AMBER },
-		{ 12, 9.4, 15.4, 2, r = 0, c = AMBER_D },
-		{ 12, 16.8, 10, 6.4, r = 2, c = AMBER_D },
-		{ 12, 15.4, 10, 1.4, r = 0, c = AMBER },
-		{ 12, 9.8, 3, 4, r = 1.2, c = WHITE },
+		{ 12, 4.4, 6, 4.4, r = 2.2, line = 1.4 },
+		{ 12, 13.2, 14, 16.4, r = 5, line = 1.5 },
+		{ 12, 10.6, 5.6, 4.6, r = 1.8, line = 1.3 },
+		{ 12, 17.6, 8.6, 5.6, r = 1.4, line = 1.3 },
+		{ 3.2, 15.6, 1.6, 6.6, r = 0.8 },
+		{ 20.8, 15.6, 1.6, 6.6, r = 0.8 },
+	},
+	cart = {
+		{ 3.7, 4, 4.6, 2.3, r = 1.1 },
+		{ 6.6, 9.6, 2.3, 12, r = 1.1, rot = -13 },
+		{ 14.2, 7.4, 15, 4.6, r = 1 },
+		{ 13.8, 10.4, 13, 4, r = 1 },
+		{ 13.6, 15.4, 12.4, 2.3, r = 1.1 },
+		{ 10, 19.8, 3.8, 3.8, r = 1.9 },
+		{ 17.4, 19.8, 3.8, 3.8, r = 1.9 },
+	},
+	book = turned(9, {
+		{ 13.4, 12.8, 14, 18.6, r = 1.6, c = STEEL },
+		{ 11.4, 11.6, 14, 18.4, r = 1.4 },
+		{ 11.6, 8.2, 6.4, 5.6, r = 0.8, c = INK },
+		{ 11.6, 8.2, 3.4, 2.6, r = 0.3, c = Color3.fromRGB(40, 200, 255) },
+		{ 11.6, 14, 8.6, 1.5, r = 0.7, c = INK },
+	}),
+	plus = {
+		{ 12, 12, 16, 6, r = 1.6 },
+		{ 12, 12, 6, 16, r = 1.6 },
+	},
+	lock = {
+		{ 12, 8, 9, 10, r = 4.5, line = 2.4 },
+		{ 12, 15.4, 15, 11.6, r = 2 },
+		{ 12, 15.4, 2.6, 4.6, r = 1.3, c = INK },
 	},
 	gear = {
 		{ 12, 12, 4.6, 21, r = 1.5 },
@@ -126,9 +151,12 @@ local SHAPES = {
 		{ 12, 17, 8.4, 2.6, r = 1 },
 	},
 	paw = {
-		{ 12, 16, 11, 8.6, r = 4.3, c = AMBER }, { 12, 13.6, 7.4, 6, r = 3, c = AMBER },
-		{ 5, 11, 4, 5.4, r = 2, rot = -24, c = AMBER }, { 9.4, 6.4, 4, 5.8, r = 2, rot = -7, c = AMBER },
-		{ 14.6, 6.4, 4, 5.8, r = 2, rot = 7, c = AMBER }, { 19, 11, 4, 5.4, r = 2, rot = 24, c = AMBER },
+		{ 12, 14.6, 8.6, 8, r = 4, c = PAW_D }, { 8.8, 18, 7, 6, r = 3, c = PAW_D }, { 15.2, 18, 7, 6, r = 3, c = PAW_D }, { 12, 17.4, 8, 6, r = 2, c = PAW_D },
+		{ 4.4, 12, 4.2, 5.8, r = 2.1, rot = -22, c = PAW_D }, { 8.8, 6.2, 4.6, 6.6, r = 2.3, rot = -6, c = PAW_D },
+		{ 15.2, 6.2, 4.6, 6.6, r = 2.3, rot = 6, c = PAW_D }, { 19.6, 12, 4.2, 5.8, r = 2.1, rot = 22, c = PAW_D },
+		{ 12.2, 14.4, 7, 6.6, r = 3.3, c = PAW }, { 9.4, 17.4, 5.6, 4.6, r = 2.3, c = PAW }, { 15.2, 17.4, 5.4, 4.6, r = 2.3, c = PAW }, { 12.2, 17, 6, 4.6, r = 1.5, c = PAW },
+		{ 4.7, 11.6, 2.8, 4.2, r = 1.4, rot = -22, c = PAW }, { 9.2, 5.8, 3.2, 4.8, r = 1.6, rot = -6, c = PAW },
+		{ 15.6, 5.8, 3.2, 4.8, r = 1.6, rot = 6, c = PAW }, { 19.8, 11.6, 2.8, 4.2, r = 1.4, rot = 22, c = PAW },
 	},
 	pin = {
 		{ 7, 12.6, 2.4, 19, r = 1.2 },
@@ -164,42 +192,54 @@ local SHAPES = {
 	}),
 }
 
--- icon with a transparent holder of `size` pixels; `color` replaces the default white parts
-function Icons.new(name, size, parent, color)
+-- one shape; grow makes it bigger on every side (in grid units), for the outline
+local function draw(s, name, k, color, grow, zIndex, holder)
+	local f = Instance.new("Frame")
+	f.Name = name
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = UDim2.fromScale(s[1] / 24, s[2] / 24)
+	f.Rotation = s.rot or 0
+	f.BorderSizePixel = 0
+	f.ZIndex = zIndex
+	local w, h = s[3] + grow * 2, s[4] + grow * 2
+	if s.line then
+		f.BackgroundTransparency = 1
+		local line = s.line + grow * 2           -- the outline is drawn outside the frame
+		w, h = w - line * 2, h - line * 2
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = color
+		stroke.Thickness = line * k
+		stroke.Parent = f
+	else
+		f.BackgroundColor3 = color
+		f.BackgroundTransparency = grow > 0 and 0 or s.t or 0
+	end
+	f.Size = UDim2.fromScale(w / 24, h / 24)
+	local r = (s.r or 0) + grow
+	if r > 0 then
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(math.min(r / math.min(s[3] + grow * 2, s[4] + grow * 2), 0.5), 0)
+		corner.Parent = f
+	end
+	f.Parent = holder
+end
+
+-- icon with a transparent holder of `size` pixels; `color` replaces the default white parts;
+-- `ink` is the width of a thick dark outline in pixels (nil: no outline)
+function Icons.new(name, size, parent, color, ink)
 	local shapes = SHAPES[name] or SHAPES.box
 	local k = size / 24
 	local holder = Instance.new("Frame")
 	holder.Name = "Icon"
 	holder.BackgroundTransparency = 1
 	holder.Size = UDim2.fromOffset(size, size)
+	if ink then
+		for i, s in ipairs(shapes) do
+			draw(s, "I" .. i, k, INK, ink / k, 0, holder)
+		end
+	end
 	for i, s in ipairs(shapes) do
-		local f = Instance.new("Frame")
-		f.Name = "S" .. i
-		f.AnchorPoint = Vector2.new(0.5, 0.5)
-		f.Position = UDim2.fromScale(s[1] / 24, s[2] / 24)
-		f.Size = UDim2.fromScale(s[3] / 24, s[4] / 24)
-		f.Rotation = s.rot or 0
-		f.BorderSizePixel = 0
-		f.ZIndex = i
-		local c = s.c or color or WHITE
-		if s.line then
-			f.BackgroundTransparency = 1
-			local inset = 2 * s.line / 24        -- the outline is drawn outside the frame
-			f.Size = UDim2.fromScale(s[3] / 24 - inset, s[4] / 24 - inset)
-			local stroke = Instance.new("UIStroke")
-			stroke.Color = c
-			stroke.Thickness = s.line * k
-			stroke.Parent = f
-		else
-			f.BackgroundColor3 = c
-			f.BackgroundTransparency = s.t or 0
-		end
-		if s.r and s.r > 0 then
-			local corner = Instance.new("UICorner")
-			corner.CornerRadius = UDim.new(math.min(s.r / math.min(s[3], s[4]), 0.5), 0)
-			corner.Parent = f
-		end
-		f.Parent = holder
+		draw(s, "S" .. i, k, s.c or color or WHITE, 0, i, holder)
 	end
 	holder.Parent = parent
 	return holder

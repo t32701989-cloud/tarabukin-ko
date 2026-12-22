@@ -104,6 +104,8 @@ UDim2.fromOffset = function(x, y) return UDim2.new(0, x, 0, y) end
 local C3 = datatype("Color3", { "R", "G", "B" })
 Color3 = { new = function(r, g, b) return setmetatable({ R = r, G = g, B = b }, C3) end }
 C3.Lerp = function(a, b, t) return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t) end
+local FT = datatype("Font", { "Family", "Weight", "Style" })
+Font = { new = function(family, weight, style) return setmetatable({ Family = family, Weight = weight, Style = style }, FT) end }
 local CS = datatype("ColorSequence", { "a", "b" })
 ColorSequence = { new = function(a, b)
 	b = b or a
@@ -453,7 +455,7 @@ local UIS = service("UserInputService", {
 	GetFocusedTextBox = function() return M.input.focused end,
 })
 M.core = {}
-service("StarterGui", { SetCoreGuiEnabled = function(_, t, on)
+service("StarterGui", { SetCore = function(_, name, value) M.core[name] = value end, SetCoreGuiEnabled = function(_, t, on)
 	assert(typeof(t) == "EnumItem" and t.enum == "CoreGuiType")
 	M.core[t.Name] = on
 end })
@@ -563,6 +565,15 @@ M.screen = { w = 1280, h = 720 }
 local cache, cacheVersion = {}, -1
 
 local function childOfClass(o, class) return methods.FindFirstChildOfClass(o, class) end
+-- rough width of a line of text in pixels without scale
+local function textWidth(o)
+	local n = 0
+	for _, code in utf8.codes(get(o, "Text")) do
+		local c = utf8.char(code)
+		n += (c == " " or c == "." or c == ",") and 0.32 or (c == "(" or c == ")") and 0.42 or string.find(c, "%u") and 0.98 or 0.74
+	end
+	return n * get(o, "TextSize") * 0.94
+end
 local function place(o, px, py, pw, ph, total, force)
 	-- parent box (already without padding) and the total UIScale of the parent
 	local ui = childOfClass(o, "UIScale")
@@ -573,6 +584,7 @@ local function place(o, px, py, pw, ph, total, force)
 		local yy = (get(o, "SizeConstraint") or {}).Name == "RelativeYY"
 		w = (size.X.Scale * (yy and ph or pw) + size.X.Offset * total) * s
 		h = (size.Y.Scale * ph + size.Y.Offset * total) * s
+		if (get(o, "AutomaticSize") or {}).Name == "X" then w = math.max(w, textWidth(o) * total * s) end
 	end
 	if force then x, y = force.x, force.y else
 		x = px + pos.X.Scale * pw + pos.X.Offset * total - anchor.X * w
@@ -610,6 +622,7 @@ local function arrange(o, box)
 		local c = kid[1]
 		if list then
 			local cb = place(c, x, y, w, h, s, { x = cx, y = cy })
+			if (get(list, "VerticalAlignment") or {}).Name == "Center" and get(list, "FillDirection").Name == "Horizontal" then cb.y = y + (h - cb.h) / 2 end
 			if get(c, "Visible") then
 				local gap = get(list, "Padding").Offset * s
 				if get(list, "FillDirection").Name == "Horizontal" then cx += cb.w + gap else cy += cb.h + gap end
@@ -632,7 +645,8 @@ local function relayout()
 	cache = {}
 	for _, gui in ipairs(data[M.playerGui].children) do
 		if data[gui].class == "ScreenGui" then
-			cache[gui] = { x = 0, y = 0, w = M.screen.w, h = M.screen.h - TOP, s = 1 }
+			local bar = (get(gui, "ScreenInsets") or {}).Name == "TopbarSafeInsets"      -- to the right of the Roblox menu and chat
+			cache[gui] = bar and { x = 164, y = -TOP, w = M.screen.w - 164, h = TOP, s = 1 } or { x = 0, y = 0, w = M.screen.w, h = M.screen.h - TOP, s = 1 }
 			arrange(gui, cache[gui])
 		end
 	end
@@ -928,7 +942,7 @@ function M.dump()
 		if isA(class, "TextLabel") and get(o, "Text") ~= "" then
 			if stroke then table.insert(f, string.format('"ink":[%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Thickness") * b.s))) end
 			table.insert(f, string.format('"text":%s,"tc":%s,"tt":%s,"ts":%s,"font":"%s","xa":"%s","ya":"%s","wrap":%s,"cut":%s', str(get(o, "Text")), rgb(get(o, "TextColor3")),
-				num(get(o, "TextTransparency")), num(get(o, "TextSize") * b.s), get(o, "Font").Name, get(o, "TextXAlignment").Name,
+				num(get(o, "TextTransparency")), num(get(o, "TextSize") * b.s), (get(o, "FontFace") and "Italic" or get(o, "Font").Name), get(o, "TextXAlignment").Name,
 				(get(o, "TextYAlignment") or Enum.TextYAlignment.Center).Name, tostring(get(o, "TextWrapped")), tostring((get(o, "TextTruncate") or {}).Name == "AtEnd")))
 		end
 		local gradient = childOfClass(o, "UIGradient")
@@ -937,7 +951,7 @@ function M.dump()
 			assert(get(gradient, "Rotation") == 90, "the preview draws only vertical gradients")
 			table.insert(f, '"grad":[' .. rgb(g.a) .. "," .. rgb(g.b) .. "]")
 		end
-		if class == "ViewportFrame" then table.insert(f, '"view":' .. M.viewport(o)) end
+		if class == "ViewportFrame" then table.insert(f, '"view":' .. M.viewport(o)) local tint = get(o, "ImageColor3") if tint then table.insert(f, '"dim":' .. num(tint.G)) end end
 		if isA(class, "ImageLabel") then table.insert(f, '"image":' .. str(get(o, "Image"))) end
 		if isA(class, "ScrollingFrame") then table.insert(f, string.format('"canvas":%s,"scroll":%s', num(b.canvas), num(b.scroll))) end
 		table.insert(out, "{" .. table.concat(f, ",") .. "}")

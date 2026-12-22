@@ -18,20 +18,22 @@ local MenuWindow = {}
 -- windows: { inventory, settings }
 function MenuWindow.create(gui, windows)
 	local player = Players.LocalPlayer
-	local window = Kit.window(gui, "Menu", T.menu, "menu")
+	local window = Kit.window(gui, "Menu", T.menu, "menu", Config.Paint.Blue)
 	local body = window.body
 
 	local card = Kit.make("Frame", {
-		Name = "Player", BackgroundColor3 = C.Track, BackgroundTransparency = 0.35, Position = UDim2.fromOffset(14, 10),
+		Name = "Player", BackgroundColor3 = C.Track, BackgroundTransparency = 0.6, Position = UDim2.fromOffset(14, 10),
 		Size = UDim2.new(1, -28, 0, 64),
 	}, body)
-	Kit.corner(card, 11)
+	Kit.corner(card, 6)
 	local avatar = Kit.make("ImageLabel", {
-		Name = "Avatar", BackgroundColor3 = C.Raised, Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(46, 46),
+		Name = "Avatar", BackgroundColor3 = C.Window, Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(46, 46),
 		Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", player.UserId),
 	}, card)
 	Kit.corner(avatar, 23)
-	Kit.label(card, { Name = "PlayerName", Text = player.DisplayName, TextSize = 16, Position = UDim2.fromOffset(66, 11), Size = UDim2.new(1, -78, 0, 20) })
+	Kit.stroke(avatar, 0, C.Ink, 3)
+	local playerName = Kit.label(card, { Name = "PlayerName", Text = player.DisplayName, Font = Config.Font.Heavy, TextSize = 18, Position = UDim2.fromOffset(66, 11), Size = UDim2.new(1, -78, 0, 20) })
+	Kit.ink(playerName, 2)
 	local pin = Icons.new("pin", 14, card, C.TextDim)
 	pin.Position = UDim2.fromOffset(66, 36)
 	local place = Kit.label(card, {
@@ -47,11 +49,11 @@ function MenuWindow.create(gui, windows)
 	local narrow = false
 	for i, stat in ipairs(Config.Stats) do
 		local cell = Kit.make("Frame", {
-			Name = stat.name, BackgroundColor3 = C.Raised, BackgroundTransparency = 0.35,
+			Name = stat.name, BackgroundColor3 = C.Track, BackgroundTransparency = 0.6,
 			Position = UDim2.new((i - 1) / n, i == 1 and 0 or 3, 0, 0), Size = UDim2.new(1 / n, (i == 1 or i == n) and -3 or -6, 1, 0),
 		}, stats)
-		Kit.corner(cell, 10)
-		local icon = Icons.new(stat.icon, 20, cell)
+		Kit.corner(cell, 6)
+		local icon = Icons.new(stat.icon, 20, cell, nil, 1.5)
 		icon.Position = UDim2.new(0, 6, 0.5, -10)
 		local value = Kit.label(cell, {
 			Name = "Value", TextSize = 13, TextColor3 = stat.color, Text = "—",
@@ -73,20 +75,20 @@ function MenuWindow.create(gui, windows)
 	local buttons = Kit.make("Frame", {
 		Name = "Buttons", BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 134), Size = UDim2.new(1, -28, 0, 104),
 	}, body)
-	local function action(name, text, icon, column, line, width, style, onClick)
+	local function action(name, text, icon, column, line, width, paint, onClick)
 		return Kit.button(buttons, {
-			name = name, text = text, icon = icon, iconSize = 22, textSize = 14, style = style, corner = 10, onClick = onClick,
+			name = name, text = text, icon = icon, iconSize = 25, textSize = 15, paint = paint, onClick = onClick,
 			holder = {
 				Position = UDim2.new(column / 2, column > 0 and 4 or 0, 0, line * 54),
 				Size = UDim2.new(width / 2, width == 2 and 0 or -4, 0, 48),
 			},
 		})
 	end
-	local backpack = action("Backpack", T.backpack, "backpack", 0, 0, 1, "raised", function() windows.inventory.open() end)
-	local settings = action("Settings", T.settings, "gear", 1, 0, 1, "raised", function() windows.settings.open() end)
-	local friends = action("Friends", T.invite, "friends", 0, 1, 2, "raised", Social.invite)
+	local backpack = action("Backpack", T.backpack, "backpack", 0, 0, 1, Config.Paint.Orange, function() windows.inventory.open() end)
+	local settings = action("Settings", T.settings, "gear", 1, 0, 1, Config.Paint.Gray, function() windows.settings.open() end)
+	local friends = action("Friends", T.invite, "friends", 0, 1, 2, Config.Paint.Blue, Social.invite)
 	local continue_ = Kit.button(body, {
-		name = "Continue", text = T.continue, style = "accent", corner = 10, onClick = window.close,
+		name = "Continue", text = T.continue, textSize = 18, paint = Config.Paint.Green, onClick = window.close,
 		holder = { Position = UDim2.fromOffset(14, 242), Size = UDim2.new(1, -28, 0, 46) },
 	})
 	local keys = Kit.label(body, {
@@ -128,7 +130,7 @@ function MenuWindow.create(gui, windows)
 			write()
 		end
 		-- a low screen (a phone on its side): three buttons in one line instead of two lines
-		local height = info.keyboard and 376 or 354
+		local height = info.keyboard and 384 or 362
 		local low = info.height / info.scale < height + 14
 		local third = low and 1 / 3 or 1 / 2
 		backpack.holder.Size = UDim2.new(third, -4, 0, 48)

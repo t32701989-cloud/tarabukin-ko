@@ -1,4 +1,4 @@
--- Social: the chat button and the friends button, both use the standard Roblox systems.
+-- Social: the size of the standard chat and the window that invites friends.
 local Players = game:GetService("Players")
 local SocialService = game:GetService("SocialService")
 local StarterGui = game:GetService("StarterGui")
@@ -9,65 +9,22 @@ local Kit = require(script.Parent.Parent.Kit)
 
 local Social = {}
 
-local window, input = nil, nil
-local listeners = {}
-local open = true
-
-local function notify()
-	for _, fn in ipairs(listeners) do
-		fn(open)
-	end
-end
-
-function Social.setChat(on)
-	if window then
-		window.Enabled = on
-		if input then
-			input.Enabled = on
-		end
-	else
-		local ok = pcall(function()
-			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, on)
-		end)
-		if not ok then
-			Kit.toast(Config.Text.chatFailed)
-			return
-		end
-	end
-	open = on
-	notify()
-end
-
-function Social.toggleChat()
-	Social.setChat(not open)
-end
-
-function Social.onChat(fn)
-	table.insert(listeners, fn)
-	fn(open)
-end
-
--- The chat window normally covers the top left corner, where our buttons are. It is moved to the lower
--- left on a computer and to the upper right on touch screens, away from the movement controls.
+-- The chat stays in its usual place in the top left corner and is opened by the button of Roblox. It is a little
+-- lower than usual, so that it does not cover the buttons on the left; on touch screens it starts closed.
 function Social.start(touch)
 	if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
-		window = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+		local window = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
 			or TextChatService:WaitForChild("ChatWindowConfiguration", 5)
-		input = TextChatService:FindFirstChildOfClass("ChatInputBarConfiguration")
+		if window then
+			window.HeightScale = 0.6
+			window.WidthScale = 0.85
+		end
 	end
-	if window then
-		window.HorizontalAlignment = touch and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left
-		window.VerticalAlignment = touch and Enum.VerticalAlignment.Top or Enum.VerticalAlignment.Bottom
-		window.HeightScale = 0.8
-		window.WidthScale = 0.85
-		window:GetPropertyChangedSignal("Enabled"):Connect(function()
-			if open ~= window.Enabled then
-				open = window.Enabled
-				notify()
-			end
+	if touch then
+		pcall(function()
+			StarterGui:SetCore("ChatActive", false)
 		end)
 	end
-	Social.setChat(not touch)
 end
 
 local asking = false

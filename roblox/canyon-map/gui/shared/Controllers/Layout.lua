@@ -21,13 +21,26 @@ local function measure()
 	else
 		scale = math.clamp(math.min(h / 860, w / 1200), 0.9, 1.8)
 	end
+	-- hud = 1: the buttons and numbers on the screen are as big as on a 1920 x 1080 screen
+	local hud
+	if phone then
+		hud = math.clamp(math.min(w, h) / 560, 0.56, 0.62)
+	elseif touch then
+		hud = math.clamp(math.min(w, h) / 900, 0.72, 1)
+	else
+		hud = math.clamp(math.min(h / 1022, w / 1700), 0.64, 1.7)
+	end
+	local narrow = w < 600
 	return {
+		hud = hud,
+		-- top of the column with big buttons on the left; on phones the numbers stand right under it
+		column = math.floor(phone and (narrow and h * 0.26 or 8) or h * 0.437 - 80 * hud),
 		width = w,
 		height = h,
 		scale = scale,
 		touch = touch,
 		phone = phone,
-		narrow = w < 600,
+		narrow = narrow,
 		keyboard = UserInputService.KeyboardEnabled and not touch,
 	}
 end

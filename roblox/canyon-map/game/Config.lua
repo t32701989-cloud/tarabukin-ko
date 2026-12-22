@@ -60,12 +60,15 @@ Config.Goods = {
 
 -- stall in workspace.CanyonMap["00_FarmSpawn"].Shops -> what it does
 Config.Stalls = {
-	WeaponShop = { mode = "buy", kind = "weapon", title = "Магазин оружия", hint = "Ослабь питомца перед ловлей", color = Color3.fromRGB(64, 156, 240) },
-	RopeShop = { mode = "buy", kind = "rope", title = "Магазин тросов", hint = "Крепкий трос держит сильных питомцев", color = Color3.fromRGB(240, 92, 96) },
-	BaitShop = { mode = "buy", kind = "bait", title = "Магазин приманок", hint = "Редкие питомцы любят вкусное", color = Color3.fromRGB(176, 104, 240) },
-	SellWeapons = { mode = "sellWeapon", title = "Продать оружие", hint = "Ненужное оружие — в деньги", color = Color3.fromRGB(56, 190, 96) },
-	SellPets = { mode = "sellPet", title = "Продать питомцев", hint = "Освободи место в загоне", color = Color3.fromRGB(250, 150, 50) },
+	WeaponShop = { mode = "buy", kind = "weapon", title = "Магазин оружия", hint = "Ослабь питомца перед ловлей", paint = "Blue", icon = "sword" },
+	RopeShop = { mode = "buy", kind = "rope", title = "Магазин тросов", hint = "Крепкий трос держит сильных питомцев", paint = "Red", icon = "cart" },
+	BaitShop = { mode = "buy", kind = "bait", title = "Магазин приманок", hint = "Редкие питомцы любят вкусное", paint = "Purple", icon = "cart" },
+	SellWeapons = { mode = "sellWeapon", title = "Продать оружие", hint = "Ненужное оружие — в деньги", paint = "Green", icon = "cash" },
+	SellPets = { mode = "sellPet", title = "Продать питомцев", hint = "Освободи место в загоне", paint = "Orange", icon = "paw" },
 }
+
+-- where the button "Магазин" brings the player: between the stalls with weapons and ropes, outside of their circles
+Config.ShopSpot = { at = Vector3.new(83, 4, -94), look = Vector3.new(83, 4, -60) }
 
 -- pull-up bars: models Bar1..Bar6 in the folder Gym of the spawn. A bar works while the strength is between
 -- from and to; every pull-up adds gain.
@@ -134,8 +137,7 @@ Config.Catch = {
 }
 
 Config.Text = {
-	money = "Деньги: %s",
-	moneyShort = "$%s",              -- narrow screens
+	money = "$%s",
 	buy = "Купить",
 	owned = "Куплено",
 	take = "Выбрать",
@@ -196,6 +198,16 @@ Config.Text = {
 	penFull = "В загоне нет места. Продай кого-нибудь",
 	notHere = "Бросай приманку в мирах каньона",
 	home = "Домой",
+	shopButton = "Магазин",
+	indexButton = "Индекс",
+	indexTitle = "Индекс · %d из %d",
+	indexWorld = "Мир %d · %s",
+	indexCount = "%d / %d",
+	petsTitle = "Мои питомцы · %d из %d",
+	petsIncome = "Доход: %s",
+	petsNone = "Здесь будут твои питомцы",
+	petsNoneHint = "Поймай питомца тросом на поляне, и он поселится в твоём загоне.",
+	ropeExtra = "(+%s)",
 	incomeMoney = "+$%s/с",
 	incomeStrength = "+%s силы/с",
 	penFree = "ЗАГОН %d",

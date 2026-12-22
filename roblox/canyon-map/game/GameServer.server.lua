@@ -1,7 +1,7 @@
 -- GameServer: wild pets, catching with a rope and a bait, weapons, pull-up bars, pens and their income.
 -- The server moves everything as plain numbers: a wild pet is one invisible part with attributes, every client draws
 -- the model itself (PlayClient). Clients only send wishes through the RemoteEvent Play:
---   "cast", position   "tap"   "cancel"   "hit", position   "bar", number   "rep"   "off"   "home"   "go"
+--   "cast", position   "tap"   "cancel"   "hit", position   "bar", number   "rep"   "off"   "home"   "go"   "shop"   "gym"
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -368,7 +368,7 @@ end
 -- ------------------------------------------------------------------ wishes of the players
 
 local wishes = {}
-local waits = { cast = 0.5, tap = CATCH.tapWait, cancel = 0.2, hit = 0, bar = 0.4, rep = Config.RepWait, off = 0.2, home = 2, go = 2 }
+local waits = { cast = 0.5, tap = CATCH.tapWait, cancel = 0.2, hit = 0, bar = 0.4, rep = Config.RepWait, off = 0.2, home = 2, go = 2, shop = 2, gym = 2 }
 
 -- the last world this player may enter
 local function openWorld(player)
@@ -580,6 +580,36 @@ function wishes.go(player, state)
 	local world = MapConfig.Worlds[openWorld(player)]
 	local at = Vector3.new(0, world.floorY + 4, world.startZ + 10)
 	player.Character:PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, 1)))
+end
+
+local function bring(player, at, look)
+	if lines[player] then
+		endLine(lines[player])
+	end
+	player.Character:PivotTo(CFrame.lookAt(at, look))
+end
+
+-- to the stalls
+function wishes.shop(player, state)
+	if not state.training then
+		bring(player, Config.ShopSpot.at, Config.ShopSpot.look)
+	end
+end
+
+-- to the pull-up bar that fits the strength of the player
+function wishes.gym(player, state)
+	if state.training then
+		return
+	end
+	for i, bar in ipairs(Config.Bars) do
+		local model = not barProblem(player, bar) and gym:FindFirstChild("Bar" .. i)
+		local spot = model and model:FindFirstChild("Spot")
+		if spot then
+			local at = Vector3.new(spot.Position.X, 4, spot.Position.Z - 8)
+			bring(player, at, at + Vector3.new(0, 0, 1))
+			return
+		end
+	end
 end
 
 -- the barrier is opened by every client for itself, so the server looks too: nobody walks into a closed world

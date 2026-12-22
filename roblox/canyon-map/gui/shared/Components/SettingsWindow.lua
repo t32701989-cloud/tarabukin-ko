@@ -4,18 +4,20 @@ local Config = require(Root.Config)
 local Kit = require(Root.Kit)
 local Icons = require(Root.Icons)
 local Layout = require(Root.Controllers.Layout)
+local Social = require(Root.Controllers.Social)
 local SettingsStore = require(Root.Controllers.SettingsStore)
 
 local C = Config.Colors
 local T = Config.Text
 local SettingsWindow = {}
 
-function SettingsWindow.create(gui)
-	local window = Kit.window(gui, "Settings", T.settings, "gear")
+-- windows: { menu }
+function SettingsWindow.create(gui, windows)
+	local window = Kit.window(gui, "Settings", T.settings, "gear", Config.Paint.Gray)
 	local list = Kit.make("ScrollingFrame", {
-		Name = "List", BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -22, 1, -38),
+		Name = "List", BackgroundTransparency = 1, Position = UDim2.fromOffset(15, 6), Size = UDim2.new(1, -26, 1, -40),
 		CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 4, ScrollBarImageColor3 = C.TextDim,
+		ScrollBarThickness = 6, ScrollBarImageColor3 = C.Text,
 	}, window.body)
 	Kit.make("UIPadding", { PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 6) }, list)
 	Kit.list(list, false, 6)
@@ -28,19 +30,20 @@ function SettingsWindow.create(gui)
 		return order
 	end
 	local function section(text)
-		Kit.label(list, {
-			Name = "Section", Text = text, TextSize = 13, TextColor3 = C.TextDim, LayoutOrder = nextOrder(22),
-			Size = UDim2.new(1, 0, 0, 22), TextYAlignment = Enum.TextYAlignment.Bottom,
+		local label = Kit.label(list, {
+			Name = "Section", Text = text, TextSize = 16, Font = Config.Font.Heavy, LayoutOrder = nextOrder(24),
+			Size = UDim2.new(1, 0, 0, 24), TextYAlignment = Enum.TextYAlignment.Bottom,
 		})
+		Kit.ink(label, 2)
 	end
 	local function row(icon, title, height)
 		local frame = Kit.make("Frame", {
-			Name = "Row", BackgroundColor3 = C.Raised, BackgroundTransparency = 0.35, LayoutOrder = nextOrder(height or 48),
+			Name = "Row", BackgroundColor3 = C.Track, BackgroundTransparency = 0.6, LayoutOrder = nextOrder(height or 48),
 			Size = UDim2.new(1, 0, 0, height or 48),
 		}, list)
-		Kit.corner(frame, 10)
-		local ic = Icons.new(icon, 20, frame)
-		ic.Position = UDim2.fromOffset(13, 14)
+		Kit.corner(frame, 6)
+		local ic = Icons.new(icon, 22, frame, nil, 2)
+		ic.Position = UDim2.fromOffset(12, 13)
 		Kit.label(frame, { Name = "Title", Text = title, TextSize = 14, Position = UDim2.fromOffset(44, 0), Size = UDim2.new(0.5, -44, 0, 48) })
 		return frame
 	end
@@ -67,7 +70,7 @@ function SettingsWindow.create(gui)
 		local frame = row(icon, title)
 		frame.Title.Size = UDim2.new(1, -120, 0, 48)
 		local control = Kit.switch(frame, {
-			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(60, 44),
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(72, 44),
 		}, SettingsStore.get(key), function(on)
 			SettingsStore.set(key, on)
 		end)
@@ -77,6 +80,17 @@ function SettingsWindow.create(gui)
 			end
 		end)
 	end
+
+	section(T.links)
+	local links = Kit.make("Frame", { Name = "Links", BackgroundTransparency = 1, LayoutOrder = nextOrder(48), Size = UDim2.new(1, 0, 0, 48) }, list)
+	Kit.button(links, {
+		name = "Menu", text = T.openMenu, textSize = 14, textInk = 2, paint = Config.Paint.Blue, onClick = function() windows.menu.open() end,
+		holder = { Size = UDim2.new(0.5, -3, 1, 0) },
+	})
+	Kit.button(links, {
+		name = "Friends", text = T.inviteShort, icon = "friends", iconSize = 24, textSize = 14, textInk = 2, paint = Config.Paint.Green, onClick = Social.invite,
+		holder = { Position = UDim2.new(0.5, 3, 0, 0), Size = UDim2.new(0.5, -3, 1, 0) },
+	})
 
 	section(T.sound)
 	volume("music", "music", T.music)
@@ -110,14 +124,14 @@ function SettingsWindow.create(gui)
 
 	local note = Kit.label(window.body, {
 		Name = "Note", Text = "", TextSize = 12, TextColor3 = C.TextDim, Font = Config.Font.Regular,
-		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -8), Size = UDim2.new(1, -32, 0, 16),
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 18, 1, -11), Size = UDim2.new(1, -36, 0, 16),
 	})
 	SettingsStore.onLoaded = function()
 		note.Text = SettingsStore.persistent and T.saved or T.notSaved
 	end
 
 	Layout.bind(function(info)
-		window.layout(math.min(460, info.width / info.scale - 20), math.min(560, info.height / info.scale - 14), info.scale)
+		window.layout(math.min(460, info.width / info.scale - 20), math.min(690, info.height / info.scale - 14), info.scale)
 	end)
 	return window
 end

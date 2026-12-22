@@ -18,12 +18,12 @@ local CELL_W, CELL_H, CELL_GAP = 92, 116, 9
 local GRID_PAD = 7
 
 function InventoryWindow.create(gui)
-	local window = Kit.window(gui, "Inventory", T.backpack, "backpack")
+	local window = Kit.window(gui, "Inventory", T.backpack, "backpack", Config.Paint.Orange)
 	local body = window.body
 
 	local grid = Kit.make("ScrollingFrame", {
 		Name = "Grid", BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 8),
-		CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 4, ScrollBarImageColor3 = C.TextDim,
+		CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 6, ScrollBarImageColor3 = C.Text,
 	}, body)
 	Kit.make("UIPadding", {
 		PaddingLeft = UDim.new(0, GRID_PAD), PaddingTop = UDim.new(0, GRID_PAD), PaddingRight = UDim.new(0, GRID_PAD), PaddingBottom = UDim.new(0, GRID_PAD),
@@ -49,36 +49,21 @@ function InventoryWindow.create(gui)
 	})
 
 	-- ---------------------------------------------------------------- the chosen item
-	local card = Kit.make("Frame", { Name = "Details", AnchorPoint = Vector2.new(1, 0) }, body)
-	Kit.corner(card, 13)
-	ItemStyle.gradient(card, Color3.fromRGB(38, 43, 60), Color3.fromRGB(19, 21, 31))
-	Kit.stroke(card, 0, I.Outline, 2)
-
-	local picture = Kit.make("Frame", { Name = "Picture" }, card)
-	Kit.corner(picture, 11)
-	local pictureColor = ItemStyle.gradient(picture, I.Top, I.Bottom)
-	local pictureLine = Kit.stroke(picture, 0, I.Selected, 2)
-	-- soft light behind the weapon
-	for _, part in ipairs({ 0.96, 0.74, 0.5 }) do
-		local light = Kit.make("Frame", {
-			Name = "Light", BackgroundTransparency = 0.9, BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(part, part), SizeConstraint = Enum.SizeConstraint.RelativeYY,
-		}, picture)
-		Kit.make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, light)
-	end
+	local card = Kit.box(body, { Name = "Details", AnchorPoint = Vector2.new(1, 0) }, 3, 6)
+	local picture, pictureFace, setPicture = Kit.plate("Frame", card, { Name = "Picture" }, { paint = I.Accent, radius = 8 })
 	local pictureBox = Kit.make("Frame", {
 		Name = "IconBox", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1), ZIndex = 2,
-	}, picture)
-	local handsMark = ItemStyle.check(picture, UDim2.new(1, -7, 0, 7))
+	}, pictureFace)
+	local handsMark = ItemStyle.check(pictureFace, UDim2.new(1, -7, 0, 7))
 
 	local nameLabel = ItemStyle.text(card, { Name = "ItemName", TextWrapped = true, Text = "" })
 	local stateLabel = Kit.label(card, {
-		Name = "State", TextSize = 12, TextColor3 = I.Equip, Text = "", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -106),
+		Name = "State", TextSize = 12, TextColor3 = I.Equip[1], Text = "", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -106),
 		Size = UDim2.fromOffset(74, 14), TextXAlignment = Enum.TextXAlignment.Right,
 	})
 	local about = Kit.label(card, {
-		Name = "About", TextSize = 13, TextWrapped = true, TextColor3 = Color3.fromRGB(190, 198, 218), Font = Config.Font.Regular,
+		Name = "About", TextSize = 13, TextWrapped = true, TextColor3 = C.TextDim, Font = Config.Font.Regular,
 		TextYAlignment = Enum.TextYAlignment.Top, Text = "",
 	})
 
@@ -93,31 +78,18 @@ function InventoryWindow.create(gui)
 	}, card)
 	local slotButtons = {}
 	for i = 1, Config.HotbarSlots do
-		local holder = Kit.make("Frame", {
-			Name = "Slot" .. i, BackgroundTransparency = 1, Position = UDim2.new((i - 1) / Config.HotbarSlots, 3, 0, 0),
-			Size = UDim2.new(1 / Config.HotbarSlots, -6, 1, 0),
-		}, slotRow)
-		local button = Kit.make("TextButton", {
-			Name = "Button", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(1, 1),
-		}, holder)
-		Kit.corner(button, 8)
-		local color = ItemStyle.gradient(button, I.Top, I.Bottom)
-		Kit.stroke(button, 0, I.Outline, 2)
-		local label = Kit.label(button, {
-			Name = "Label", Text = tostring(i), TextSize = 15, Font = Config.Font.Heavy, Size = UDim2.fromScale(1, 1),
-			TextXAlignment = Enum.TextXAlignment.Center,
+		slotButtons[i] = Kit.button(slotRow, {
+			name = "Slot" .. i, text = tostring(i), textSize = 16, textInk = 2, edge = 2,
+			holder = { Position = UDim2.new((i - 1) / Config.HotbarSlots, 3, 0, 0), Size = UDim2.new(1 / Config.HotbarSlots, -6, 1, 0) },
+			onClick = function()
+				if chosen then
+					Equipment.bindSlot(i, chosen)
+				end
+			end,
 		})
-		Kit.feedback(button)
-		button.Activated:Connect(function()
-			if chosen then
-				Equipment.bindSlot(i, chosen)
-			end
-		end)
-		slotButtons[i] = { color = color, label = label }
 	end
-	local action = ItemStyle.button(card, {
-		name = "Equip", text = T.equip, color = I.Equip,
+	local action = Kit.button(card, {
+		name = "Equip", text = T.equip, textSize = 17, paint = I.Equip,
 		holder = { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -11), Size = UDim2.new(1, -24, 0, 46) },
 		onClick = function()
 			if chosen then
@@ -138,9 +110,7 @@ function InventoryWindow.create(gui)
 			local on = key == chosen
 			if cell.on ~= on then
 				cell.on = on
-				cell.line.Color = on and I.Selected or I.Outline
-				cell.line.Thickness = on and 3 or 2
-				cell.glow(on)
+				cell.select(on)
 			end
 		end
 		if not item then
@@ -155,9 +125,7 @@ function InventoryWindow.create(gui)
 			icon.AnchorPoint = Vector2.new(0.5, 0.5)
 			icon.Position = UDim2.fromScale(0.5, 0.5)
 			Kit.tween(pop, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
-			local accent = ItemStyle.accent(item.tool)
-			pictureColor.Color = ColorSequence.new(I.Top:Lerp(accent, 0.3), I.Bottom:Lerp(accent, 0.68))
-			pictureLine.Color = accent
+			setPicture(ItemStyle.cardPaint(ItemStyle.accent(item.tool)))
 		end
 		handsMark.Visible = item.equipped
 		nameLabel.Text = item.name
@@ -168,44 +136,23 @@ function InventoryWindow.create(gui)
 		local slot = Equipment.slotOf(item.key)
 		slotTitle.Text = slot and string.format(T.inSlot, slot) or T.noSlot
 		for i, b in ipairs(slotButtons) do
-			local on = i == slot
-			b.color.Color = on and ColorSequence.new(Color3.fromRGB(255, 226, 122), Color3.fromRGB(244, 176, 52)) or ColorSequence.new(I.Top, I.Bottom)
-			b.label.TextColor3 = on and I.Outline or C.TextDim
+			b.setColor(i == slot and Config.Paint.Yellow or Config.Paint.Gray)
 		end
 	end
 
 	local function makeCell(item, index)
 		local root = Kit.make("Frame", { Name = "Item" .. index, BackgroundTransparency = 1, LayoutOrder = index }, grid)
-		local glow = ItemStyle.glow(root, 12)
-		local button = Kit.make("TextButton", {
-			Name = "Button", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1),
-		}, root)
-		Kit.corner(button, 12)
-		local color = ItemStyle.gradient(button, I.Top, I.Bottom)
-		color.Color = ItemStyle.cellColors(ItemStyle.accent(item.tool))
-		local line = Kit.stroke(button, 0, I.Outline, 2)
-		local icon = ItemIcon(item.tool, 78, button)
-		icon.AnchorPoint = Vector2.new(0.5, 0)
-		icon.Position = UDim2.new(0.5, 0, 0, 4)
-		icon.ZIndex = 2
-		local plate = Kit.make("Frame", {
-			Name = "Plate", BackgroundColor3 = I.Plate, BackgroundTransparency = 0.25, AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(1, -8, 0, 30),
-		}, button)
-		Kit.corner(plate, 9)
-		Kit.label(plate, {
-			Name = "ItemName", Text = item.name, TextSize = 11, TextWrapped = true, Position = UDim2.fromOffset(3, 0),
-			Size = UDim2.new(1, -6, 1, 0), TextXAlignment = Enum.TextXAlignment.Center,
+		local card = ItemStyle.card(root, {
+			class = "TextButton", tool = item.tool, size = 72, name = item.name, nameSize = ItemStyle.fit(item.name, 80, 13), nameHeight = 32,
+			props = { Name = "Button", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1) },
 		})
-		local badge, number = ItemStyle.badge(button, UDim2.fromOffset(5, 5))
-		local mark = ItemStyle.check(button, UDim2.new(1, -5, 0, 61))
-		Kit.feedback(button)
-		button.Activated:Connect(function()
+		local badge = ItemStyle.badge(card.face, UDim2.fromOffset(5, 3))
+		Kit.feedback(card.frame)
+		card.frame.Activated:Connect(function()
 			chosen = item.key
 			showDetails()
 		end)
-		return { root = root, line = line, glow = glow, badge = badge, number = number, mark = mark, on = false }
+		return { root = root, select = card.select, badge = badge, mark = card.check, on = false }
 	end
 
 	-- empty cells fill the visible part of the grid
@@ -217,10 +164,9 @@ function InventoryWindow.create(gui)
 		while #blanks < wanted do
 			local blank = Kit.make("Frame", { Name = "Blank", BackgroundTransparency = 1, LayoutOrder = 10000 + #blanks }, grid)
 			local face = Kit.make("Frame", {
-				Name = "Face", BackgroundColor3 = I.Empty, BackgroundTransparency = 0.1, Size = UDim2.fromScale(1, 1),
+				Name = "Face", BackgroundColor3 = I.Empty, BackgroundTransparency = 0.65, Size = UDim2.fromScale(1, 1),
 			}, blank)
-			Kit.corner(face, 12)
-			Kit.stroke(face, 0.3, I.Outline, 2)
+			Kit.corner(face, 8)
 			table.insert(blanks, blank)
 		end
 		local rows = math.ceil((count + wanted) / columns)
@@ -249,7 +195,7 @@ function InventoryWindow.create(gui)
 		for _, item in ipairs(items) do
 			local cell, slot = cells[item.key], Equipment.slotOf(item.key)
 			cell.badge.Visible = slot ~= nil
-			cell.number.Text = slot and tostring(slot) or ""
+			cell.badge.Text = slot and tostring(slot) or ""
 			cell.mark.Visible = item.equipped
 		end
 		if not (chosen and Equipment.find(chosen)) then
@@ -292,26 +238,26 @@ function InventoryWindow.create(gui)
 
 	Layout.bind(function(info)
 		local w = math.min(696, info.width / info.scale - 20)
-		local h = math.min(454, info.height / info.scale - 14)
+		local h = math.min(462, info.height / info.scale - 14)
 		window.layout(w, h, info.scale)
 		local gridW, gridH
 		local upright = info.narrow and w < 480
 		if upright then
 			-- a phone held upright: details under the grid
-			gridW, gridH = w - 24, h - 52 - 262
+			gridW, gridH = w - 24, h - 56 - 262
 			card.AnchorPoint = Vector2.new(0, 1)
-			card.Position = UDim2.new(0, 12, 1, -12)
+			card.Position = UDim2.new(0, 12, 1, -14)
 			card.Size = UDim2.new(1, -24, 0, 236)
 		else
-			gridW, gridH = w - DETAILS - 36, h - 52 - 16
+			gridW, gridH = w - DETAILS - 38, h - 56 - 18
 			card.AnchorPoint = Vector2.new(1, 0)
-			card.Position = UDim2.new(1, -12, 0, 12)
-			card.Size = UDim2.new(0, DETAILS, 1, -24)
+			card.Position = UDim2.new(1, -14, 0, 12)
+			card.Size = UDim2.new(0, DETAILS, 1, -27)
 		end
 		grid.Size = UDim2.fromOffset(gridW, gridH)
 		columns = math.max(1, math.floor((gridW - GRID_PAD * 2 + CELL_GAP) / (CELL_W + CELL_GAP)))
 		visibleRows = math.max(1, math.floor((gridH - GRID_PAD * 2 + CELL_GAP) / (CELL_H + CELL_GAP)))
-		layoutCard(upright or h < 430)
+		layoutCard(upright or h < 436)
 		if window.isOpen then
 			update()
 		end

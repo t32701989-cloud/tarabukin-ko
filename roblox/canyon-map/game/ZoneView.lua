@@ -19,7 +19,6 @@ local ItemStyle = require(Gui.Components:WaitForChild("ItemStyle"))
 local T = Config.Text
 local SEE, FORGET = 130, 170     -- studs from the camera where a board is drawn
 local PIXELS = 40                -- of a board for one stud
-local GREEN = Color3.fromRGB(96, 214, 108)
 
 local ZoneView = {}
 
@@ -129,8 +128,10 @@ function ZoneView.create(playerGui)
 				Name = "Pet" .. i, Position = UDim2.fromOffset(gap + (i - 1) % 4 * (cw + gap), gap + math.floor((i - 1) / 4) * (ch + gap)), Size = UDim2.fromOffset(cw, ch),
 			}, surface)
 			Kit.corner(frame, 14)
-			ItemStyle.gradient(frame, Look.Item.Top, Look.Item.Bottom).Color = ItemStyle.cellColors(color)
-			Kit.stroke(frame, 0, color, 4)
+			frame.BackgroundColor3 = Color3.new(1, 1, 1)
+			Kit.gradient(frame, Kit.paint(ItemStyle.cardPaint(color)))
+			Kit.edges(frame, 5, 10)
+			Kit.stroke(frame, 0, Look.Colors.Ink, 5)
 			local size = math.floor(math.min(cw - 10, ch - 50))
 			local box = Kit.make("Frame", {
 				Name = "IconBox", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 4), Size = UDim2.fromOffset(size, size),
@@ -143,12 +144,11 @@ function ZoneView.create(playerGui)
 				TextXAlignment = Enum.TextXAlignment.Center,
 			})
 			ItemStyle.text(frame, {
-				Name = "Info", Text = string.format(T.weaponInfo, NumberFormat.short(pet.power)), TextSize = 16, TextColor3 = color,
+				Name = "Info", Text = string.format(T.weaponInfo, NumberFormat.short(pet.power)), TextSize = 16,
 				Position = UDim2.new(0, 4, 1, -25), Size = UDim2.new(1, -8, 0, 20), TextXAlignment = Enum.TextXAlignment.Center,
 			})
 			local mark = ItemStyle.check(frame, UDim2.new(1, -7, 0, 7))
 			Kit.make("UIScale", { Scale = 1.5 }, mark)
-			mark.BackgroundColor3 = GREEN
 			board.cells[i] = { pet = pet, picture = picture, mark = mark, name = name }
 		end
 		paint(board)

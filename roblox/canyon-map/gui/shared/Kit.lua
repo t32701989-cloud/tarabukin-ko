@@ -1,4 +1,5 @@
--- Kit: the building blocks of the interface (panels, buttons, sliders, switches, windows, toasts).
+-- Kit: the building blocks of the interface: bright beveled buttons with a thick dark outline, see-through dark
+-- boxes, sliders, switches, windows, messages.
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -6,6 +7,7 @@ local Config = require(script.Parent.Config)
 local Icons = require(script.Parent.Icons)
 
 local C = Config.Colors
+local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 local Kit = {}
 
 local Style, Dir = Enum.EasingStyle, Enum.EasingDirection
@@ -64,41 +66,88 @@ function Kit.label(parent, props)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}
+	if props.FontFace then
+		base.Font = nil                      -- the same thing in Roblox, the last one would win
+	end
 	for k, v in pairs(props) do
 		base[k] = v
 	end
 	return Kit.make("TextLabel", base, parent)
 end
 
--- Transparent holder with a soft shadow and a dark rounded panel inside. Returns holder, panel.
-function Kit.panel(parent, props, radius, color, transparency)
-	local holder = Kit.make("Frame", { BackgroundTransparency = 1 }, nil)
+-- Letters with a thick dark outline
+function Kit.ink(label, width, color)
+	return Kit.make("UIStroke", { Color = color or C.Ink, Thickness = width, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual }, label)
+end
+
+-- A paint is { top, bottom }; one color becomes a soft gradient.
+function Kit.paint(paint, light)
+	local top, bottom = paint, paint
+	if typeof(paint) == "Color3" then
+		top, bottom = paint:Lerp(WHITE, 0.24), paint:Lerp(BLACK, 0.06)
+	else
+		top, bottom = paint[1], paint[2]
+	end
+	if light and light ~= 0 then
+		local to = light > 0 and WHITE or BLACK
+		top, bottom = top:Lerp(to, math.abs(light)), bottom:Lerp(to, math.abs(light))
+	end
+	return ColorSequence.new(top, bottom)
+end
+
+function Kit.gradient(object, colors)
+	return Kit.make("UIGradient", { Rotation = 90, Color = colors }, object)
+end
+
+-- Light edges at the top and on the left, dark edges at the bottom and on the right.
+function Kit.edges(face, width, radius)
+	local r = radius or 0
+	for _, e in ipairs({
+		{ "Top", UDim2.fromOffset(r, 0), UDim2.new(1, -2 * r, 0, width), WHITE, 0.5 },
+		{ "Left", UDim2.fromOffset(0, r), UDim2.new(0, width, 1, -2 * r), WHITE, 0.62 },
+		{ "Bottom", UDim2.new(0, r, 1, -width), UDim2.new(1, -2 * r, 0, width), BLACK, 0.7 },
+		{ "Right", UDim2.new(1, -width, 0, r), UDim2.new(0, width, 1, -2 * r), BLACK, 0.76 },
+	}) do
+		Kit.make("Frame", { Name = "Edge" .. e[1], Position = e[2], Size = e[3], BackgroundColor3 = e[4], BackgroundTransparency = e[5] }, face)
+	end
+end
+
+-- A beveled plate: dark outline around a painted face. class is "Frame" or "TextButton".
+-- o: paint, ink = width of the outline, edge = width of the bevel, radius. Returns outer, face, setPaint(paint, light).
+function Kit.plate(class, parent, props, o)
+	local ink, radius = o.ink or 3, o.radius or 6
+	local outer = Kit.make(class, { BackgroundColor3 = C.Ink }, nil)
+	if class == "TextButton" then
+		outer.Text = ""
+		outer.AutoButtonColor = false
+	end
 	for k, v in pairs(props) do
-		holder[k] = v
+		outer[k] = v
 	end
-	for i, s in ipairs({ { 2, 0, 0.78 }, { 5, 4, 0.88 } }) do
-		local shade = Kit.make("Frame", {
-			Name = "Shadow" .. i,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0.5, s[1]),
-			Size = UDim2.new(1, s[2], 1, s[2]),
-			BackgroundColor3 = C.Shadow,
-			BackgroundTransparency = s[3],
-			ZIndex = 1,
-		}, holder)
-		Kit.corner(shade, radius + s[2] / 2)
+	Kit.corner(outer, radius)
+	local face = Kit.make("Frame", {
+		Name = "Face", BackgroundColor3 = WHITE, Position = UDim2.fromOffset(ink, ink), Size = UDim2.new(1, -2 * ink, 1, -2 * ink),
+	}, outer)
+	local inner = math.max(2, radius - ink)
+	Kit.corner(face, inner)
+	local gradient = Kit.gradient(face, Kit.paint(o.paint))
+	Kit.edges(face, o.edge or 3, math.floor(inner / 2))
+	outer.Parent = parent
+	return outer, face, function(paint, light)
+		gradient.Color = Kit.paint(paint, light)
 	end
-	local panel = Kit.make("Frame", {
-		Name = "Panel",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = color or C.Panel,
-		BackgroundTransparency = transparency or Config.PanelTransparency,
-		ZIndex = 2,
-	}, holder)
-	Kit.corner(panel, radius)
-	Kit.stroke(panel, 0.88)
-	holder.Parent = parent
-	return holder, panel
+end
+
+-- A see-through dark box with a dark outline: switches, sliders, progress bars.
+function Kit.box(parent, props, ink, radius)
+	local box = Kit.make("Frame", { BackgroundColor3 = C.Track, BackgroundTransparency = Config.TrackTransparency }, nil)
+	for k, v in pairs(props) do
+		box[k] = v
+	end
+	Kit.corner(box, radius or 6)
+	Kit.stroke(box, 0, C.Ink, ink or 3)
+	box.Parent = parent
+	return box
 end
 
 -- ------------------------------------------------------------------ buttons
@@ -147,86 +196,39 @@ function Kit.feedback(button, paint)
 	return refresh
 end
 
-local LOOK = {
-	ghost = { color = C.Text, idle = 1, hover = 0.9, down = 0.84, active = 0.84 },
-	raised = { color = C.Raised, idle = 0, hover = 0, down = 0, active = 0, hoverColor = C.RaisedHover },
-	accent = { color = C.AccentDark, idle = 0, hover = 0, down = 0, active = 0, hoverColor = C.Accent },
-}
-
--- o: name, style, icon, iconSize, iconColor, text, textSize, corner, onClick, holder (props of the holder)
+-- A beveled button: a thick outline, a bright face, white letters with an outline.
+-- o: name, paint, icon, iconSize, iconColor, text, textSize, ink, edge, radius, onClick, holder (props of the holder)
 function Kit.button(parent, o)
-	local look = LOOK[o.style or "ghost"]
 	local holder = Kit.make("Frame", { Name = o.name, BackgroundTransparency = 1 }, nil)
 	for k, v in pairs(o.holder) do
 		holder[k] = v
 	end
-	local button = Kit.make("TextButton", {
-		Name = "Button",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
-		Text = "",
-		AutoButtonColor = false,
-		BackgroundColor3 = look.color,
-		BackgroundTransparency = look.idle,
-	}, holder)
-	Kit.corner(button, o.corner or 9)
-	if o.style == "raised" then
-		Kit.stroke(button, 0.92)
-	end
-
-	local self = { holder = holder, button = button, active = false, enabled = true }
+	local paint = o.paint or Config.Paint.Gray
+	local button, face, setPaint = Kit.plate("TextButton", holder, {
+		Name = "Button", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1),
+	}, { paint = paint, ink = o.ink, edge = o.edge, radius = o.radius })
+	local self = { holder = holder, button = button, face = face, enabled = true }
 	local refresh = Kit.feedback(button, function(hover, down)
-		local t = look.idle
-		if down then
-			t = look.down
-		elseif self.active then
-			t = look.active
-		elseif hover then
-			t = look.hover
-		end
-		local color = look.color
-		if look.hoverColor and hover and self.enabled then
-			color = look.hoverColor
-		end
-		Kit.tween(button, 0.12, { BackgroundTransparency = t, BackgroundColor3 = color })
+		setPaint(paint, down and -0.14 or hover and 0.16 or 0)
 	end)
-
-	local content = Kit.make("Frame", { Name = "Content", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, button)
+	local size = o.iconSize or 26
 	if o.icon then
-		self.icon = Icons.new(o.icon, o.iconSize or 26, content, o.iconColor)
-		self.icon.AnchorPoint = Vector2.new(0.5, 0.5)
-		self.icon.Position = UDim2.fromScale(0.5, 0.5)
+		self.icon = Icons.new(o.icon, size, face, o.iconColor, o.iconInk or 2.5)
+		self.icon.AnchorPoint = Vector2.new(o.text and 0 or 0.5, 0.5)
+		self.icon.Position = o.text and UDim2.new(0, o.iconLeft or 9, 0.5, 0) or UDim2.fromScale(0.5, 0.5)
+		self.icon.ZIndex = 2
 	end
 	if o.text then
-		self.label = Kit.label(content, {
-			Name = "Label",
-			Text = o.text,
-			TextSize = o.textSize or 15,
-			Size = UDim2.new(1, -16, 1, 0),
-			Position = UDim2.fromOffset(8, 0),
-			TextXAlignment = Enum.TextXAlignment.Center,
+		local left = o.icon and (o.iconLeft or 9) + size + (o.gap or 7) or 4
+		self.label = Kit.label(face, {
+			Name = "Label", Text = o.text, TextSize = o.textSize or 16, Font = Config.Font.Heavy, Position = UDim2.fromOffset(left, 0),
+			Size = UDim2.new(1, -left - 4, 1, 0), ZIndex = 2, TextTruncate = Enum.TextTruncate.None,
+			TextXAlignment = o.icon and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center,
 		})
-		if self.icon then
-			local size = o.iconSize or 26
-			self.icon.AnchorPoint = Vector2.new(0, 0.5)
-			self.icon.Position = UDim2.new(0, 12, 0.5, 0)
-			self.label.TextXAlignment = Enum.TextXAlignment.Left
-			self.label.Position = UDim2.fromOffset(size + 22, 0)
-			self.label.Size = UDim2.new(1, -(size + 30), 1, 0)
-		end
+		Kit.ink(self.label, o.textInk or 2.5)
 	end
-
-	function self.setActive(on)
-		self.active = on
-		refresh()
-	end
-	function self.setEnabled(on)
-		self.enabled = on
-		button.Active = on
-		if self.label then
-			self.label.TextTransparency = on and 0 or 0.55
-		end
+	function self.setColor(value)
+		paint = value
 		refresh()
 	end
 	button.Activated:Connect(function()
@@ -234,6 +236,30 @@ function Kit.button(parent, o)
 			o.onClick()
 		end
 	end)
+	holder.Parent = parent
+	return self
+end
+
+-- A round dark button, like the ones of Roblox in the top bar.
+function Kit.round(parent, o)
+	local holder = Kit.make("Frame", { Name = o.name, BackgroundTransparency = 1, LayoutOrder = o.order, Size = UDim2.fromOffset(44, 44) }, nil)
+	local button = Kit.make("TextButton", {
+		Name = "Button", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.TopBar, BackgroundTransparency = 0.08,
+	}, holder)
+	Kit.corner(button, 22)
+	local icon = Icons.new(o.icon, 25, button)
+	icon.AnchorPoint = Vector2.new(0.5, 0.5)
+	icon.Position = UDim2.fromScale(0.5, 0.5)
+	local self = { holder = holder, button = button, active = false }
+	local refresh = Kit.feedback(button, function(hover)
+		Kit.tween(button, 0.12, { BackgroundColor3 = (hover or self.active) and C.TopBar:Lerp(WHITE, 0.2) or C.TopBar })
+	end)
+	function self.setActive(on)
+		self.active = on
+		refresh()
+	end
+	button.Activated:Connect(o.onClick)
 	holder.Parent = parent
 	return self
 end
@@ -248,24 +274,15 @@ function Kit.slider(parent, props, value, onChanged)
 	for k, v in pairs(props) do
 		hit[k] = v
 	end
-	local track = Kit.make("Frame", {
-		Name = "Track",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(1, -20, 0, 8),
-		BackgroundColor3 = C.Track,
-	}, hit)
-	Kit.corner(track, 4)
-	local fill = Kit.make("Frame", { Name = "Fill", BackgroundColor3 = C.Accent }, track)
+	local track = Kit.box(hit, {
+		Name = "Track", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -24, 0, 12),
+	}, 3, 4)
+	local fill = Kit.make("Frame", { Name = "Fill", BackgroundColor3 = WHITE }, track)
 	Kit.corner(fill, 4)
-	local knob = Kit.make("Frame", {
-		Name = "Knob",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(20, 20),
-		BackgroundColor3 = C.Text,
-		ZIndex = 2,
-	}, track)
-	Kit.corner(knob, 10)
+	Kit.gradient(fill, Kit.paint(Config.Paint.Blue))
+	local knob = Kit.plate("Frame", track, {
+		Name = "Knob", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(26, 26), ZIndex = 2,
+	}, { paint = Config.Paint.Blue, radius = 5 })
 	local knobScale = Kit.make("UIScale", {}, knob)
 
 	local self = { root = hit, value = value }
@@ -330,30 +347,25 @@ function Kit.slider(parent, props, value, onChanged)
 	return self
 end
 
+-- A dark box with a square plate inside: red on the left is off, green on the right is on.
 function Kit.switch(parent, props, value, onChanged)
 	local hit = Kit.make("TextButton", {
-		Name = "Switch", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromOffset(56, 40),
+		Name = "Switch", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromOffset(72, 44),
 	}, nil)
 	for k, v in pairs(props) do
 		hit[k] = v
 	end
-	local track = Kit.make("Frame", {
-		Name = "Track", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(48, 26), BackgroundColor3 = C.Track,
-	}, hit)
-	Kit.corner(track, 13)
-	Kit.stroke(track, 0.9)
-	local knob = Kit.make("Frame", {
-		Name = "Knob", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 13, 0.5, 0),
-		Size = UDim2.fromOffset(20, 20), BackgroundColor3 = C.Text,
-	}, track)
-	Kit.corner(knob, 10)
+	local track = Kit.box(hit, {
+		Name = "Track", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(62, 26),
+	}, 3, 5)
+	local knob, _, setPaint = Kit.plate("Frame", track, {
+		Name = "Knob", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 13, 0.5, 0), Size = UDim2.fromOffset(26, 26),
+	}, { paint = Config.Paint.Red, radius = 5 })
 	local self = { root = hit, value = value }
 	function self.set(on, instant)
 		self.value = on
-		local time = instant and 0 or 0.16
-		Kit.tween(knob, time, { Position = UDim2.new(0, on and 35 or 13, 0.5, 0) })
-		Kit.tween(track, time, { BackgroundColor3 = on and C.Accent or C.Track })
+		Kit.tween(knob, instant and 0 or 0.16, { Position = UDim2.new(0, on and 49 or 13, 0.5, 0) })
+		setPaint(on and Config.Paint.Green or Config.Paint.Red)
 	end
 	self.set(value, true)
 	hit.Activated:Connect(function()
@@ -364,43 +376,33 @@ function Kit.switch(parent, props, value, onChanged)
 	return self
 end
 
--- A row of options, one of them is selected.
+-- A row of buttons, one of them is selected.
 function Kit.segmented(parent, props, titles, index, onChanged)
-	local frame = Kit.make("Frame", { Name = "Segmented", BackgroundColor3 = C.Track }, nil)
+	local frame = Kit.make("Frame", { Name = "Segmented", BackgroundTransparency = 1 }, nil)
 	for k, v in pairs(props) do
 		frame[k] = v
 	end
-	Kit.corner(frame, 9)
 	local n = #titles
-	local mark = Kit.make("Frame", {
-		Name = "Mark", Size = UDim2.new(1 / n, -6, 1, -6), BackgroundColor3 = C.AccentDark, ZIndex = 1,
-	}, frame)
-	Kit.corner(mark, 7)
-	local self = { root = frame, index = index, labels = {}, buttons = {} }
-	function self.set(i, instant)
+	local self = { root = frame, index = index, buttons = {} }
+	function self.set(i)
 		self.index = i
-		Kit.tween(mark, instant and 0 or 0.16, { Position = UDim2.new((i - 1) / n, 3, 0, 3) })
-		for j, l in ipairs(self.labels) do
-			l.TextColor3 = j == i and C.Text or C.TextDim
+		for j, b in ipairs(self.buttons) do
+			b.setColor(j == i and Config.Paint.Green or Config.Paint.Gray)
 		end
 	end
 	for i, title in ipairs(titles) do
-		local b = Kit.make("TextButton", {
-			Name = "Option" .. i, Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
-			Position = UDim2.fromScale((i - 1) / n, 0), Size = UDim2.fromScale(1 / n, 1), ZIndex = 2,
-		}, frame)
-		self.buttons[i] = b
-		self.labels[i] = Kit.label(b, {
-			Text = title, TextSize = 14, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center,
+		self.buttons[i] = Kit.button(frame, {
+			name = "Option" .. i, text = title, textSize = 14, textInk = 2,
+			holder = { Position = UDim2.new((i - 1) / n, i == 1 and 0 or 3, 0, 0), Size = UDim2.new(1 / n, (i == 1 or i == n) and -3 or -6, 1, 0) },
+			onClick = function()
+				if self.index ~= i then
+					self.set(i)
+					onChanged(i)
+				end
+			end,
 		})
-		b.Activated:Connect(function()
-			if self.index ~= i then
-				self.set(i)
-				onChanged(i)
-			end
-		end)
 	end
-	self.set(index, true)
+	self.set(index)
 	frame.Parent = parent
 	return self
 end
@@ -434,35 +436,48 @@ function Kit.currentWindow()
 	return current
 end
 
--- A window with a header (icon, title, close button) and an empty body.
-function Kit.window(gui, name, title, icon)
-	local holder, panel = Kit.panel(gui, {
-		Name = name,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Visible = false,
-		ZIndex = 2,
-	}, 14, C.Window, 0.04)
+-- A window: thick outline, a bright header (icon, title, red close button), a dark body of the same color.
+-- paint: a paint of Config.Paint
+function Kit.window(gui, name, title, icon, paint)
+	local holder = Kit.make("Frame", {
+		Name = name, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Visible = false, ZIndex = 2,
+	}, gui)
+	local panel = Kit.make("Frame", { Name = "Panel", BackgroundColor3 = C.Ink, Size = UDim2.fromScale(1, 1) }, holder)
+	Kit.corner(panel, 10)
 	panel.Active = true                          -- clicks inside must not reach the dimmer
 	local scale = Kit.make("UIScale", {}, holder)
 
-	local header = Kit.make("Frame", { Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 52) }, panel)
-	local ic = Icons.new(icon, 26, header)
-	ic.AnchorPoint = Vector2.new(0, 0.5)
-	ic.Position = UDim2.new(0, 16, 0.5, 0)
+	local fill = Kit.make("Frame", { Name = "Fill", BackgroundColor3 = WHITE, Position = UDim2.fromOffset(5, 57), Size = UDim2.new(1, -10, 1, -62) }, panel)
+	Kit.corner(fill, 5)
+	local fillColor = Kit.gradient(fill, Kit.paint(C.Window))
+	local plate = Kit.make("Frame", { Name = "HeaderPlate", BackgroundColor3 = WHITE, Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 0, 47) }, panel)
+	Kit.corner(plate, 6)
+	local plateColor = Kit.gradient(plate, Kit.paint(paint))
+	Kit.edges(plate, 3, 3)
+	local header = Kit.make("Frame", { Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 56), ZIndex = 2 }, panel)
+	local iconBox = Kit.make("Frame", { Name = "IconBox", BackgroundTransparency = 1, Position = UDim2.fromOffset(17, 12), Size = UDim2.fromOffset(32, 32) }, header)
 	local titleLabel = Kit.label(header, {
-		Name = "Title", Text = title, TextSize = 19, Position = UDim2.fromOffset(52, 0), Size = UDim2.new(1, -112, 1, 0),
+		Name = "Title", Text = title, TextSize = 23, Font = Config.Font.Heavy, Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -120, 1, 0),
 	})
-	Kit.make("Frame", {
-		Name = "Line", BackgroundColor3 = C.Border, BackgroundTransparency = 0.92,
-		Position = UDim2.new(0, 14, 1, -1), Size = UDim2.new(1, -28, 0, 1),
-	}, header)
+	Kit.ink(titleLabel, 3)
 	local body = Kit.make("Frame", {
-		Name = "Body", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52),
+		Name = "Body", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 56), Size = UDim2.new(1, 0, 1, -56), ZIndex = 2,
 	}, panel)
 
 	local self = { root = holder, panel = panel, header = header, body = body, title = titleLabel, isOpen = false, base = 1 }
 	local token = 0
+
+	function self.setPaint(value)
+		plateColor.Color = Kit.paint(value)
+		local top, bottom = value[1]:Lerp(C.Window, 0.72), value[2]:Lerp(C.Window, 0.82)
+		fillColor.Color = ColorSequence.new(top, bottom)
+	end
+	function self.setIcon(value)
+		iconBox:ClearAllChildren()
+		Icons.new(value, 32, iconBox, nil, 2.5)
+	end
+	self.setPaint(paint)
+	self.setIcon(icon)
 
 	function self.layout(width, height, baseScale)
 		holder.Size = UDim2.fromOffset(width, height)
@@ -535,8 +550,8 @@ function Kit.window(gui, name, title, icon)
 	end
 
 	self.closeButton = Kit.button(header, {
-		name = "Close", icon = "close", iconSize = 18, onClick = function() self.close() end,
-		holder = { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(44, 44) },
+		name = "Close", icon = "close", iconSize = 18, paint = Config.Paint.Red, onClick = function() self.close() end,
+		holder = { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -7, 0.5, 0), Size = UDim2.fromOffset(44, 44) },
 	})
 	return self
 end
@@ -544,26 +559,34 @@ end
 -- ------------------------------------------------------------------ short message at the top
 
 function Kit.setupToast(gui)
-	local holder, panel = Kit.panel(gui, {
-		Name = "Toast", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -60),
-		Size = UDim2.fromOffset(300, 40), Visible = false, ZIndex = 5,
-	}, 10, C.Window, 0.06)
-	local label = Kit.label(panel, {
-		Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0), TextSize = 14, Text = "",
+	local holder = Kit.make("Frame", {
+		Name = "Toast", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -80), Size = UDim2.fromOffset(620, 56),
+		Visible = false, ZIndex = 5,
+	}, gui)
+	local label = Kit.label(holder, {
+		Size = UDim2.fromScale(1, 1), TextSize = 24, Text = "", Font = Config.Font.Heavy, TextWrapped = true, TextTruncate = Enum.TextTruncate.None,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
+	Kit.ink(label, 3)
+	local rest = 12                                         -- distance from the top
+	-- width, height and letters for this screen
+	function Kit.toastLayout(width, top, size)
+		rest = top
+		holder.Size = UDim2.fromOffset(width, size * 2.4)
+		label.TextSize = size
+	end
 	local token = 0
 	function Kit.toast(text)
 		token = token + 1
 		local mine = token
 		label.Text = text
 		holder.Visible = true
-		Kit.tween(holder, 0.2, { Position = UDim2.new(0.5, 0, 0, 12) })
+		Kit.tween(holder, 0.2, { Position = UDim2.new(0.5, 0, 0, rest) }, Style.Back)
 		task.delay(2.4, function()
 			if token ~= mine then
 				return
 			end
-			Kit.tween(holder, 0.2, { Position = UDim2.new(0.5, 0, 0, -60) })
+			Kit.tween(holder, 0.2, { Position = UDim2.new(0.5, 0, 0, -80) })
 			task.wait(0.2)
 			if token == mine then
 				holder.Visible = false

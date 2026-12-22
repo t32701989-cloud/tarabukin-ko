@@ -20,18 +20,23 @@ local Graphics = require(Controllers:WaitForChild("Graphics"))
 
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-local function screen(name, displayOrder)
+local function screen(name, displayOrder, insets)
 	return Kit.make("ScreenGui", {
 		Name = name, ResetOnSpawn = false, DisplayOrder = displayOrder, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+		ScreenInsets = insets or Enum.ScreenInsets.CoreUISafeInsets,
 	}, playerGui)
 end
 local hud = screen("GameHud", 5)
+local topGui = screen("GameTopBar", 6, Enum.ScreenInsets.TopbarSafeInsets)
 local windowsGui = screen("GameWindows", 20)
 
 Layout.start(hud)
 Kit.setupWindows(windowsGui)
 Kit.setupToast(windowsGui)
+Layout.bind(function(info)
+	-- on phones the panel of the game is at the top, the messages stand under it (and above the windows)
+	Kit.toastLayout(math.min(info.width - 24, 640 * info.scale), info.phone and math.floor((info.narrow and 72 or 104) * info.scale) or 10, info.phone and 16 or math.floor(22 * info.scale))
+end)
 Equipment.start()
 
 -- our equipment bar replaces the standard one (the items are the same)
@@ -46,9 +51,9 @@ end)
 
 local windows = {}
 windows.inventory = require(Components:WaitForChild("InventoryWindow")).create(windowsGui)
-windows.settings = require(Components:WaitForChild("SettingsWindow")).create(windowsGui)
+windows.settings = require(Components:WaitForChild("SettingsWindow")).create(windowsGui, windows)
 windows.menu = require(Components:WaitForChild("MenuWindow")).create(windowsGui, windows)
-require(Components:WaitForChild("TopBar")).start(hud, windows)
+require(Components:WaitForChild("TopBar")).start(topGui, windows)
 require(Components:WaitForChild("StatsPanel")).start(hud)
 require(Components:WaitForChild("Hotbar")).start(hud)
 
