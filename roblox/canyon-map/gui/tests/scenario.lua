@@ -496,7 +496,7 @@ local PLACES = {
 local Shop, Config, Data
 local function shopStart(w, h, touch, money, tools, z)
 	Shop = M.create("Folder", "Shop", ReplicatedStorage)
-	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView" }) do module(Shop, name, SOURCES["shop/" .. name]) end
+	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp" }) do module(Shop, name, SOURCES["shop/" .. name]) end
 	Config = require(Shop.Config)
 	if TWEAK then TWEAK() end
 	local items = M.create("Folder", "Items", Shop)
@@ -537,6 +537,7 @@ local function shopStart(w, h, touch, money, tools, z)
 	task.spawn(SOURCES["shop/GameServer"], nil)
 	local camera = M.create("Camera", "Camera", workspace)
 	M.rawSet(workspace, "CurrentCamera", camera)
+	M.rawSet(camera, "FieldOfView", 70)
 	start(w, h, touch, z or -168, tools)
 	Data = require(ServerScriptService.PlayerData)
 	task.spawn(SOURCES["shop/ShopClient"], nil)
@@ -546,8 +547,9 @@ local function shopStart(w, h, touch, money, tools, z)
 		while true do
 			local dt = task.wait(1 / 30)
 			local root = M.player and M.player.Character and M.player.Character:FindFirstChild("HumanoidRootPart")
-			if root then M.rawSet(camera, "CFrame", CFrame.new(root.Position + Vector3.new(0, 8, -12))) end
+			if root and M.get(camera, "CameraType") ~= Enum.CameraType.Scriptable then M.rawSet(camera, "CFrame", CFrame.new(root.Position + Vector3.new(0, 8, -12))) end
 			run.Stepped:Fire(0, dt)
+			if root then M.solve(M.player.Character) end
 			run.RenderStepped:Fire(dt)
 		end
 	end)
@@ -558,7 +560,7 @@ end
 local function moveTo(x, z)
 	local root = M.player.Character.HumanoidRootPart
 	M.rawSet(root, "Position", Vector3.new(x, 3, z))
-	M.rawSet(M.player.Character.RightHand, "Position", Vector3.new(x - 1.5, 3, z + 1))
+	M.solve(M.player.Character)
 end
 local function go(name, dz)
 	local p = PLACES[name] or Vector3.new(0, 4, -168)
@@ -767,6 +769,24 @@ local function strength() return M.player:GetAttribute("Strength") end
 local function panel() return hud().Play end
 local function mode() return panel():GetAttribute("Mode") end
 local function bigButton() return panel().Panel.Big.Button end
+local function tapButton() return hud().Tap.Button end
+local function big(name) return M.playerGui.GameShow:FindFirstChild(name) end
+-- hands on the crossbar and the way of the body during one pull-up
+local function lookAtBody(bar, clicks)
+	local c, low, high, miss = M.player.Character, math.huge, -math.huge, 0
+	for i = 1, 40 do
+		if clicks and i % 10 == 1 then Shop.Play:FireServer("rep") end
+		M.step(1 / 30)
+		if M.player:GetAttribute("Training") then
+			low, high = math.min(low, c.Head.Position.Y), math.max(high, c.Head.Position.Y)
+			for _, name in ipairs({ "RightHand", "LeftHand" }) do
+				local d = c[name].Position - bar
+				miss = math.max(miss, math.sqrt(d.Y ^ 2 + d.Z ^ 2))
+			end
+		end
+	end
+	return low - bar.Y, high - bar.Y, miss
+end
 
 function SCENARIO.play_train()
 	shopStart(1280, 720, false, nil, { ITEMS[1] })
@@ -784,26 +804,50 @@ function SCENARIO.play_train()
 	local root = M.player.Character.HumanoidRootPart
 	eq(M.player:GetAttribute("Training"), 1, "on the bar") eq(root.Anchored, true, "hangs") eq(owned("Деревянный меч"), 1, "weapon is kept") eq(mode(), "train", "panel")
 	eq(M.player.Character:FindFirstChildOfClass("Tool"), nil, "hands are free")
-	M.click(bigButton()) M.step(0.4)
-	eq(strength(), 2, "one pull-up")
+	eq(panel().Panel.Big.Visible, false, "no green button any more")
+	local camera = workspace.CurrentCamera
+	M.step(0.4) eq(camera.CameraType, Enum.CameraType.Scriptable, "the camera is behind the back") ok(math.abs(camera.CFrame.Position.Z + 112) < 0.5 and camera.CFrame.LookVector.Z > 0.9, "looks at the bar")
+	M.click(tapButton())
+	ok(strength() >= 2 and strength() <= 4, "one pull-up by a click: " .. strength())
+	local texts = 0
+	for i = 1, 9 do if big("Gain" .. i).Visible then texts += 1 eq(text(big("Gain" .. i)), "+2 силы", "what flies away") end end
+	ok(texts >= 1, "strength near the body")
+	local low, high, miss = lookAtBody(gym.Bar1.Spot.Position + Vector3.new(0, 3.3, 0), true)
+	ok(miss < 0.05, "the hands stay on the bar: " .. miss) ok(low < -0.4, "hangs under the bar: " .. low) ok(high > 0.6 and high < 1.2, "the chin is over the bar: " .. high)
+	M.player:SetAttribute("Strength", 2) M.step(0.05)
+	Shop.Play:FireServer("rep") M.step(0.25)
 	shot("pc_play_train", "Тренировка")
-	M.step(5) ok(strength() >= 8 and strength() <= 12, "slowly by itself: " .. strength())
+	M.player:SetAttribute("Strength", 2) M.step(5) ok(strength() >= 8 and strength() <= 12, "slowly by itself: " .. strength())
+	M.player:SetAttribute("Strength", 23) M.step(1.3) ok(big("LevelUp") ~= nil, "a new level is shown") eq(text(big("LevelUp").Level), "Уровень " .. Config.level(25), "its number")
+	shot("pc_play_level", "Новый уровень") M.step(2.4)
 	local s = strength()
 	for _ = 1, 60 do Shop.Play:FireServer("rep") end M.step(0.3)
 	ok(strength() - s <= 4, "a flood of messages counts once: " .. strength() - s)
 	-- the limit of the bar
 	M.player:SetAttribute("Strength", 999) M.step(1.5)
-	eq(strength(), 1000, "not over the limit") eq(M.player:GetAttribute("Training"), nil, "gets off") eq(root.Anchored, false, "free") ok(string.find(toast(), "Железный", 1, true), "sent to the next bar: " .. toast())
+	eq(strength(), 1000, "not over the limit") eq(M.player:GetAttribute("Training"), nil, "gets off") eq(root.Anchored, false, "free")
+	eq(camera.CameraType, Enum.CameraType.Custom, "the camera is free") eq(camera.FieldOfView, 70, "as before") eq(hud().Tap.Visible, false, "no button") eq(M.player.Character.RightUpperArm.RightShoulder.Transform.LookVector, Vector3.new(0, 0, -1), "the arms are free")
+	eq(workspace.PlayModels:FindFirstChild("BarGlow"), nil, "the bar does not shine") ok(string.find(toast(), "Железный", 1, true), "sent to the next bar: " .. toast())
 	gym.Bar1.Spot.Train.Triggered:Fire(M.player) M.step(0.5)
 	eq(M.player:GetAttribute("Training"), nil, "the first bar is too easy now")
 	moveTo(35, -106) gym.Bar2.Spot.Train.Triggered:Fire(M.player) M.step(0.4)
-	eq(M.player:GetAttribute("Training"), 2, "the second bar") M.click(bigButton()) M.step(0.4) ok(strength() >= 1010, "gives more")
+	eq(M.player:GetAttribute("Training"), 2, "the second bar") M.click(tapButton()) M.step(0.4) ok(strength() >= 1010, "gives more")
 	game:GetService("UserInputService").JumpRequest:Fire() M.step(0.4)
 	eq(M.player:GetAttribute("Training"), nil, "jump gets off")
 	-- respawn on the bar
 	gym.Bar2.Spot.Train.Triggered:Fire(M.player) M.step(0.5) eq(M.player:GetAttribute("Training"), 2, "again")
 	M.spawnCharacter(-168, {}) M.step(0.6)
-	eq(M.player:GetAttribute("Training"), nil, "a new character is free") eq(M.player.Character.HumanoidRootPart.Anchored == true, false, "and can walk")
+	eq(M.player:GetAttribute("Training"), nil, "a new character is free") eq(camera.CameraType, Enum.CameraType.Custom, "its camera too") eq(M.player.Character.HumanoidRootPart.Anchored == true, false, "and can walk")
+	-- the old body of six parts
+	M.r6 = true M.spawnCharacter(-168, {}) M.step(0.5) moveTo(35, -106) gym.Bar2.Spot.Train.Triggered:Fire(M.player) M.step(0.5) eq(M.player:GetAttribute("Training"), 2, "R6")
+	local bar, c, r6low, r6high, r6miss = gym.Bar2.Spot.Position + Vector3.new(0, 3.3, 0), M.player.Character, math.huge, -math.huge, 0
+	for i = 1, 40 do
+		if i % 10 == 1 then Shop.Play:FireServer("rep") end
+		M.step(1 / 30) r6low, r6high = math.min(r6low, c.Head.Position.Y - bar.Y), math.max(r6high, c.Head.Position.Y - bar.Y)
+		local d = c["Right Arm"].CFrame * Vector3.new(0, -0.9, 0) - bar r6miss = math.max(r6miss, math.abs(d.Y))
+	end
+	ok(r6miss < 0.12, "R6 hands on the bar: " .. r6miss) ok(r6high - r6low > 0.7, "R6 goes up: " .. r6low .. " " .. r6high)
+	eq(Config.level(0), 1, "level 1") eq(Config.level(10), 2, "level 2") for i = 1, 40 do ok(Config.level(10 * 1.25 ^ i + 1e-3) == i + 2, "level " .. i) end
 	for i, bar in ipairs(Config.Bars) do ok(i == 1 or (bar.gain > Config.Bars[i - 1].gain and bar.from == Config.Bars[i - 1].to), "bars go up " .. i) end
 end
 
@@ -876,7 +920,11 @@ function SCENARIO.play_catch()
 	end
 	M.step(0.3)                                       -- the message needs time to come
 	ok(caught, "caught a pet")
-	eq(line(), nil, "the rope is free") ok(string.find(toast(), "в твоём загоне", 1, true), toast())
+	eq(line(), nil, "the rope is free")
+	local card = big("Caught")
+	eq(text(card.Title), "НОВЫЙ ПИТОМЕЦ!", "the card") eq(text(card.PetName), caught.name, "who") ok(string.find(text(card.Info), Config.Rarity[caught.rarity].name, 1, true), "rarity") ok(card:FindFirstChild("Icon") ~= nil, "picture")
+	ok(#workspace.PlayModels.Effects:GetChildren() > 10, "sparks") shot("pc_play_caught", "Питомец пойман")
+	M.step(3.5) eq(big("Caught"), nil, "the card is gone")
 	local pets = M.player.Pets:GetChildren() eq(#pets, 1, "one pet") eq(pets[1]:GetAttribute("Slot"), 1, "first place")
 	ok(Config.inAlbum(M.player:GetAttribute("Album"), pets[1].Name), "in the album") eq(M.player:GetAttribute("Quest"), 1, "counts for the quest") eq(text(panel().Panel.Track.Count), "1 / 6", "on the panel")
 	local m, s = money(), strength() M.step(4) ok(money() > m or strength() > s, "the pet earns")
@@ -886,6 +934,9 @@ function SCENARIO.play_catch()
 	local at = M.player.Character.HumanoidRootPart.Position
 	eq(at.Z, -150, "at the own pen") ok(at.X > 40 and at.X < 56, "in front of the gate " .. at.X) eq(M.player:GetAttribute("Pen"), 1, "pen") eq(text(map["00_FarmSpawn"].Pens.Pen1.Sign.Board.Text.Label), "Игрок", "name on the pen")
 	eq(mode(), "base", "quest again")
+	-- the new pet has jumped into the pen; joints of all pets move
+	M.step(0.6) local home = workspace.PlayModels:FindFirstChild(caught.name) ok(home ~= nil, "in the pen")
+	M.step(1.5) local y = home and M.get(home.Root, "CFrame").Position.Y or 99 ok(y < 4.2, "has landed: " .. y)
 	M.leave() M.step(0.3) eq(text(map["00_FarmSpawn"].Pens.Pen1.Sign.Board.Text.Label), "ЗАГОН 1", "the pen is free")
 end
 
@@ -1027,12 +1078,15 @@ function SCENARIO.play_quest()
 	eq(Data.caught(M.player, Config.Pets[20]), nil, "a pet of another world") eq(M.player:GetAttribute("Quest"), 0, "does not count")
 	for i = 1, 5 do eq(Data.caught(M.player, Config.Pets[1]), nil, "not yet") M.step(0.2) eq(board(2), "Поймай питомцев: 6  ·  " .. i .. " из 6", "the board follows") end
 	eq(album.Pet1.InHands.Visible, true, "caught: marked") eq(album.Pet2.InHands.Visible, false, "the other is not")
-	eq(Data.caught(M.player, Config.Pets[2]), 1, "world 1 is finished") M.step(1.5)
+	eq(Data.caught(M.player, Config.Pets[2]), 1, "world 1 is finished") Shop.Play:FireClient(M.player, "finished", 1) M.step(0.9)
+	eq(text(big("WorldDone").Title), "МИР 1 ПРОЙДЕН!", "the banner") eq(text(big("WorldDone").Line1), "Открыт мир 2: Ягодная роща", "what is next") eq(text(big("WorldDone").Line2), "Награда: +$200", "reward on the banner") ok(big("Paper").Visible, "confetti")
+	shot("pc_play_worlddone", "Мир пройден") M.step(0.9)
 	eq(M.player:GetAttribute("World"), 2, "world 2 is open") eq(money() - before, Config.Quests[1].reward, "reward") eq(M.player:GetAttribute("Quest"), 0, "a new quest")
 	eq(closed(2), false, "the barrier is open") eq(field(2).Light.Curtain.Transparency, 1, "and not seen") eq(field(2).Board.Quest.Text.Enabled, false, "text too") eq(closed(3), true, "the next one is closed")
 	eq(text(panel().Panel.Title), "Поймай разных видов: 6", "the new quest on the panel") eq(text(panel().Panel.Note), "Задание — в мире 2", "where")
 	shot("pc_play_quest", "Новое задание")
-	moveTo(0, 262) M.step(0.4) eq(root().Z, 262, "world 2 lets in")
+	M.step(2.5) eq(big("WorldDone"), nil, "the banner is gone") eq(big("Paper").Visible, false, "confetti too")
+	moveTo(0, 262) M.step(0.4) eq(root().Z, 262, "world 2 lets in") M.step(0.8) eq(text(big("WorldTitle").WorldName), "Ягодная роща", "name of the world") shot("pc_play_worldtitle", "Вход в мир") M.step(2.5) eq(big("WorldTitle"), nil, "not for long")
 	-- different kinds count once
 	for _ = 1, 3 do Data.caught(M.player, Config.Pets[9]) end eq(M.player:GetAttribute("Quest"), 1, "the same kind counts once")
 	-- home and back
@@ -1144,7 +1198,7 @@ local function shopTour(name, w, h)
 	-- the panel of the game
 	go("none") moveTo(20, -106)
 	map["00_FarmSpawn"].Gym.Bar1.Spot.Train.Triggered:Fire(M.player) M.step(0.4)
-	M.click(bigButton()) M.step(0.3) ok(strength() >= 2, name .. ": training by finger")
+	M.click(tapButton()) M.step(0.3) ok(strength() >= 2, name .. ": training by finger")
 	shot(name .. "_play_train", "Тренировка")
 	M.click(panel().Panel.Small.Button) M.step(0.4) eq(M.player:GetAttribute("Training"), nil, name .. ": gets off")
 	M.player:SetAttribute("Strength", 30)
@@ -1153,6 +1207,22 @@ local function shopTour(name, w, h)
 	castAt(nearestWild(14, 230).Position) M.step(0.3) shot(name .. "_play_wait", "Приманка брошена")
 	Shop.Play:FireServer("cancel") M.step(0.6)
 	if untilHooked(14, 232) then M.step(0.3) shot(name .. "_play_reel", "Питомец клюнул") end
+	-- the big pictures and texts stay inside of the screen
+	Shop.Play:FireServer("cancel") M.step(6)
+	local function inside(what)
+		for _, o in ipairs(big(what):GetDescendants()) do
+			if o:IsA("TextLabel") then
+				local b = M.box(o)
+				local letters = utf8.len(o.Text) * o.TextSize * 0.62 * (b.h / o.Size.Y.Offset)      -- the label is wider than its text
+				local x = b.x + b.w / 2
+				ok(x - letters / 2 >= 0 and x + letters / 2 <= w and b.y >= 0 and b.y + b.h <= h, name .. ": " .. what .. "." .. o.Name .. " fits: " .. letters .. " of " .. w)
+			end
+		end
+	end
+	Shop.Play:FireClient(M.player, "caught", 120) M.step(0.9) inside("Caught") shot(name .. "_play_caught", "Питомец пойман") M.step(4)
+	Shop.Play:FireClient(M.player, "finished", 14) M.step(1.2) inside("WorldDone") shot(name .. "_play_worlddone", "Мир пройден") M.step(4)
+	go("none") moveTo(20, -106) map["00_FarmSpawn"].Gym.Bar1.Spot.Train.Triggered:Fire(M.player) M.step(0.4)
+	M.player:SetAttribute("Strength", 125) M.step(0.3) M.click(tapButton()) M.step(0.5) inside("LevelUp") shot(name .. "_play_level", "Новый уровень")
 end
 function SCENARIO.shop_phone_small() shopTour("phone_small", 640, 360) end
 function SCENARIO.shop_phone() shopTour("phone", 844, 390) end

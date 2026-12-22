@@ -2,6 +2,7 @@
 --   * wild pets and pets in the pens are models made here (PetModel); the server only moves invisible parts
 --   * the rope is a chain of thin parts between the hand and the bait or the pet
 --   * barriers between the worlds and boards with pets are in ZoneView
+--   * animations: PetMoves (pets), PullUp (bars), Fx (small flying blocks), Show (big moments on the screen)
 --   * clicks with the rope throw the bait and pull, clicks with a weapon hit
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +13,9 @@ local Workspace = game:GetService("Workspace")
 local Shop = ReplicatedStorage:WaitForChild("Shop")
 local Config = require(Shop:WaitForChild("Config"))
 local PetModel = require(Shop:WaitForChild("PetModel"))
+local PetMoves = require(Shop:WaitForChild("PetMoves"))
+local PullUp = require(Shop:WaitForChild("PullUp"))
+local Fx = require(Shop:WaitForChild("Fx"))
 local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
 local Items = Shop:WaitForChild("Items")
 local Play = Shop:WaitForChild("Play")
@@ -39,6 +43,9 @@ local wildFolder, lineFolder = stage:WaitForChild("Wild"), stage:WaitForChild("L
 local drawn = Instance.new("Folder")
 drawn.Name = "PlayModels"
 drawn.Parent = Workspace
+Fx.start(drawn)
+local show = require(Shop:WaitForChild("Show")).create(gui)
+local startedAt = os.clock()
 
 local function make(class, props, parent)
 	local o = Instance.new(class)
@@ -84,49 +91,85 @@ local function tag(model, pet, text, height)
 	end
 end
 
--- a drawn pet; position and turn follow the goal smoothly
+-- a drawn pet; PetMoves moves it
 local function newView(pet, cf, text)
 	local model = PetModel.build(pet.index)
-	local view = { model = model, root = model.PrimaryPart, pet = pet, position = cf.Position, look = cf.LookVector, seed = math.random() * 10, moving = 0 }
-	view.energy = tag(model, pet, text, model:GetAttribute("Height") or 4)
+	local view = PetMoves.new(model, pet, cf)
+	view.height = model:GetAttribute("Height") or 4
+	view.energy = tag(model, pet, text, view.height)
 	view.root.CFrame = cf
 	model.Parent = drawn
 	return view
 end
 
-local function moveView(view, goal, look, now, dt, state)
-	local k = 1 - math.exp(-10 * dt)
-	local before = view.position
-	view.position = before:Lerp(goal, k)
-	local speed = dt > 0 and (view.position - before).Magnitude / dt or 0
-	view.moving = view.moving + (math.clamp(speed / 6, 0, 1) - view.moving) * k
-	local turned = view.look:Lerp(look, k)
-	view.look = turned.Magnitude > 0.05 and turned.Unit or look
-	local t = now + view.seed
-	local y, pitch, tilt = 0, 0, 0
-	if view.pet.hover then
-		y = 1.3 + math.sin(t * 2.4) * 0.35
-	else
-		y = math.abs(math.sin(t * 9)) * 0.75 * view.moving
-		tilt = math.sin(t * 9) * 0.09 * view.moving
-	end
-	if state == "hooked" then
-		tilt = math.sin(t * 22) * 0.16
-		pitch = 0.12
-	elseif state == "stun" then
-		tilt = math.sin(t * 6) * 0.22
-	elseif state == "sniff" then
-		pitch = -0.18 + math.sin(t * 7) * 0.1
-	elseif view.moving < 0.1 then
-		pitch = math.sin(t * 1.7) * 0.03
-	end
-	view.at = CFrame.lookAt(view.position, view.position + view.look) * CFrame.new(0, y, 0)
-	view.root.CFrame = view.at * CFrame.Angles(pitch, 0, tilt)
+local function rarityColors(pet)
+	return { Config.Rarity[pet.rarity].color, Color3.new(1, 1, 1), Config.Rarity[pet.rarity].color }
+end
+
+-- "!" over a pet that has bitten
+local function surprise(view)
+	local board = make("BillboardGui", {
+		Name = "Surprise", Size = UDim2.fromScale(4, 4), StudsOffsetWorldSpace = Vector3.new(0, view.height + 2, 0), MaxDistance = 160, LightInfluence = 0, AlwaysOnTop = true,
+		Adornee = view.root,
+	}, view.model)
+	local label = make("TextLabel", {
+		Name = "Mark", Text = "!", TextColor3 = Color3.fromRGB(255, 214, 60), Font = Look.Font.Heavy, TextScaled = true, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+	}, board)
+	local ink = make("UIStroke", { Color = Color3.fromRGB(150, 20, 30), Thickness = 4 }, label)
+	Kit.tween(board, 0.3, { StudsOffsetWorldSpace = Vector3.new(0, view.height + 4, 0) }, Enum.EasingStyle.Back)
+	task.delay(0.75, function()
+		Kit.tween(label, 0.25, { TextTransparency = 1 })
+		Kit.tween(ink, 0.25, { Transparency = 1 })
+		task.wait(0.3)
+		board:Destroy()
+	end)
 end
 
 -- ------------------------------------------------------------------ wild pets and pets in the pens
 
 local wildViews = {}             -- part of the server -> view
+local flying = {}                -- views of pets that have just been caught
+local fresh = setmetatable({}, { __mode = "k" })   -- pets that have come a moment ago
+wildFolder.ChildAdded:Connect(function(part)
+	fresh[part] = os.clock()
+end)
+
+local function chest(owner)
+	local root = owner and owner.Character and owner.Character:FindFirstChild("HumanoidRootPart")
+	return root and root.Position + Vector3.new(0, 1, 0)
+end
+
+-- the server has taken a wild pet away: it was caught or it has just left
+local function goodbye(view, eye)
+	local owner = view.owner
+	view.model.Tag:Destroy()
+	if view.state == "hooked" and chest(owner) and (view.position - eye).Magnitude < 160 then
+		local colors = rarityColors(view.pet)
+		Fx.ring(view.position + Vector3.new(0, 0.4, 0), colors, 7, 18)
+		Fx.burst(view.position + Vector3.new(0, 3, 0), colors, 8 + view.pet.rarity * 5, 14)
+		table.insert(flying, { view = view, owner = owner, from = view.position, age = 0 })
+		return
+	end
+	if (view.position - eye).Magnitude < 120 then
+		Fx.puff(view.position, 3)
+	end
+	view.model:Destroy()
+end
+
+local function drawFlying(now, dt)
+	for i = #flying, 1, -1 do
+		local f = flying[i]
+		f.age = f.age + dt
+		local to = chest(f.owner) or f.from
+		PetMoves.fly(f.view, f.from, to, math.min(1, f.age / 1.15), now)
+		if f.age >= 1.15 then
+			Fx.burst(to, rarityColors(f.view.pet), 12, 12)
+			Fx.puff(to, 2)
+			f.view.model:Destroy()
+			table.remove(flying, i)
+		end
+	end
+end
 
 local function drawWild(eye, now, dt)
 	for _, part in ipairs(wildFolder:GetChildren()) do
@@ -143,16 +186,32 @@ local function drawWild(eye, now, dt)
 					end
 				end)
 				wildViews[part] = view
+				if now - startedAt > 3 and now - (fresh[part] or 0) < 1 then
+					PetMoves.act(view, "rise")
+					Fx.puff(part.Position, 3)
+				end
 			end
 		end
 		if view and d < FORGET then
-			moveView(view, part.Position, part.CFrame.LookVector, now, dt, part:GetAttribute("State"))
+			local state = part:GetAttribute("State")
+			if state ~= view.state then
+				if state == "hooked" and view.state then
+					PetMoves.act(view, "start")
+					surprise(view)
+					Fx.burst(view.position + Vector3.new(0, 2, 0), Color3.fromRGB(255, 214, 60), 8, 12)
+				end
+				view.state = state
+			end
+			PetMoves.step(view, part.Position, part.CFrame.LookVector, now, dt, state, d)
 		end
 	end
 	for part, view in pairs(wildViews) do
-		if part.Parent ~= wildFolder or (part.Position - eye).Magnitude >= FORGET then
-			view.model:Destroy()
+		if part.Parent ~= wildFolder then
 			wildViews[part] = nil
+			goodbye(view, eye)
+		elseif (part.Position - eye).Magnitude >= FORGET then
+			wildViews[part] = nil
+			view.model:Destroy()
 		end
 	end
 end
@@ -180,6 +239,8 @@ local function gain(view)
 end
 
 local penViews = {}              -- Folder in player.Pets -> view
+local known = setmetatable({}, { __mode = "k" })   -- pets that already live in a pen; others fall from the sky when somebody sees it
+local ownersAt = setmetatable({}, { __mode = "k" })
 local places = {}                -- "pen_slot" -> { position, look }
 
 local function penPlace(pen, slot)
@@ -204,6 +265,18 @@ end
 
 local function drawPens(eye, now, dt)
 	local present = {}
+	local me = chest(player)
+	for _, owner in ipairs(Players:GetPlayers()) do
+		local pen, pets = owner:GetAttribute("Pen"), owner:FindFirstChild("Pets")
+		if pets and #pets:GetChildren() > 0 or pen then
+			ownersAt[owner] = ownersAt[owner] or now
+			if now - ownersAt[owner] < 6 then                     -- the old pets of a player who has just come
+				for _, object in ipairs(pets and pets:GetChildren() or {}) do
+					known[object] = true
+				end
+			end
+		end
+	end
 	if eye.Z < 260 then
 		for _, owner in ipairs(Players:GetPlayers()) do
 			local pen, pets = owner:GetAttribute("Pen"), owner:FindFirstChild("Pets")
@@ -219,11 +292,22 @@ local function drawPens(eye, now, dt)
 						view.goal = spot.position
 						view.facing = Vector3.new(-spot.side, 0, 0)
 						penViews[object] = view
+						if not known[object] then
+							known[object] = true
+							PetMoves.act(view, "land", function()
+								Fx.puff(view.position, 3.4)
+								Fx.ring(view.position + Vector3.new(0, 0.4, 0), rarityColors(pet), 5, 12)
+							end)
+						end
 					end
+					local happy = owner == player and me and (view.position - me).Magnitude < 17
 					if now >= (view.nextGain or 0) then
 						view.nextGain = now + 1
 						if view.shown and (view.position - eye).Magnitude < 85 then
 							gain(view)
+						end
+						if happy and not view.act and math.random() < 0.16 then
+							PetMoves.act(view, "jump")
 						end
 						view.shown = true
 					end
@@ -236,19 +320,42 @@ local function drawPens(eye, now, dt)
 						view.step = view.position
 					end
 					local way = view.goal - view.step
-					if way.Magnitude > 0.05 then
+					local look = view.facing
+					if happy then                                -- the owner is here: look at him
+						local d = Vector3.new(me.X - view.position.X, 0, me.Z - view.position.Z)
+						look = d.Magnitude > 1 and d.Unit or look
+					elseif way.Magnitude > 0.05 then
 						view.step = view.step + way.Unit * math.min(way.Magnitude, 3 * dt)
 					end
-					moveView(view, view.step, view.facing, now, dt, nil)
+					PetMoves.step(view, view.step, look, now, dt, nil, (view.position - eye).Magnitude, happy)
 				end
 			end
 		end
 	end
 	for object, view in pairs(penViews) do
 		if not present[object] then
+			if object.Parent == nil and (view.position - eye).Magnitude < 120 then      -- sold
+				Fx.puff(view.position, 3.4)
+				Fx.burst(view.position + Vector3.new(0, 2, 0), { Color3.fromRGB(110, 255, 90), Color3.fromRGB(255, 214, 60) }, 10, 12)
+			end
 			view.model:Destroy()
 			penViews[object] = nil
 		end
+	end
+end
+
+-- everybody is glad: pets of this player and wild pets around
+local function party()
+	local me = chest(player)
+	for _, list in ipairs({ penViews, wildViews }) do
+		for _, view in pairs(list) do
+			if me and view.state ~= "hooked" and (view.position - me).Magnitude < 130 then
+				task.delay(math.random() * 0.5, PetMoves.act, view, "joy")
+			end
+		end
+	end
+	if me then
+		Fx.confetti(me + Vector3.new(0, 0, 0), 46, 16)
 	end
 end
 
@@ -302,6 +409,13 @@ local function drawLines(now)
 			local age = now - view.born
 			local link = part:FindFirstChild("PetPart")
 			local petView = link and link.Value and wildViews[link.Value]
+			if petView then
+				petView.owner = owner
+			elseif age >= 0.45 and not view.landed then        -- the bait touches the ground
+				view.landed = true
+				Fx.ring(part.Position + Vector3.new(0, 0.3, 0), { Color3.fromRGB(255, 226, 110), Color3.new(1, 1, 1) }, 3.5, 12)
+				Fx.puff(part.Position, 1.6)
+			end
 			if petView then                                    -- tight rope to the mouth of the pet
 				to = petView.at and petView.at * Vector3.new(0, 1.7, -1.6) or petView.position
 				sag = part:GetAttribute("Jerk") and 0.1 or 0.7
@@ -325,6 +439,7 @@ local function drawLines(now)
 			for i, piece in ipairs(view.links) do
 				local k = i / LINKS
 				local point = from:Lerp(to, k) - Vector3.new(0, math.sin(k * math.pi) * sag, 0)
+				point = Vector3.new(point.X, math.max(point.Y, part.Position.Y + 0.15), point.Z)       -- lies on the ground, not under it
 				local length = (point - last).Magnitude
 				if length > 0.01 then
 					piece.Size = Vector3.new(0.22, 0.22, length + 0.08)
@@ -353,15 +468,6 @@ end
 
 -- ------------------------------------------------------------------ hits
 
-local function sparks(position, color)
-	for _ = 1, 7 do
-		local p = solid({ Name = "Spark", Size = Vector3.new(0.5, 0.5, 0.5), Color = color, Material = Enum.Material.Neon, CFrame = CFrame.new(position) }, drawn)
-		local way = Vector3.new(math.random() - 0.5, math.random() * 0.7, math.random() - 0.5) * 7
-		Kit.tween(p, 0.35, { Position = position + way, Size = Vector3.new(0.1, 0.1, 0.1) })
-		task.delay(0.36, p.Destroy, p)
-	end
-end
-
 local function drawHit(from, weapon, far, parts)
 	local character = from and from.Character
 	local hand = handOf(character)
@@ -378,7 +484,7 @@ local function drawHit(from, weapon, far, parts)
 	for _, part in ipairs(parts) do
 		local position = part.Position + Vector3.new(0, 2, 0)
 		table.insert(ends, position)
-		sparks(position, color)
+		Fx.burst(position, color, 7, 14)
 	end
 	if info and info.gun then
 		if #ends == 0 then
@@ -402,54 +508,51 @@ local function swing(tool)
 	make("StringValue", { Name = "toolanim", Value = "Slash" }, tool)
 end
 
--- ------------------------------------------------------------------ hands on the bar
-
-local pulls = {}                 -- player -> time of the last pull-up
-
-local function pose(character, up)
-	local torso = character:FindFirstChild("Torso")
-	for _, side in ipairs({ "Right", "Left" }) do
-		local upper = character:FindFirstChild(side .. "UpperArm")
-		local joint = upper and upper:FindFirstChild(side .. "Shoulder")
-		if joint and joint:IsA("Motor6D") then
-			joint.Transform = CFrame.Angles(math.rad(162 - up * 30), 0, 0)
-		end
-		local old = torso and torso:FindFirstChild(side .. " Shoulder")
-		if old and old:IsA("Motor6D") then
-			old.Transform = CFrame.Angles(0, 0, math.rad(side == "Right" and 162 or -162))
+-- a player with a pet on the rope leans back and pulls with the arm
+local pulling = {}               -- player -> { character, waist, arm }
+local function drawPulling(now)
+	local still = {}
+	for _, part in ipairs(lineFolder:GetChildren()) do
+		local owner = part:GetAttribute("State") == "reel" and Players:GetPlayerByUserId(part:GetAttribute("Owner") or 0)
+		local character = owner and owner.Character
+		if character then
+			local p = pulling[owner]
+			if not p or p.character ~= character then
+				p = { character = character, waist = PullUp.joint(character, "UpperTorso", "Waist"), arm = PullUp.joint(character, "RightUpperArm", "RightShoulder") }
+				pulling[owner] = p
+			end
+			still[owner] = true
+			local jerk = part:GetAttribute("Jerk") and 1 or 0
+			local tug = math.max(0, math.sin(now * (jerk == 1 and 20 or 9)))
+			if p.waist then
+				p.waist.object.Transform = CFrame.Angles(jerk == 1 and -0.16 + tug * 0.08 or 0.12 + tug * 0.12, 0, 0)
+			end
+			if p.arm then
+				p.arm.object.Transform = CFrame.Angles(1.45 + tug * 0.3, 0, 0)
+			end
 		end
 	end
-end
-
-local function drawTraining(now)
-	for _, other in ipairs(Players:GetPlayers()) do
-		local character = other.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local index = other:GetAttribute("Training")
-		local p = pulls[other]
-		if index and root then
-			if not p then
-				p = { at = -10, base = root.CFrame, reps = other:GetAttribute("Reps") }
-				pulls[other] = p
+	for owner, p in pairs(pulling) do
+		if not still[owner] then
+			pulling[owner] = nil
+			for _, joint in pairs({ p.waist, p.arm }) do
+				joint.object.Transform = CFrame.new()
 			end
-			if p.reps ~= other:GetAttribute("Reps") then
-				p.reps, p.at = other:GetAttribute("Reps"), now
-			end
-			local k = math.clamp((now - p.at) / 0.45, 0, 1)
-			local up = math.sin(k * math.pi)
-			root.CFrame = p.base + Vector3.new(0, up * 1.3, 0)
-			pose(character, up)
-		elseif p then
-			pulls[other] = nil
 		end
 	end
 end
 
 -- ------------------------------------------------------------------ clicks and buttons
 
+local bars = nil
 local function pull()
-	Play:FireServer(player:GetAttribute("Training") and "rep" or "tap")
+	local training = player:GetAttribute("Training")
+	if training and bars then
+		bars.tap()
+	end
+	Play:FireServer(training and "rep" or "tap")
 end
+bars = PullUp.create({ hud = hudGui, models = drawn, show = show, pull = pull })
 local hud = require(Shop:WaitForChild("PlayHud")).create(hudGui, {
 	pull = pull,
 	cancel = function() Play:FireServer("cancel") end,
@@ -505,6 +608,7 @@ local function use(tool)
 	if item and item.kind == "rope" then
 		local line = myLine()
 		if not line then
+			swing(tool)
 			Play:FireServer("cast", mouse.Hit.Position)
 		elseif line:GetAttribute("State") == "reel" then
 			Play:FireServer("tap")
@@ -544,7 +648,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	local training = player:GetAttribute("Training")
 	local press = input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
 	if training and (press or input.KeyCode == Enum.KeyCode.E) then
-		Play:FireServer("rep")
+		pull()
 	elseif input.KeyCode == Enum.KeyCode.E and myLine() then
 		Play:FireServer("tap")
 	end
@@ -570,15 +674,35 @@ end
 
 -- ------------------------------------------------------------------ messages of the server
 
-local messages = {
+local kinds = {}                 -- kinds that this player had before the last catch
+local function readAlbum()
+	for name in string.gmatch(player:GetAttribute("Album") or "", "[^|]+") do
+		kinds[name] = true
+	end
+end
+readAlbum()
+player:GetAttributeChangedSignal("Album"):Connect(function()
+	task.delay(1, readAlbum)
+end)
+
+-- big moments on the screen
+local events = {
 	caught = function(index)
 		local pet = Config.Pets[index]
-		return string.format(T.caught, pet.name, Config.income(pet, short))
+		show.caught(pet, not kinds[pet.name])
+		kinds[pet.name] = true
 	end,
 	finished = function(world)
-		local quest = Config.Quests[world]
-		return Config.Quests[world + 1] and string.format(T.worldOpen, world + 1, short(quest.reward)) or T.allDone .. " +$" .. short(quest.reward)
+		local reward = Config.Quests[world].reward
+		if Config.Quests[world + 1] then
+			show.worldDone(world, reward, party)
+		else
+			show.allDone(reward, party)
+		end
 	end,
+	hit = drawHit,
+}
+local messages = {
 	locked = function(world) return string.format(T.locked, world) end,
 	tooStrong = function(index, pullNow, need) return string.format(T.tooStrong, Config.Pets[index].name, short(need), short(pullNow)) end,
 	escaped = function(index) return index and string.format(T.escaped, Config.Pets[index].name) or T.noBite end,
@@ -589,8 +713,8 @@ local messages = {
 	barDone = function(index) return Config.Bars[index + 1] and string.format(T.barDone, Config.Bars[index + 1].name) end,
 }
 Play.OnClientEvent:Connect(function(name, ...)
-	if name == "hit" then
-		drawHit(...)
+	if events[name] then
+		events[name](...)
 	elseif messages[name] then
 		local text = messages[name](...)
 		if text then
@@ -600,6 +724,21 @@ Play.OnClientEvent:Connect(function(name, ...)
 end)
 
 -- ------------------------------------------------------------------ every frame
+
+-- the name of a world at its entrance
+local lastWorld, worldSince, titled = nil, 0, {}
+local function showWorld(here, now)
+	if here ~= lastWorld then
+		lastWorld, worldSince = here, now
+	end
+	local world = MapConfig.Worlds[here]
+	if world and now - worldSince > 0.4 and now - (titled[here] or -100) > 45 and here <= (player:GetAttribute("World") or 1) and not show.busy() then
+		show.worldTitle(world)
+	end
+	if world and now - worldSince > 0.4 then
+		titled[here] = now                                  -- not again while the player is here
+	end
+end
 
 local waitedLine, waitedState, waitedFrom = nil, nil, 0
 local function showHud(now)
@@ -615,28 +754,37 @@ local function showHud(now)
 	if part then
 		line = {
 			state = state, pet = part:GetAttribute("Pet"), bait = part:GetAttribute("Bait"), guests = part:GetAttribute("Guests") or 0,
-			length = part:GetAttribute("Length") or 0, max = part:GetAttribute("Max") or 1, pull = part:GetAttribute("Pull") or 0,
+			length = part:GetAttribute("Length") or 0, max = part:GetAttribute("Max") or 1, pull = part:GetAttribute("Pull") or 1,
 			need = part:GetAttribute("Need") or 1, jerk = part:GetAttribute("Jerk") == true, waited = now - waitedFrom,
 		}
 	end
+	local here = root and math.floor(root.Position.Z / MapConfig.WORLD_LEN) + 1 or 0
+	showWorld(here, now)
 	hud.show({
-		place = root and root.Position.Z > 0 and "world" or "base", here = root and math.floor(root.Position.Z / MapConfig.WORLD_LEN) + 1 or 0,
+		place = root and root.Position.Z > 0 and "world" or "base", here = here, strength = player:GetAttribute("Strength") or 0,
 		world = player:GetAttribute("World") or 1, quest = player:GetAttribute("Quest") or 0, training = player:GetAttribute("Training"),
 		rope = tool ~= nil and tool.Name == player:GetAttribute("Rope"), line = line,
 	})
 end
 
 local hudAt = 0
+local eye = Vector3.zero
 RunService.Stepped:Connect(function()                      -- after the animations, so that the arms stay on the bar
-	drawTraining(os.clock())
+	local now = os.clock()
+	bars.pose(now, eye)
+	drawPulling(now)
 end)
 RunService.RenderStepped:Connect(function(dt)
 	local now = os.clock()
+	bars.frame(now, dt)
 	local camera = Workspace.CurrentCamera
-	local eye = camera and camera.CFrame.Position or Vector3.zero
+	eye = camera and camera.CFrame.Position or Vector3.zero
 	drawWild(eye, now, dt)
+	drawFlying(now, dt)
 	drawPens(eye, now, dt)
 	drawLines(now)
+	Fx.step(dt)
+	show.step(dt)
 	if now >= hudAt then
 		hudAt = now + 0.1
 		showHud(now)

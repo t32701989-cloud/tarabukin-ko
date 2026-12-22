@@ -1,5 +1,5 @@
 -- ZoneView: what every player sees in workspace.CanyonMap.CatchZones for himself:
---   * barriers of the open worlds disappear, the board of the next one shows how much of the quest is done
+--   * barriers of the open worlds fly apart and disappear, the board of the next one shows how much of the quest is done
 --   * boards with the eight pets of a world: caught pets are bright, others are dark
 -- Models come from tools/zones.py. Everything here is local; the server checks closed worlds by itself (GameServer).
 local Players = game:GetService("Players")
@@ -9,9 +9,11 @@ local Workspace = game:GetService("Workspace")
 local Shop = script.Parent
 local Config = require(Shop:WaitForChild("Config"))
 local PetModel = require(Shop:WaitForChild("PetModel"))
+local Fx = require(Shop:WaitForChild("Fx"))
 local Gui = ReplicatedStorage:WaitForChild("GameGui")
 local Look = require(Gui:WaitForChild("Config"))
 local Kit = require(Gui:WaitForChild("Kit"))
+local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
 local NumberFormat = require(Gui:WaitForChild("NumberFormat"))
 local ItemIcon = require(Gui:WaitForChild("Components"):WaitForChild("ItemIcon"))
 local ItemStyle = require(Gui.Components:WaitForChild("ItemStyle"))
@@ -41,6 +43,17 @@ function ZoneView.create(playerGui)
 		return world and tonumber(string.match(world.Name, "%d+"))
 	end
 
+	-- strips of light run up from the middle to the sides, chains and the lock fall apart
+	local function flyAway(object)
+		local from = object.Position
+		local x = from.X
+		local light = object.Name == "Curtain"
+		local way = light and Vector3.new(0, 26, 0) or Vector3.new(x * 0.3 + (math.random() - 0.5) * 8, -7 - math.random() * 5, (math.random() - 0.5) * 12)
+		task.delay(light and 0.15 + math.abs(x) / 42 * 0.4 or 0, function()
+			Kit.tween(object, light and 0.7 or 0.8, { Transparency = 1, Position = from + way }, Enum.EasingStyle.Quad, light and Enum.EasingDirection.In or Enum.EasingDirection.Out)
+		end)
+	end
+
 	local function apply(object, piece, smooth)
 		local open = piece.world <= openWorld()
 		if piece.open == open then
@@ -54,7 +67,7 @@ function ZoneView.create(playerGui)
 		object.CanCollide = piece.collide and not open
 		local transparency = open and 1 or piece.transparency
 		if smooth and open and piece.transparency < 1 then
-			Kit.tween(object, 0.9, { Transparency = transparency })
+			flyAway(object)
 		else
 			object.Transparency = transparency
 		end
@@ -181,7 +194,18 @@ function ZoneView.create(playerGui)
 			writeQuest(object, piece.world)
 		end
 	end
-	player:GetAttributeChangedSignal("World"):Connect(refresh)
+	local before = openWorld()
+	player:GetAttributeChangedSignal("World"):Connect(function()
+		refresh()
+		local world = MapConfig.Worlds[openWorld()]
+		local camera = Workspace.CurrentCamera
+		if world and openWorld() == before + 1 and camera and math.abs(camera.CFrame.Position.Z - world.startZ) < 300 then
+			for x = -36, 36, 9 do                               -- sparks along the whole barrier
+				Fx.burst(Vector3.new(x, world.floorY + 4 + math.random() * 12, world.startZ - 2), Fx.PARTY, 6, 20)
+			end
+		end
+		before = openWorld()
+	end)
 	player:GetAttributeChangedSignal("Quest"):Connect(refresh)
 	player:GetAttributeChangedSignal("Album"):Connect(function()
 		for _, board in pairs(boards) do

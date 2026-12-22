@@ -1,5 +1,5 @@
 -- PlayHud: one panel for the game itself. It shows what happens now:
---   base   the quest of the last open world and the way there  train  the pull-up bar and the big button
+--   base   the quest of the last open world and the way there  train  the pull-up bar (its round button is in PullUp)
 --   world  the quest and a hint how to throw                   wait   the bait is thrown
 --   reel   a pet is on the rope: how far it is, who is stronger, the big button
 -- On a computer it stands above the equipment bar, on a phone at the top. There is no background: letters with an
@@ -150,7 +150,7 @@ function PlayHud.create(gui, on)
 		end
 	end
 
-	-- s: { place = "base" | "world", here (number of the world), world, quest, training, rope (is it in the hands), line = attributes of the thrown rope or nil }
+	-- s: { place = "base" | "world", here (number of the world), world, quest, training, strength, rope (is it in the hands), line = attributes of the thrown rope or nil }
 	function self.show(s)
 		if s.line and s.line.state == "reel" then
 			local pet = Config.Pets[s.line.pet]
@@ -176,10 +176,10 @@ function PlayHud.create(gui, on)
 		end
 		if s.training then
 			local bar = Config.Bars[s.training]
-			rows("train", "text", on.pull, T.pullUp, on.leave, T.getOff)
+			rows("train", "text", nil, nil, on.leave, T.getOff)
 			title.Text = bar.name
 			title.TextColor3 = YELLOW
-			note.Text = string.format(T.barGain, short(bar.gain))
+			note.Text = string.format(T.barLevel, short(bar.gain), Config.level(s.strength))
 			return
 		end
 		local quest = Config.Quests[s.world]

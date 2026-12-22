@@ -47,6 +47,14 @@ class Pet:
     def __init__(self):
         self.rows = []
         self.stack = [([0, 0, 0], rot(0, 0, 0))]
+        self.joints, self.now = [], 0           # [kind, x, y, z of the turning point, side or number]; now: joint of the next parts, 0 = body
+
+    def joint(self, kind, pos, side=0):
+        """the next parts turn around this point; the animation (game/PetMoves.lua) goes by the kind"""
+        p, R = self.stack[-1]
+        q = app(R, pos)
+        self.joints.append([kind] + [p[i] + q[i] for i in range(3)] + [side])
+        self.now = len(self.joints)
 
     def push(self, pos=(0, 0, 0), r=(0, 0, 0)):
         p, R = self.stack[-1]
@@ -59,7 +67,7 @@ class Pet:
         p, R = self.stack[-1]
         q = app(R, pos)
         self.rows.append([shape] + [round(max(0.05, v), 2) for v in size] + [round(p[i] + q[i], 3) for i in range(3)]
-                         + [round(v, 1) + 0.0 for v in angles(mul(R, rot(*r)))] + [int(max(0, min(255, round(v)))) for v in color] + ["N" if neon else "G" if glass else "P"])
+                         + [round(v, 1) + 0.0 for v in angles(mul(R, rot(*r)))] + [int(max(0, min(255, round(v)))) for v in color] + ["N" if neon else "G" if glass else "P", self.now])
 
     def b(self, size, pos, color, r=(0, 0, 0), **k): self.add("B", size, pos, color, r, **k)
     def w(self, size, pos, color, r=(0, 0, 0), **k): self.add("W", size, pos, color, r, **k)
@@ -96,32 +104,42 @@ def make(spec):
     K = dict(neon=neon) if neon else dict(glass=glass) if glass else {}
     # ---------------------------------------------------------------- body and legs; hy, hz: middle of the head
     hw, hh, hd = g("head", (2.9, 2.5, 2.4))
+    neck = None                                                 # where the head turns; None: the head is the body
     if body == "quad":
         for sx in (-1, 1):
             for z in (-0.75, 0.95):
+                a.joint("leg", (sx * 0.72, 0.95, z), sx if z < 0 else -sx)
                 a.b((0.8, 0.95, 0.85), (sx * 0.72, 0.475, z), c)
                 a.b((0.86, 0.3, 0.92), (sx * 0.72, 0.15, z), g("feet", dark))
+        a.now = 0
         a.soft((2.3, 1.7, 2.7), (0, 1.45, 0.2), c, **K)
         a.b((1.5, 0.3, 1.9), (0, 0.72, 0.1), c2)
+        neck = (0, 1.9, -0.55)
         hy, hz = 2.75, -1.15
     elif body == "bird":
         for sx in (-1, 1):
+            a.joint("leg", (sx * 0.5, 0.7, 0.05), sx)
             a.b((0.24, 0.6, 0.24), (sx * 0.5, 0.4, 0.05), g("feet", (255, 160, 50)))
             a.b((0.7, 0.2, 0.9), (sx * 0.5, 0.1, -0.1), g("feet", (255, 160, 50)))
+        a.now, neck = 0, (0, 2.1, 0)
         a.soft((2.2, 1.9, 2.1), (0, 1.55, 0.15), c, **K)
         a.b((1.5, 1.3, 0.3), (0, 1.45, -0.86), c2)
         hy, hz = 3.0, -0.25
     elif body == "biped":
         for sx in (-1, 1):
+            a.joint("leg", (sx * 0.6, 0.9, 0), sx)
             a.b((0.85, 0.9, 0.95), (sx * 0.6, 0.45, 0), dark)
+            a.joint("arm", (sx * 1.25, 2.2, -0.1), sx)
             a.b((0.6, 1.3, 0.7), (sx * 1.4, 1.6, -0.1), c, (0, 0, sx * 14))
             a.b((0.66, 0.4, 0.76), (sx * 1.55, 0.98, -0.1), dark, (0, 0, sx * 14))
+        a.now, neck = 0, (0, 2.3, 0)
         a.soft((2.2, 1.8, 1.7), (0, 1.65, 0), c, **K)
         a.b((1.4, 1.2, 0.3), (0, 1.55, -0.72), c2)
         hy, hz = 3.35, -0.1
     elif body == "blob":
         a.soft((3.1, 1.1, 2.9), (0, 0.55, 0), dark, 0.4, **K)
         hw, hh, hd = g("head", (2.8, 2.5, 2.6))
+        neck = (0, 0.6, 0)
         hy, hz = 1.55, 0
     elif body == "fish":
         a.soft((1.9, 2.0, 2.4), (0, 2.0, 0.9), c, **K)
@@ -136,16 +154,21 @@ def make(spec):
         if g("sting"):
             a.b((0.34, 0.34, 0.7), (0, 1.5, 3.05), g("sting"), (0, 0, 45))
         for sx in (-1, 1):
-            for z in (0.4, 1.15):
+            for i, z in enumerate((0.4, 1.15)):
+                a.joint("leg", (sx * 0.5, 1.0, z), sx if i else -sx)
                 a.b((0.24, 0.75, 0.24), (sx * 0.6, 0.62, z), dark, (0, 0, sx * 16))
+        a.now, neck = 0, (0, 1.8, 0.2)
         hw, hh, hd = g("head", (2.6, 2.4, 2.2))
         hy, hz = 2.05, -0.75
     elif body == "snake":                                       # three rings lying on each other and a raised neck
         for i, (r, y) in enumerate(((3.6, 0.42), (2.8, 1.08), (1.9, 1.7))):
             a.soft((r, 0.78, r), (0, y, 0.55), c if i % 2 == 0 else dark, 0.3)
             a.b((r * 0.5, 0.5, 0.1), (0, y, 0.55 - r / 2 - 0.02), c2)
+        a.joint("tail", (1.4, 0.5, 1.5))
         a.b((0.9, 0.55, 0.9), (1.75, 0.5, 1.9), dark, (0, 30, 24))
         a.b((0.5, 0.5, 0.8), (2.2, 0.95, 2.25), g("tip", GOLD), (30, 40, 0))
+        neck = (0, 1.8, 0.3)
+        a.joint("head", neck)
         a.soft((1.25, 2.0, 1.1), (0, 2.6, 0.2), c, 0.2)
         a.b((0.8, 1.7, 0.1), (0, 2.5, -0.38), c2)
         hw, hh, hd = g("head", (2.5, 1.9, 2.2))
@@ -157,10 +180,12 @@ def make(spec):
     elif body == "worm":                                        # caterpillar: round pieces one after another
         for i, z in enumerate((0.55, 1.75, 2.85, 3.8)):
             d = 2.0 - i * 0.22
+            a.joint("wave", (0, 0, z), i + 1)
             a.soft((d, d, 1.15), (0, d / 2 + 0.2 + 0.22 * (i == 1), z), c if i % 2 else c2, 0.34)
             for sx in (-1, 1):
                 a.b((0.42, 0.4, 0.5), (sx * d * 0.36, 0.2, z), dark)
             a.b((0.34, 0.34, 0.34), (0, d + 0.36 + 0.22 * (i == 1), z), g("dot", GOLD), (0, 45, 0))
+        neck = (0, 1.0, 0.1)
         hw, hh, hd = g("head", (2.6, 2.4, 2.1))
         hy, hz = 1.75, -0.85
     elif body == "star":                                        # standing star, the face is in its middle
@@ -176,7 +201,9 @@ def make(spec):
         hy, hz = 2.9, 0
         a.soft((2.3, 0.7, 2.2), (0, hy + hh / 2 + 0.2, 0), lt(c, 0.2), 0.28)
         a.soft((3.5, 0.5, 3.4), (0, hy - hh / 2 + 0.05, 0), c2, 0.24)
-        for i in range(8):
+        for i in sorted(range(8), key=lambda i: i % 2):         # the ribbons sway in two groups
+            if i < 2:
+                a.joint("sway", (0, 1.9, 0), i * 2 - 1)
             px, pz = math.sin(i * PI4) * 1.15, math.cos(i * PI4) * 1.1
             a.b((0.36, 1.1, 0.36), (px, 1.25, pz), c if i % 2 else c2)
             a.b((0.28, 0.7, 0.28), (px * 1.12, 0.5 + 0.2 * (i % 2), pz * 1.12), lt(c, 0.3))
@@ -186,6 +213,7 @@ def make(spec):
             a.b((1.1, 0.24, 0.1), (0, 1.4 + i * 0.5, -0.44), c2)
         for y, z, d in ((0.85, 0.6, 1.1), (0.45, 0.1, 0.85), (0.5, -0.5, 0.65), (0.9, -0.55, 0.45)):
             a.soft((d, d * 0.8, d), (0, y, z), c if d > 0.9 or d < 0.5 else dark, 0.16)
+        neck = (0, 2.8, 0.2)
         hw, hh, hd = g("head", (2.2, 2.0, 1.9))
         hy, hz = 3.6, -0.1
     elif body == "cloud":                                       # a heap of round lumps
@@ -198,15 +226,19 @@ def make(spec):
         hy, hz = 1.95, 0
         a.soft((2.7, 0.5, 2.6), (0, 0.25, 0), dark, 0.2)
         for sx, y in ((-1, 1.6), (1, 2.1)):
+            a.joint("arm", (sx * 1.05, y, 0), sx)
             a.soft((0.95, 0.75, 0.85), (sx * 1.45, y, 0), c, 0.18)
             a.soft((0.75, 1.5, 0.8), (sx * 1.85, y + 0.65, 0), c, 0.18)
             a.b((0.4, 0.24, 0.4), (sx * 1.85, y + 1.5, 0), g("bloom", (255, 120, 170)))
+        a.now = 0
         for sx in (-0.75, 0.75):
             for z in (-0.6, 0.6):
                 a.b((0.16, 2.6, 0.12), (sx, 2.0, z + (0.55 if z > 0 else -0.52)), c2)
     elif body == "coal":                                        # rough lump on short legs
         for sx in (-1, 1):
+            a.joint("leg", (sx * 0.7, 0.6, -0.1), sx)
             a.b((0.7, 0.6, 0.9), (sx * 0.7, 0.3, -0.1), dark)
+        a.now = 0
         for px, py, pz, d in ((-1.2, 1.3, 0.5, 1.3), (1.25, 1.6, 0.5, 1.2), (0.2, 1.4, 1.1, 1.7), (-0.5, 2.7, 0.4, 1.3)):
             a.b((d, d, d), (px, py, pz), lt(c, 0.12), (20, 30, 15))
         for px, py, pz, r in ((1.2, 1.2, -0.95, 30), (-1.3, 1.0, -0.9, -24), (0.5, 2.75, -0.9, 60)):
@@ -215,15 +247,21 @@ def make(spec):
         hy, hz = 1.65, -0.1
     elif body == "beetle":                                      # low insect with a domed back
         for sx in (-1, 1):
-            for z in (-0.4, 0.5, 1.4):
+            for i, z in enumerate((-0.4, 0.5, 1.4)):
+                a.joint("leg", (sx * 1.1, 0.75, z), sx if i % 2 else -sx)
                 a.b((1.0, 0.3, 0.32), (sx * 1.55, 0.55, z), dark, (0, 0, sx * -24))
                 a.b((0.3, 0.55, 0.32), (sx * 2.0, 0.27, z), dark)
+        a.now, neck = 0, (0, 1.4, -0.6)
         a.soft((2.7, 0.7, 3.0), (0, 0.85, 0.55), dark, 0.2)
         for sx in (-1, 1):
             a.soft((1.42, 1.4, 2.9), (sx * 0.74, 1.65, 0.7), c, 0.42)
         a.b((0.14, 1.36, 2.7), (0, 1.74, 0.72), dark)
         hw, hh, hd = g("head", (2.2, 1.8, 1.6))
         hy, hz = 1.55, -1.25
+    a.now = 0
+    if neck:
+        a.joint("head", neck)
+    skull = a.now
     a.soft((hw, hh, hd), (0, hy, hz), g("face", c), 0.34, **K)
     front, top = hz - hd / 2, hy + hh / 2
     # ---------------------------------------------------------------- face
@@ -440,6 +478,9 @@ def make(spec):
     bz = {"quad": 1.5, "bird": 1.1, "biped": 0.8, "blob": 1.35, "fish": 2.05}.get(body, 1.0)
     by = {"quad": 1.6, "bird": 1.5, "biped": 1.3, "blob": 0.9, "fish": 2.0}.get(body, 1.6)
     t, tc = g("tail"), g("tailc", c)
+    a.now = 0
+    if t:
+        a.joint("tail", (0, by, bz))
     if t == "short":
         a.soft((0.8, 0.8, 0.7), (0, by + 0.2, bz + 0.25), tc, 0.2)
     elif t == "long":
@@ -489,6 +530,10 @@ def make(spec):
     wx, wy, wz = {"quad": (1.1, 1.9, 0.2), "bird": (1.1, 1.75, 0.2), "biped": (0.9, 2.2, 0.6), "blob": (1.3, 1.8, 0.4), "fish": (0.95, 2.0, 0.7),
                   "bug": (0.8, 2.5, 0.5), "horse": (0.7, 2.2, 0.8), "cloud": (1.9, 1.9, 0.5), "beetle": (0.9, 2.2, 0.8)}.get(body, (1.0, 2.0, 0.4))
     for sx in (-1, 1):
+        if wing == "claws":
+            a.joint("arm", (sx * 1.5, 0.95, -0.6), sx)
+        elif wing:
+            a.joint("wing", (sx * wx, wy, wz), sx)
         if wing == "small":
             a.b((0.3, 1.2, 1.4), (sx * (wx + 0.12), wy - 0.2, wz + 0.1), wc, (0, 0, sx * 16))
         elif wing == "feather":
@@ -530,6 +575,7 @@ def make(spec):
             a.b((0.4, 0.4, 1.0), (sx * 1.7, 0.95, -1.0), c, (0, sx * 24, 0))
             a.soft((1.1, 0.95, 0.95), (sx * 1.95, 1.25, -1.9), wc, 0.24)
             a.b((0.3, 0.4, 0.7), (sx * 1.7, 1.4, -2.5), lt(wc, 0.2))
+    a.now, bare = 0, len(a.rows)
     p, pc = g("pattern"), g("pc", dark)
     if p == "stripes":
         for z in (-0.25, 0.45, 1.1):
@@ -586,6 +632,7 @@ def make(spec):
     elif p == "spider":
         for sx in (-1, 1):
             for i, z in enumerate((-0.75, 0.05, 0.85, 1.6)):
+                a.joint("leg", (sx * 1.2, 1.2, z), sx if i % 2 else -sx)
                 a.push((sx * 1.2, 1.0, z), (0, sx * (24 - i * 18), 0))
                 a.b((1.5, 0.34, 0.34), (sx * 0.7, 0.42, 0), pc, (0, 0, sx * 32))
                 a.b((0.32, 1.5, 0.32), (sx * 1.5, 0.05, 0), lt(pc, 0.3), (0, 0, sx * 10))
@@ -602,6 +649,7 @@ def make(spec):
     elif p == "legs8":
         for i in range(6):
             r = i * 60 + 30
+            a.joint("leg", (0, 0.5, 0), 1 if i % 2 else -1)
             a.push((0, 0.35, 0), (0, r, 0))
             a.b((0.7, 0.7, 1.2), (0, 0, -1.6), c)
             a.b((0.55, 0.5, 0.6), (0, 0.18, -2.3), lt(c, 0.25))
@@ -611,6 +659,10 @@ def make(spec):
             a.soft((0.9, 0.7, 1.2), (sx * 1.3, 2.35, -0.05), pc, 0.18)
         a.b((1.7, 0.34, 1.9), (0, 0.92, 0), pc)
         a.b((0.56, 0.56, 0.16), (0, 1.75, -0.92), g("gem", (232, 64, 84)), (0, 0, 45), neon=True)
+    for row in a.rows[bare:]:                                   # patterns on the head move with it
+        if skull and not row[-1] and row[5] >= top - 0.05 and body != "horse":
+            row[-1] = skull
+    a.now = skull
     if g("mane"):
         a.soft((hw + 1.0, hh + 0.9, 1.0), (0, hy, hz + 0.85), g("mane"), 0.5)
     if g("forelock"):
@@ -626,11 +678,16 @@ def make(spec):
     if g("lamp"):                                               # light on a thread in front of the face
         a.b((0.14, 0.9, 0.14), (0, top + 0.35, front + 0.3), dark, (-24, 0, 0))
         a.b((0.5, 0.5, 0.5), (0, top + 0.75, front - 0.05), g("lamp"), neon=True)
+    a.now = 0
     if g("hump"):
         a.soft((1.4, 1.0, 1.3), (0, 2.5, 0.5), c, 0.3)
         a.b((1.7, 0.3, 1.0), (0, 2.25, 0.5), g("hump"))
     k = spec.get("k", (1.0, 1.08, 1.18, 1.36)[spec["r"]])
-    return [[r[0]] + [round(v * k, 2) for v in r[1:4]] + [round(v * k, 2) for v in r[4:7]] + r[7:] for r in a.rows]
+    used = sorted({r[-1] for r in a.rows if r[-1]})             # joints without parts are left out
+    number = {old: i + 1 for i, old in enumerate(used)}
+    joints = [[a.joints[j - 1][0]] + [round(v * k, 2) for v in a.joints[j - 1][1:4]] + a.joints[j - 1][4:] for j in used]
+    rows = [[r[0]] + [round(v * k, 2) for v in r[1:4]] + [round(v * k, 2) for v in r[4:7]] + r[7:-1] + ([number[r[-1]]] if r[-1] else []) for r in a.rows]
+    return rows, joints
 
 
 O, Y = (255, 150, 60), (255, 214, 84)
@@ -779,7 +836,7 @@ for i, p in enumerate(PETS):
 
 
 def build():
-    return [dict(name=p["n"], world=p["world"], rarity=p["r"] + 1, hover=bool(p.get("hover")), parts=make(p)) for p in PETS]
+    return [dict(name=p["n"], world=p["world"], rarity=p["r"] + 1, hover=bool(p.get("hover")), parts=m[0], joints=m[1]) for p in PETS for m in (make(p),)]
 
 
 FILES = 3
@@ -792,7 +849,8 @@ def num(v):
 def to_lua(pets):
     """PetData: names; PetParts1..3: the models. Studio does not open sources longer than 200 000 letters, so they are apart"""
     out = ["-- PetData: 120 pets, eight for every world. Generated by tools/pets.py; the parts of the models are in PetParts1..%d." % FILES,
-           "-- parts: { shape, size xyz, position xyz, angles xyz in degrees, color rgb, material }; the pet looks to -Z and stands on y = 0",
+           "-- parts: { shape, size xyz, position xyz, angles xyz in degrees, color rgb, material, number of the joint }; the pet looks to -Z and stands on y = 0",
+           "-- joints: { kind, turning point xyz, side or number }; parts without a joint belong to the body",
            "local parts = {}", "for i = 1, %d do" % FILES, '\tfor index, list in pairs(require(script.Parent:WaitForChild("PetParts" .. i))) do',
            "\t\tparts[index] = list", "\tend", "end", "return {"]
     out += ['\t{ name = "%s", world = %d, rarity = %d,%s parts = parts[%d] },' % (p["name"], p["world"], p["rarity"], " hover = true," if p["hover"] else "", i + 1)
@@ -803,6 +861,7 @@ def to_lua(pets):
         rows = ["-- PetParts%d: models of the pets %d..%d, see PetData. Generated by tools/pets.py." % (f + 1, f * per + 1, (f + 1) * per), "return {"]
         for i in range(f * per, min(len(pets), (f + 1) * per)):
             rows.append("\t[%d] = {  -- %s" % (i + 1, pets[i]["name"]))
+            rows.append("joints = {" + ",".join('{"%s",%s}' % (q[0], ",".join(num(v) for v in q[1:])) for q in pets[i]["joints"]) + "},")
             rows += ["{" + ",".join('"%s"' % v if isinstance(v, str) else num(v) for v in r) + "}," for r in pets[i]["parts"]]
             rows.append("\t},")
         files["PetParts%d" % (f + 1)] = "\n".join(rows + ["}", ""])

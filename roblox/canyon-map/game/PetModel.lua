@@ -1,5 +1,6 @@
 -- PetModel: builds a pet from the rows of PetData. The model stands on its part Root (y = 0 is the ground) and looks
--- to -Z; all other parts are welded to Root, so moving Root moves the whole pet.
+-- to -Z; all other parts are welded to Root, so moving Root moves the whole pet. Legs, wings, the tail and the head are
+-- welded to small invisible parts Joint, which PetMoves turns.
 local Config = require(script.Parent:WaitForChild("Config"))
 local PetData = require(script.Parent:WaitForChild("PetData"))
 
@@ -23,8 +24,25 @@ local function rootPart(name)
 	return root
 end
 
-local function fill(parent, root, index)
+local function fill(parent, root, index, moving)
 	local height = 0
+	local joints = {}
+	for i, j in ipairs(moving and PetData[index].parts.joints or {}) do
+		local joint = rootPart("Joint")
+		joint.Size = Vector3.new(0.2, 0.2, 0.2)
+		joint.Massless = true
+		joint:SetAttribute("Kind", j[1])
+		joint:SetAttribute("Side", j[5])
+		local offset = CFrame.new(j[2], j[3], j[4])
+		joint.CFrame = root.CFrame * offset
+		local weld = Instance.new("Weld")
+		weld.Part0 = root
+		weld.Part1 = joint
+		weld.C0 = offset
+		weld.Parent = joint
+		joint.Parent = parent
+		joints[i] = { part = joint, back = offset:Inverse() }
+	end
 	for _, r in ipairs(PetData[index].parts) do
 		local part = Instance.new(r[1] == "W" and "WedgePart" or "Part")
 		if r[1] == "C" then
@@ -42,10 +60,11 @@ local function fill(parent, root, index)
 		part.Massless = true
 		local offset = CFrame.new(r[5], r[6], r[7]) * CFrame.Angles(math.rad(r[8]), math.rad(r[9]), math.rad(r[10]))
 		part.CFrame = root.CFrame * offset
+		local joint = joints[r[15]]
 		local weld = Instance.new("Weld")
-		weld.Part0 = root
+		weld.Part0 = joint and joint.part or root
 		weld.Part1 = part
-		weld.C0 = offset
+		weld.C0 = joint and joint.back * offset or offset
 		weld.Parent = part
 		part.Parent = parent
 		height = math.max(height, r[6] + r[3] / 2)
@@ -64,7 +83,7 @@ function PetModel.build(index)
 		root.Anchored = true
 		root.Parent = template
 		template.PrimaryPart = root
-		template:SetAttribute("Height", fill(template, root, index))
+		template:SetAttribute("Height", fill(template, root, index, true))
 		templates[index] = template
 	end
 	return template:Clone()

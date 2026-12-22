@@ -168,7 +168,6 @@ Config.Text = {
 	},
 	questOf = "Задание мира %d",
 	questGo = "Задание — в мире %d",
-	worldOpen = "Мир %d открыт! +$%s за задание",
 	allDone = "Все миры пройдены!",
 	allDoneHint = "Собери всех питомцев каньона",
 	locked = "Мир %d закрыт. Сначала выполни задание",
@@ -176,10 +175,8 @@ Config.Text = {
 	lockedFar = "Закрыто: сначала выполни задание мира %d",
 	goWorld = "В мир %d",
 	albumDone = "Поймано: %d из %d",
-	barGain = "+%s за подтягивание",
 	barWeak = "Нужно силы: %s",
 	barDone = "Этот турник стал лёгким. Иди на «%s»!",
-	pullUp = "ПОДТЯНУТЬСЯ",
 	getOff = "Слезть",
 	pull = "ТЯНИ!",
 	jerk = "РЫВОК! ДЕРЖИ!",
@@ -191,7 +188,6 @@ Config.Text = {
 	hintCast = "Возьми трос и нажми на поляну",
 	hintThrow = "Нажми, куда бросить приманку",
 	power = "Ты %s  ·  Питомец %s",
-	caught = "%s теперь в твоём загоне! %s",
 	tooStrong = "Трос порвался! %s сильнее: %s против %s",
 	escaped = "%s сорвался и убежал",
 	noBite = "Никто не клюнул. Попробуй другое место",
@@ -211,7 +207,25 @@ Config.Text = {
 	incomeMoney = "+$%s/с",
 	incomeStrength = "+%s силы/с",
 	penFree = "ЗАГОН %d",
+	-- big moments
+	gainStrength = "+%s силы",
+	levelUp = "НОВЫЙ УРОВЕНЬ!",
+	level = "Уровень %d",
+	barLevel = "+%s за подтягивание  ·  уровень %d",
+	caughtTitle = "ПОЙМАН!",
+	caughtNew = "НОВЫЙ ПИТОМЕЦ!",
+	caughtHome = "Теперь он в твоём загоне",
+	worldDone = "МИР %d ПРОЙДЕН!",
+	worldNext = "Открыт мир %d: %s",
+	worldReward = "Награда: +$%s",
+	worldTitle = "МИР %d",
+	allDoneTitle = "ВСЕ МИРЫ ПРОЙДЕНЫ!",
 }
+
+-- the level is only a nice number for the strength: every next one needs a quarter more. It changes nothing in the game.
+function Config.level(strength)
+	return strength < 10 and 1 or math.floor(math.log(strength / 10) / math.log(1.25) + 1e-6) + 2
+end
 
 Config.byName = {}               -- name -> item; item.kind is weapon, rope or bait
 Config.weapons = {}              -- everything that can hit, starter weapons too

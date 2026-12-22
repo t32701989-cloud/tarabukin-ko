@@ -78,10 +78,14 @@ CFrame = {
 		return cf(Vector3.new(), times(times({ { 1, 0, 0 }, { 0, cx, -sx }, { 0, sx, cx } }, { { cy, 0, sy }, { 0, 1, 0 }, { -sy, 0, cy } }), { { cz, -sz, 0 }, { sz, cz, 0 }, { 0, 0, 1 } }))
 	end,
 }
-CFrame.lookAt = function(from, to)
+function CFm:Lerp(b, t)                                          -- good enough for a camera: the axes are mixed and straightened
+	local look = self.LookVector:Lerp(b.LookVector, t)
+	return CFrame.lookAt(self.Position:Lerp(b.Position, t), self.Position:Lerp(b.Position, t) + look)
+end
+CFrame.lookAt = function(from, to, top)
 	assert((to - from).Magnitude > 1e-6, "lookAt needs two different points")
 	local back = (from - to).Unit
-	local right = Vector3.new(0, 1, 0):Cross(back)
+	local right = (top or Vector3.new(0, 1, 0)):Cross(back)
 	right = right.Magnitude > 1e-4 and right.Unit or Vector3.new(1, 0, 0)
 	local up = back:Cross(right)
 	return cf(from, { { right.X, up.X, back.X }, { right.Y, up.Y, back.Y }, { right.Z, up.Z, back.Z } })
@@ -302,11 +306,21 @@ local function setParent(o, parent)
 	end
 end
 
-function methods.Clone(o)
+local function cloneAll(o, twins)
 	local copy = M.create(data[o].class)
+	twins[o] = copy
 	for k, v in pairs(data[o].p) do data[copy].p[k] = v end
 	for k, v in pairs(data[o].attrs) do data[copy].attrs[k] = v end
-	for _, c in ipairs(data[o].children) do setParent(methods.Clone(c), copy) end
+	for _, c in ipairs(data[o].children) do setParent(cloneAll(c, twins), copy) end
+	return copy
+end
+function methods.Clone(o)                -- like in Roblox: welds and PrimaryPart of a copy show parts of the copy
+	local twins = {}
+	local copy = cloneAll(o, twins)
+	for _, twin in pairs(twins) do
+		local p = data[twin].p
+		for k, v in pairs(p) do if twins[v] then p[k] = twins[v] end end
+	end
 	return copy
 end
 local layoutOf
@@ -774,6 +788,37 @@ local function humanoidFor(character)
 	}
 	return h
 end
+-- bodies: part, size, the part it hangs on, joint, C0, C1, turn of both around Y (R6)
+local function v(x, y, z) return Vector3.new(x, y, z) end
+local R15, R6 = {
+	{ "LowerTorso", v(2, 0.4, 1), "HumanoidRootPart", "Root", v(0, -1, 0), v(0, -0.2, 0) }, { "UpperTorso", v(2, 1.6, 1), "LowerTorso", "Waist", v(0, 0.2, 0), v(0, -0.8, 0) },
+	{ "Head", v(1.2, 1.2, 1.2), "UpperTorso", "Neck", v(0, 0.8, 0), v(0, -0.5, 0) },
+}, {
+	{ "Torso", v(2, 2, 1), "HumanoidRootPart", "RootJoint", v(0, 0, 0), v(0, 0, 0) }, { "Head", v(1.2, 1.2, 1.2), "Torso", "Neck", v(0, 1, 0), v(0, -0.5, 0) },
+}
+for side, s in pairs({ Right = 1, Left = -1 }) do
+	for _, j in ipairs({
+		{ "UpperArm", v(1, 1.17, 1), "UpperTorso", "Shoulder", v(s, 0.563, 0), v(-0.5 * s, 0.394, 0) }, { "LowerArm", v(1, 1.05, 1), side .. "UpperArm", "Elbow", v(0, -0.334, 0), v(0, 0.259, 0) },
+		{ "Hand", v(1, 0.3, 1), side .. "LowerArm", "Wrist", v(0, -0.547, 0), v(0, 0.125, 0) },
+		{ "UpperLeg", v(1, 1.22, 1), "LowerTorso", "Hip", v(0.5 * s, -0.2, 0), v(0, 0.421, 0) }, { "LowerLeg", v(1, 1.19, 1), side .. "UpperLeg", "Knee", v(0, -0.401, 0), v(0, 0.379, 0) },
+		{ "Foot", v(1, 0.3, 1), side .. "LowerLeg", "Ankle", v(0, -0.547, 0), v(0, 0.102, 0) },
+	}) do
+		table.insert(R15, { side .. j[1], j[2], j[3], side .. j[4], j[5], j[6] })
+	end
+	table.insert(R6, { side .. " Arm", v(1, 2, 1), "Torso", side .. " Shoulder", v(s, 0.5, 0), v(-0.5 * s, 0.5, 0), 90 * s })
+	table.insert(R6, { side .. " Leg", v(1, 2, 1), "Torso", side .. " Hip", v(s, -1, 0), v(0.5 * s, 1, 0), 90 * s })
+end
+-- moves the parts of a character or of a pet by its joints, like the physics of Roblox
+function M.solve(model)
+	for _, joint in ipairs(descendants(model, {})) do
+		local d = data[joint]
+		if (d.class == "Motor6D" or d.class == "Weld") and d.p.Part0 and d.p.Part1 then
+			local c = get(d.p.Part0, "CFrame") * (d.p.C0 or CFrame.new())
+			if d.p.Transform then c = c * d.p.Transform end
+			rawSet(d.p.Part1, "CFrame", c * (d.p.C1 or CFrame.new()):Inverse())
+		end
+	end
+end
 function M.spawnCharacter(z, tools)
 	local player = M.player
 	if player.Character then
@@ -788,7 +833,15 @@ function M.spawnCharacter(z, tools)
 	local character = create("Model", player.Name)
 	local root = create("Part", "HumanoidRootPart", character)
 	rawSet(root, "CFrame", CFrame.lookAt(Vector3.new(0, 3, z), Vector3.new(0, 3, z + 1)))
-	rawSet(create("Part", "RightHand", character), "Position", Vector3.new(-1.5, 3, z + 1))
+	for _, j in ipairs(M.r6 and R6 or R15) do
+		local part = create("Part", j[1], character)
+		rawSet(part, "Size", j[2])
+		local motor = create("Motor6D", j[4], part)
+		rawSet(motor, "Part0", character[j[3]]) rawSet(motor, "Part1", part)
+		rawSet(motor, "C0", CFrame.new(j[5]) * CFrame.Angles(0, math.rad(j[7] or 0), 0)) rawSet(motor, "C1", CFrame.new(j[6]) * CFrame.Angles(0, math.rad(j[7] or 0), 0))
+		if M.r6 then setParent(motor, j[4] == "RootJoint" and root or character.Torso) end
+	end
+	M.solve(character)
 	setParent(humanoidFor(character), character)
 	setParent(character, workspace)
 	rawSet(player, "Character", character)
@@ -940,7 +993,7 @@ function M.dump()
 		if stroke and not isA(class, "TextLabel") then table.insert(f, string.format('"stroke":[%s,%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Transparency")), num(get(stroke, "Thickness") * b.s))) end
 		if clip then table.insert(f, string.format('"clip":[%s,%s,%s,%s]', num(clip.x), num(clip.y + TOP), num(clip.w), num(clip.h))) end
 		if isA(class, "TextLabel") and get(o, "Text") ~= "" then
-			if stroke then table.insert(f, string.format('"ink":[%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Thickness") * b.s))) end
+			if stroke then table.insert(f, string.format('"ink":[%s,%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Thickness") * b.s), num(get(stroke, "Transparency")))) end
 			table.insert(f, string.format('"text":%s,"tc":%s,"tt":%s,"ts":%s,"font":"%s","xa":"%s","ya":"%s","wrap":%s,"cut":%s', str(get(o, "Text")), rgb(get(o, "TextColor3")),
 				num(get(o, "TextTransparency")), num(get(o, "TextSize") * b.s), (get(o, "FontFace") and "Italic" or get(o, "Font").Name), get(o, "TextXAlignment").Name,
 				(get(o, "TextYAlignment") or Enum.TextYAlignment.Center).Name, tostring(get(o, "TextWrapped")), tostring((get(o, "TextTruncate") or {}).Name == "AtEnd")))
