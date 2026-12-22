@@ -2,6 +2,7 @@
 --   * wild pets and pets in the pens are models made here (PetModel); the server only moves invisible parts
 --   * ropes, their flight and the camera that follows them are in Rope, fast running is in Sprint
 --   * barriers between the worlds and boards with pets are in ZoneView
+--   * the wheel of fortune is in WheelWindow, the lesson for new players in Tutorial, the music in Music
 --   * animations: PetMoves (pets), PullUp (bars), Fx (small flying blocks), Show (big moments on the screen)
 --   * on the edge of the spawn the player chooses a world; the button or a click with the rope shows the scale of the throw (Aim), the
 --     next one throws the rope into this world; then clicks pull
@@ -479,7 +480,7 @@ hud = require(Shop:WaitForChild("PlayHud")).create(hudGui, {
 local windowsGui = gui:WaitForChild("GameWindows")
 local indexWindow = require(Shop:WaitForChild("IndexWindow")).create(windowsGui)
 local petsWindow = require(Shop:WaitForChild("PetsWindow")).create(windowsGui)
-local dailyWindow = nil
+local dailyWindow, wheelWindow = nil, nil
 local robuxWindow = require(Shop:WaitForChild("RobuxWindow")).create(windowsGui)
 local side = require(Shop:WaitForChild("SideButtons")).start(hudGui, {
 	shop = function() Play:FireServer("shop") end,
@@ -487,6 +488,17 @@ local side = require(Shop:WaitForChild("SideButtons")).start(hudGui, {
 	pets = petsWindow.toggle,
 	daily = function() dailyWindow.toggle() end,
 	robux = robuxWindow.toggle,
+	wheel = function() wheelWindow.toggle() end,
+})
+wheelWindow = require(Shop:WaitForChild("WheelWindow")).create(windowsGui, {
+	button = side.setWheel,
+	ready = function() Kit.toast(T.wheelReady) end,
+	spun = function()
+		local me = chest(player)
+		if me then
+			Fx.confetti(me, 24, 9)
+		end
+	end,
 })
 dailyWindow = require(Shop:WaitForChild("DailyWindow")).create(windowsGui, {
 	button = side.setDaily,
@@ -499,10 +511,30 @@ local StatsPanel = require(Gui:WaitForChild("Components"):WaitForChild("StatsPan
 StatsPanel.setPlus("Strength", function() Play:FireServer("gym") end)
 StatsPanel.setPlus("Money", robuxWindow.open)
 
+-- "x2 14:59" while a bonus of the wheel works
+local function boostText(stat)
+	local left = (player:GetAttribute("Boost" .. stat) or 0) - Workspace:GetServerTimeNow()
+	return left > 0 and string.format("x2 %d:%02d", math.floor(left / 60), math.floor(left % 60)) or nil
+end
+local shownBoost = nil
 local function showRope()                                 -- the rope adds its power to the strength
 	local rope = Config.find(player:GetAttribute("Rope"))
-	StatsPanel.setExtra("Strength", rope and string.format(T.ropeExtra, short(rope.power)) or "")
+	local extra = rope and string.format(T.ropeExtra, short(rope.power)) or ""
+	local boost = boostText("Strength")
+	StatsPanel.setExtra("Strength", boost and extra .. " " .. boost or extra)
+	boost = boostText("Money")
+	if boost ~= shownBoost then                            -- the text of the last gain is not touched otherwise
+		shownBoost = boost
+		StatsPanel.setExtra("Money", boost)
+	end
+	side.setBoost(boost)
 end
+task.spawn(function()
+	while true do
+		showRope()
+		task.wait(1)
+	end
+end)
 local function showAlert()                                -- is there money for something new
 	local money, gear = player:GetAttribute("Money") or 0, player:GetAttribute("Gear")
 	for _, list in pairs(Config.Goods) do
@@ -518,8 +550,24 @@ end
 player:GetAttributeChangedSignal("Rope"):Connect(showRope)
 player:GetAttributeChangedSignal("Money"):Connect(showAlert)
 player:GetAttributeChangedSignal("Gear"):Connect(showAlert)
-showRope()
+for _, stat in ipairs({ "Money", "Strength" }) do
+	player:GetAttributeChangedSignal("Boost" .. stat):Connect(showRope)
+end
 showAlert()
+player:GetAttributeChangedSignal("Training"):Connect(function()
+	side.setTraining(player:GetAttribute("Training") ~= nil)
+end)
+require(Shop:WaitForChild("Music")).start()
+local tutorial = require(Shop:WaitForChild("Tutorial")).create({
+	hud = hudGui, models = drawn, point = side.pointWheel,
+	done = function(money)
+		Kit.toast(string.format(T.tutorDone, short(money)))
+		local me = chest(player)
+		if me then
+			Fx.confetti(me, 40, 10)
+		end
+	end,
+})
 
 local zoneView = nil
 task.spawn(function()
@@ -757,6 +805,7 @@ local function showHud(now)
 	end
 	checkAim(now, atEdge)
 	checkPads(root)
+	tutorial.show({ root = root, atEdge = atEdge, line = state, aim = aim ~= nil, training = player:GetAttribute("Training") ~= nil })
 	hud.show({
 		place = atEdge and "edge" or "base", goal = math.min(goal or openWorld(), openWorld()), strength = player:GetAttribute("Strength") or 0,
 		world = player:GetAttribute("World") or 1, quest = player:GetAttribute("Quest") or 0, training = player:GetAttribute("Training"),
@@ -790,6 +839,8 @@ RunService.RenderStepped:Connect(function(dt)
 	show.step(dt)
 	hud.step(dt, now)
 	side.shake(now)
+	wheelWindow.step(now)
+	tutorial.step(now)
 	if now >= hudAt then
 		hudAt = now + 0.1
 		showHud(now)

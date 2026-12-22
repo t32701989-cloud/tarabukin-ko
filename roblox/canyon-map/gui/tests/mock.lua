@@ -348,6 +348,7 @@ local function check(o, key, value)
 	if not ok then error(string.format("%s.%s needs %s, got %s", d.class, key, t, have), 3) end
 end
 
+M.badSounds = {}                                        -- numbers of tracks that do not load
 Inst.__index = function(o, key)
 	local d = data[o]
 	if key == "Parent" then return d.parent end
@@ -355,6 +356,15 @@ Inst.__index = function(o, key)
 	if key == "AbsoluteSize" or key == "AbsolutePosition" then
 		local box = layoutOf(o)
 		return key == "AbsoluteSize" and Vector2.new(box.w, box.h) or Vector2.new(box.x, box.y)
+	end
+	if d.class == "Sound" then                              -- a track is 100 seconds long
+		local id = string.match(get(o, "SoundId") or "", "%d+$")
+		local good = id ~= nil and not M.badSounds[tonumber(id)]
+		local at = d.from and math.min(100, now - d.from) or 0
+		if key == "IsLoaded" then return good elseif key == "TimeLength" then return good and 100 or 0
+		elseif key == "TimePosition" then return at elseif key == "Playing" then return d.plays == true and at < 100
+		elseif key == "Play" then return function() d.plays = true M.played = M.played or {} table.insert(M.played, tonumber(id)) end
+		elseif key == "Stop" then return function() d.plays = false end end
 	end
 	local v, exists = get(o, key)
 	if v ~= nil or exists then return v end
@@ -366,7 +376,8 @@ Inst.__index = function(o, key)
 	error(tostring(key) .. " is not a valid member of " .. d.class .. " \"" .. d.p.Name .. "\"", 2)
 end
 Inst.__newindex = function(o, key, value)
-	if key == "OnServerInvoke" then data[o].invoke = value return end
+	if key == "OnServerInvoke" or key == "ProcessReceipt" then data[o].invoke = value return end
+	if data[o].class == "Sound" and key == "TimePosition" then data[o].from = now - value return end
 	check(o, key, value)
 	if key == "Parent" then setParent(o, value) else rawSet(o, key, value) end
 end
@@ -481,6 +492,13 @@ service("SocialService", {
 	PromptGameInvite = function() M.invites += 1 end,
 })
 service("ContextActionService", { BindAction = function(_, _, fn) M.bumper = fn end })
+M.policy, M.prompts, M.policyDown = false, {}, false        -- are paid random prizes forbidden; which products were opened
+service("PolicyService", { GetPolicyInfoForPlayerAsync = function() task.wait(0.1) if M.policyDown then error("HTTP 500") end return { ArePaidRandomItemsRestricted = M.policy } end })
+M.market = service("MarketplaceService", {
+	PromptProductPurchase = function(_, p, product) assert(p == M.player and realType(product) == "number") table.insert(M.prompts, product) end,
+	GetProductInfo = function(_, product, kind) task.wait(0.2) assert(kind.Name == "Product") return { PriceInRobux = product == 111 and 25 or nil } end,
+})
+service("ContentProvider", { PreloadAsync = function() task.wait(0.3) end })
 M.saved, M.storeWrites = {}, 0
 local store = {
 	GetAsync = function(_, k) task.wait(M.storeDelay or 0.2) if M.storeDown then error("403 no access") end return M.saved[k] end,
@@ -497,6 +515,7 @@ local shopStore = {                     -- like the real one: only plain data, a
 		return c
 	end,
 	SetAsync = function(_, k, v)
+		assert(realType(v.wheel.next) == "number" and v.wheel.spins >= 0 and #v.receipts <= 50 and v.boosts.Money >= 0 and v.boosts.Strength >= 0)
 		assert(k == "p1" and realType(v.money) == "number" and v.knives == nil and #v.gear <= 20 and #v.pets <= 18)
 		local c = {}
 		for key, x in pairs(v) do
@@ -504,7 +523,7 @@ local shopStore = {                     -- like the real one: only plain data, a
 				x = table.clone(x)
 				for i, name in pairs(x) do
 					if key == "daily" and i == "taken" then x[i] = table.clone(name) for _, n in pairs(name) do assert(realType(n) == "number") end
-					else assert(realType(i) == (key == "daily" and "string" or "number") and realType(name) == ((key == "daily" or key == "bars") and "number" or "string"), "cannot save " .. key) end
+					else local named = key == "daily" or key == "wheel" or key == "boosts" assert(realType(i) == (named and "string" or "number") and realType(name) == ((named or key == "bars") and "number" or "string"), "cannot save " .. key) end
 				end
 			else
 				assert(realType(x) == "number" or realType(x) == "string", "cannot save " .. key)
@@ -518,7 +537,7 @@ local shopStore = {                     -- like the real one: only plain data, a
 	end,
 }
 service("DataStoreService", { GetDataStore = function(_, name) return name == "Shop_v1" and shopStore or store end })
-service("RunService", {})
+service("RunService", { IsStudio = function() return M.studio == true end })
 local chat = service("TextChatService", {})
 data[chat].p.ChatVersion = Enum.ChatVersion.TextChatService
 M.chatWindow = create("ChatWindowConfiguration", "ChatWindowConfiguration", chat)
@@ -689,16 +708,21 @@ local function draw(fn)
 	local guis = {}
 	for _, g in ipairs(data[M.playerGui].children) do if data[g].class == "ScreenGui" and get(g, "Enabled") then table.insert(guis, g) end end
 	table.sort(guis, function(a, b) return get(a, "DisplayOrder") < get(b, "DisplayOrder") end)
-	local function visit(o, clip)
+	local function visit(o, clip, turns)                   -- turns: the rotated frames around this object, the nearest first
 		for _, k in ipairs(ordered(o)) do
 			local c = k[1]
 			if get(c, "Visible") then
-				fn(c, cache[c], clip)
-				visit(c, methods.IsA(c, "ScrollingFrame") and cache[c] or clip)
+				fn(c, cache[c], clip, turns)
+				local inner, rotation = turns, get(c, "Rotation")
+				if rotation ~= 0 then
+					inner = table.clone(turns)
+					table.insert(inner, 1, { cache[c].x + cache[c].w / 2, cache[c].y + cache[c].h / 2, rotation })
+				end
+				visit(c, methods.IsA(c, "ScrollingFrame") and cache[c] or clip, inner)
 			end
 		end
 	end
-	for _, g in ipairs(guis) do visit(g, nil) end
+	for _, g in ipairs(guis) do visit(g, nil, {}) end
 end
 M.draw = draw
 M.get = get
@@ -991,10 +1015,15 @@ function M.viewport(o)
 end
 function M.dump()
 	local out = {}
-	draw(function(o, b, clip)
+	draw(function(o, b, clip, turns)
 		local class = data[o].class
-		local f = { '"n":' .. str(methods.path(o)), '"x":' .. num(b.x), '"y":' .. num(b.y + TOP), '"w":' .. num(b.w), '"h":' .. num(b.h),
-			'"rot":' .. num(get(o, "Rotation")), '"bg":' .. rgb(get(o, "BackgroundColor3")), '"bt":' .. num(get(o, "BackgroundTransparency")) }
+		local cx, cy, rotation = b.x + b.w / 2, b.y + b.h / 2, get(o, "Rotation")
+		for _, t in ipairs(turns) do
+			local a, dx, dy = math.rad(t[3]), cx - t[1], cy - t[2]
+			cx, cy, rotation = t[1] + dx * math.cos(a) - dy * math.sin(a), t[2] + dx * math.sin(a) + dy * math.cos(a), rotation + t[3]
+		end
+		local f = { '"n":' .. str(methods.path(o)), '"x":' .. num(cx - b.w / 2), '"y":' .. num(cy - b.h / 2 + TOP), '"w":' .. num(b.w), '"h":' .. num(b.h),
+			'"rot":' .. num(rotation), '"bg":' .. rgb(get(o, "BackgroundColor3")), '"bt":' .. num(get(o, "BackgroundTransparency")) }
 		local corner = childOfClass(o, "UICorner")
 		if corner then
 			local r = get(corner, "CornerRadius")

@@ -287,7 +287,7 @@ function PullUp.create(o)
 
 	local function onRep(p, now)             -- a pull-up of this player has been counted
 		local bar = Config.Bars[p.index]
-		o.show.gain(string.format(Config.Text.gainStrength, NumberFormat.short(bar.gain)))
+		o.show.gain(string.format(Config.Text.gainStrength, NumberFormat.short(bar.gain * Config.boost(player, "Strength", Workspace:GetServerTimeNow()))))
 		button.hit(now, true)
 		if own then
 			own.kick = 1

@@ -1,4 +1,5 @@
--- SideButtons: the big buttons on the left (shop, index of pets, shop for Robux), the plate "x2" over the numbers and the square buttons on the right: daily rewards and own pets.
+-- SideButtons: the big buttons on the left (shop, index of pets, shop for Robux), the plate "x2" over the numbers and the square buttons on the right: daily rewards and own pets, the wheel of
+-- fortune.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(script.Parent:WaitForChild("Config"))
@@ -48,7 +49,7 @@ local function mark(holder)
 	return alert
 end
 
--- on: shop(), index(), pets(), daily(), robux()
+-- on: shop(), index(), pets(), daily(), robux(), wheel()
 function SideButtons.start(gui, on)
 	local left = Kit.make("Frame", { Name = "Side", BackgroundTransparency = 1, Size = UDim2.fromOffset(WIDTH, STEP * 2 + HEIGHT) }, gui)
 	local leftScale = Kit.make("UIScale", {}, left)
@@ -68,8 +69,9 @@ function SideButtons.start(gui, on)
 	local boost = Kit.make("TextButton", { Name = "Boost", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(300, 48) }, gui)
 	local boostScale = Kit.make("UIScale", {}, boost)
 	local switch = Kit.box(boost, { Name = "Off", BackgroundColor3 = Color3.fromRGB(206, 44, 48), BackgroundTransparency = 0, Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(94, 38) }, 4, 19)
-	Kit.corner(Kit.make("Frame", { Name = "Knob", BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(30, 30), ZIndex = 2 }, switch), 15)
-	ItemStyle.text(switch, { Name = "State", Text = T.boostOff, TextSize = 15, Position = UDim2.fromOffset(36, 0), Size = UDim2.new(1, -42, 1, 0), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 2 }, 2)
+	local knob = Kit.make("Frame", { Name = "Knob", BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(30, 30), ZIndex = 2 }, switch)
+	Kit.corner(knob, 15)
+	local boostState = ItemStyle.text(switch, { Name = "State", Text = T.boostOff, TextSize = 15, Position = UDim2.fromOffset(36, 0), Size = UDim2.new(1, -42, 1, 0), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 2 }, 2)
 	local boostText = Kit.label(boost, { Name = "Label", Text = T.boost, FontFace = Look.Font.Numbers, TextSize = 34, Position = UDim2.fromOffset(110, 0), Size = UDim2.new(1, -110, 1, 0), TextTruncate = Enum.TextTruncate.None })
 	Kit.ink(boostText, 4)
 	Kit.gradient(boostText, ColorSequence.new(Color3.fromRGB(190, 255, 120), Color3.fromRGB(70, 214, 50)))
@@ -95,6 +97,21 @@ function SideButtons.start(gui, on)
 		onClick = on.robux,
 	})
 	cross(robuxSmall.face)
+	-- the wheel of fortune: over the gift, on a touch screen on its left side
+	local wheel = Kit.button(right, {
+		name = "Wheel", icon = "wheel", iconSize = 68, iconInk = 4, paint = P.Blue, ink = 4, edge = 4, radius = 7, holder = { Size = UDim2.fromOffset(SQUARE, SQUARE) },
+		onClick = on.wheel,
+	})
+	cross(wheel.face)
+	local wheelScale = Kit.make("UIScale", {}, wheel.holder)
+	local wheelFrame = Kit.make("Frame", { Name = "Point", BackgroundTransparency = 1, Position = UDim2.fromOffset(-3, -3), Size = UDim2.new(1, 6, 1, 6), Visible = false }, wheel.holder)
+	Kit.corner(wheelFrame, 12)
+	Kit.stroke(wheelFrame, 0, Color3.fromRGB(255, 226, 60), 5)
+	local wheelAlert = mark(wheel.holder)
+	wheelAlert.Position = UDim2.fromOffset(4, 4)
+	local wheelText = ItemStyle.text(right, {
+		Name = "WheelText", Text = "", TextSize = 21, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(110, 26), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 3,
+	}, 3)
 	local dailyAlert = mark(daily.holder)
 	dailyAlert.Position = UDim2.fromOffset(4, 4)
 	local dailyText = ItemStyle.text(right, {
@@ -102,16 +119,25 @@ function SideButtons.start(gui, on)
 		TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3,
 	}, 3)
 
-	local small = false
+	local small, phone, training = false, false, false
+	local function showWheel()                               -- on a phone the big button for training needs this place
+		wheel.holder.Visible = not (phone and training)
+		wheelText.Visible = wheel.holder.Visible
+	end
 	Layout.bind(function(info)
 		leftScale.Scale, rightScale.Scale = info.hud, info.hud
 		local edge = math.floor(14 * info.hud)
 		left.Position = UDim2.fromOffset(edge, info.column)
 		boostScale.Scale = info.hud
 		boost.Position = UDim2.new(0, math.floor(16 * info.hud), 1, -math.floor(166 * info.hud))
-		small = info.touch
+		small, phone = info.touch, info.phone
+		showWheel()
 		left.Size = UDim2.fromOffset(WIDTH, (small and STEP or STEP * 2) + HEIGHT)
 		robux.holder.Visible, robuxSmall.holder.Visible = not small, small
+		local wheelAt = small and Vector2.new(-SQUARE - 18, 0) or Vector2.new(0, -SQUARE - LINE)
+		wheel.holder.AnchorPoint = Vector2.new(0.5, 0.5)          -- grows out of its middle
+		wheel.holder.Position = UDim2.fromOffset(wheelAt.X + SQUARE / 2, wheelAt.Y + SQUARE / 2)
+		wheelText.Position = UDim2.fromOffset(wheelAt.X + SQUARE / 2, wheelAt.Y + SQUARE + 2)
 		boost.Visible = left.Visible and not small
 		if info.phone then
 			-- between the panel of the game and the jump button
@@ -136,8 +162,35 @@ function SideButtons.start(gui, on)
 			dailyAlert.Visible = ready
 			daily.icon.Rotation = 0
 		end,
-		-- the gift shakes a little while a reward waits
+		-- the time until the next free spin, or that the wheel can be turned
+		setWheel = function(text, ready)
+			wheelText.Text = text
+			wheelText.TextColor3 = ready and Color3.fromRGB(140, 255, 60) or Color3.new(1, 1, 1)
+			wheelAlert.Visible = ready
+		end,
+		setTraining = function(on)
+			training = on
+			showWheel()
+		end,
+		-- the tutorial shows this button
+		pointWheel = function(shown)
+			wheelFrame.Visible = shown
+			wheelScale.Scale = 1
+		end,
+		-- the plate "x2 ДЕНЕГ" on a computer: text = the time that is left, nil = switched off
+		setBoost = function(text)
+			switch.BackgroundColor3 = text and Color3.fromRGB(52, 176, 60) or Color3.fromRGB(206, 44, 48)
+			knob.Position = UDim2.fromOffset(text and 60 or 4, 4)
+			boostState.Text = text and T.boostOn or T.boostOff
+			boostState.Position = UDim2.fromOffset(text and 6 or 36, 0)
+			boostText.Text = text or T.boost
+		end,
+		-- the gift shakes a little while a reward waits, the wheel swings while it can be turned
 		shake = function(now)
+			wheel.icon.Rotation = wheelAlert.Visible and math.sin(now * 2.6) * 13 or 0
+			if wheelFrame.Visible then
+				wheelScale.Scale = 1.06 + math.sin(now * 7) * 0.08
+			end
 			local k = now % 2.2
 			daily.icon.Rotation = dailyAlert.Visible and k < 0.6 and math.sin(k * 32) * 14 * (1 - k / 0.6) or 0
 		end,

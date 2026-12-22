@@ -7,9 +7,12 @@
 --     Bars: "1|2"
 --   * daily rewards: DailyFrom is the time (GetServerTimeNow) from which the seconds of this day are counted, DailyTaken the
 --     numbers of the rewards that are already taken: "1|2"
+--   * the wheel: WheelNext is the time of the next free spin (0: now), Spins the bought spins, BoostMoney and BoostStrength the
+--     times until which the number is doubled. Tutor is true while a new player learns the game
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shop = ReplicatedStorage:WaitForChild("Shop")
 local Config = require(Shop:WaitForChild("Config"))
@@ -20,6 +23,8 @@ local DAY = 24 * 60 * 60
 local FIRST_ROPE, FIRST_BAIT = Config.Goods.rope[1].name, Config.Goods.bait[1].name
 
 local Data = {}
+local random = Random.new()
+Data.busy = function() return false end          -- GameServer: is this player training or is the rope out
 
 -- not available in Studio until "Enable Studio Access to API Services" is on, and in an unpublished place
 local store = nil
@@ -54,6 +59,11 @@ function Data.add(player, name, amount)
 	else
 		player:SetAttribute(name, Data.stat(player, name) + amount)
 	end
+end
+
+-- money and strength from training and from pets: doubled while a bonus of the wheel works
+function Data.earn(player, name, amount)
+	Data.add(player, name, amount * Config.boost(player, name, workspace:GetServerTimeNow()))
 end
 
 function Data.toolsNamed(player, name)
@@ -209,13 +219,18 @@ end
 
 -- ------------------------------------------------------------------ quests
 
--- a caught pet: writes it into the album and counts it. Returns the world that is finished now (or nil)
-function Data.caught(player, pet)
+local function meet(player, pet)
 	local album = player:GetAttribute("Album") or "|"
 	if not Config.inAlbum(album, pet.name) then
 		album = album .. pet.name .. "|"
 		player:SetAttribute("Album", album)
 	end
+	return album
+end
+
+-- a caught pet: writes it into the album and counts it. Returns the world that is finished now (or nil)
+function Data.caught(player, pet)
+	local album = meet(player, pet)
 	local world = player:GetAttribute("World") or 1
 	local quest = Config.Quests[world]
 	if not quest or not Config.questCounts(world, pet) then
@@ -230,6 +245,137 @@ function Data.caught(player, pet)
 	player:SetAttribute("Quest", 0)
 	Data.add(player, "Money", quest.reward)
 	return world
+end
+
+-- ------------------------------------------------------------------ the wheel of fortune
+
+local save = nil
+
+local function showWheel(player, session)
+	player:SetAttribute("WheelNext", session.wheel.next)
+	player:SetAttribute("Spins", session.wheel.spins)
+end
+
+local function boost(player, stat, seconds)
+	local now = workspace:GetServerTimeNow()
+	player:SetAttribute("Boost" .. stat, math.max(now, player:GetAttribute("Boost" .. stat) or 0) + seconds)
+end
+
+-- gives the prize of the last spin, once: when the wheel stands still, before the next spin and before saving
+local function settle(player, session)
+	local prize = session.prize
+	session.prize = nil
+	if not prize then
+		return
+	elseif prize.kind == "money" then
+		Data.add(player, "Money", prize.amount)
+	elseif prize.kind == "strength" then
+		Data.add(player, "Strength", prize.amount)
+	elseif prize.kind == "boost" then
+		boost(player, prize.stat, prize.minutes * 60)
+	elseif prize.kind == "pet" then
+		local pet = Config.petByName[prize.name]
+		if not Data.addPet(player, pet) then              -- the pen has become full while the wheel turned
+			Data.add(player, "Money", pet.price)
+			return
+		end
+		-- a new kind counts for the quest "different kinds", but only a caught pet finishes a quest
+		local album, world = meet(player, pet), player:GetAttribute("World") or 1
+		local quest = Config.Quests[world]
+		if quest and quest.kind == "kinds" then
+			player:SetAttribute("Quest", math.min(Config.kindsCaught(album, world), quest.need - 1))
+		end
+	else
+		Data.setItem(player, prize.name, true)
+		task.spawn(function()                               -- the rope is not changed while the old one is out
+			while sessions[player] == session and Data.busy(player) do
+				task.wait(0.5)
+			end
+			if sessions[player] == session then
+				Data.choose(player, Config.find(prize.name))
+			end
+		end)
+	end
+end
+
+-- one turn: the free one when it is ready, otherwise a bought one. Returns true and { index, prize, full = the pen has no place }
+function Data.spin(player)
+	local session = Data.get(player)
+	local now = workspace:GetServerTimeNow()
+	if session.prize then
+		return false, "wait"
+	end
+	if now >= session.wheel.next then
+		session.wheel.next = now + Config.WheelWait
+	elseif session.wheel.spins > 0 then
+		session.wheel.spins = session.wheel.spins - 1
+	else
+		return false, "wheelWait"
+	end
+	local roll, index = random:NextNumber(0, 100), #Config.Wheel
+	for i, field in ipairs(Config.Wheel) do
+		roll = roll - field.chance
+		if roll < 0 then
+			index = i
+			break
+		end
+	end
+	local prize, full = Config.wheelPrize(index, player), false
+	if prize.kind == "pet" then
+		local list = {}
+		for _, pet in ipairs(Config.petsOfWorld[math.clamp(player:GetAttribute("World") or 1, 1, #Config.Quests)]) do
+			if pet.rarity == prize.rarity then
+				table.insert(list, pet)
+			end
+		end
+		local pet = list[random:NextInteger(1, #list)]
+		full = #Data.pets(player) >= Config.PenPlaces
+		prize = full and { kind = "money", amount = pet.price } or { kind = "pet", name = pet.name, rarity = pet.rarity }
+	end
+	session.prize = prize
+	showWheel(player, session)
+	task.delay(Config.WheelTime, function()
+		if sessions[player] == session and session.prize == prize then
+			settle(player, session)
+		end
+	end)
+	return true, { index = index, prize = prize, full = full }
+end
+
+-- bought spins. The same purchase may come twice: it is given once. Returns true when it is given AND saved
+function Data.buySpins(player, purchase, count)
+	local session = Data.get(player)
+	if not session or not (session.saves or RunService:IsStudio()) then
+		return false
+	end
+	if not table.find(session.receipts, purchase) then
+		table.insert(session.receipts, purchase)
+		if #session.receipts > 50 then
+			table.remove(session.receipts, 1)
+		end
+		session.wheel.spins = session.wheel.spins + count
+		showWheel(player, session)
+	end
+	return save(player, session) or RunService:IsStudio()
+end
+
+-- ------------------------------------------------------------------ the tutorial
+
+-- done: every step was really made, there is a reward; otherwise the player has skipped it
+function Data.endTutor(player, done)
+	local session = Data.get(player)
+	if not player:GetAttribute("Tutor") then
+		return false, "gone"
+	end
+	if done and (session.wheel.next == 0 or player:GetAttribute("Bars") == "" or (player:GetAttribute("Album") or "|") == "|"
+		or #string.split(player:GetAttribute("Gear") or "", "|") < 3) then
+		return false, "wait"
+	end
+	player:SetAttribute("Tutor", nil)
+	if done then
+		Data.add(player, "Money", Config.Tutor.reward)
+	end
+	return true, { money = done and Config.Tutor.reward or 0 }
 end
 
 -- ------------------------------------------------------------------ loading and saving
@@ -249,7 +395,7 @@ local function names(value)
 end
 
 local function load(player)
-	local session = { items = {}, bars = {}, ready = false, saves = false, busy = false }
+	local session = { items = {}, bars = {}, ready = false, saves = false, busy = false, wheel = { next = 0, spins = 0 }, receipts = {} }
 	sessions[player] = session
 	local data, ok = nil, false
 	if store then
@@ -331,13 +477,35 @@ local function load(player)
 	player:SetAttribute("Album", album)
 	player:SetAttribute("Quest", quest and math.min(done, quest.need - 1) or 0)
 	player:SetAttribute("World", world)
+	local now = workspace:GetServerTimeNow()
+	local wheel = type(data.wheel) == "table" and data.wheel or {}
+	session.wheel.next = math.clamp(number(wheel.next, 0), 0, now + Config.WheelWait)
+	session.wheel.spins = math.max(0, math.floor(number(wheel.spins, 0)))
+	session.receipts = names(data.receipts)
+	showWheel(player, session)
+	local boosts = type(data.boosts) == "table" and data.boosts or {}
+	for _, stat in ipairs({ "Money", "Strength" }) do
+		local seconds = math.clamp(number(boosts[stat], 0), 0, 30 * DAY)
+		if seconds > 0 then
+			boost(player, stat, seconds)
+		end
+	end
+	player:SetAttribute("Tutor", (not old or data.tutor == "on") and true or nil)
 	session.ready = true
 	Data.giveTools(player)
 end
 
-local function save(player, session)
+-- returns true when everything is written
+save = function(player, session)
 	if not (session and session.ready and session.saves) then
-		return
+		return false
+	end
+	if sessions[player] == session then
+		settle(player, session)
+	end
+	local now = workspace:GetServerTimeNow()
+	local function rest(stat)                                -- seconds of a bonus: they do not run while the player is away
+		return math.max(0, math.floor((player:GetAttribute("Boost" .. stat) or 0) - now))
 	end
 	local gear = owned(session, "rope")
 	for _, name in ipairs(owned(session, "bait")) do
@@ -357,6 +525,8 @@ local function save(player, session)
 		daily = {
 			day = session.daily.day, seconds = math.floor(workspace:GetServerTimeNow() - session.daily.from), taken = numbers(session.daily.taken, #Config.Daily),
 		},
+		wheel = { next = session.wheel.next, spins = session.wheel.spins }, receipts = table.clone(session.receipts),
+		boosts = { Money = rest("Money"), Strength = rest("Strength") }, tutor = player:GetAttribute("Tutor") and "on" or "off",
 	}
 	local ok, message = pcall(function()
 		store:SetAsync("p" .. player.UserId, data)
@@ -364,6 +534,7 @@ local function save(player, session)
 	if not ok then
 		warn("PlayerData: progress of " .. player.Name .. " was not saved: " .. tostring(message))
 	end
+	return ok
 end
 
 local function join(player)
@@ -385,6 +556,9 @@ end
 Players.PlayerAdded:Connect(join)
 Players.PlayerRemoving:Connect(function(player)
 	local session = sessions[player]
+	if session and session.ready then
+		settle(player, session)
+	end
 	sessions[player] = nil
 	save(player, session)
 end)

@@ -496,7 +496,7 @@ local PLACES = { RopeShop = Vector3.new(74, 4, -62), BaitShop = Vector3.new(120,
 local Shop, Config, Data
 local function shopStart(w, h, touch, money, tools, z)
 	Shop = M.create("Folder", "Shop", ReplicatedStorage)
-	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow" }) do module(Shop, name, SOURCES["shop/" .. name]) end
+	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow", "WheelWindow", "Music", "Tutorial" }) do module(Shop, name, SOURCES["shop/" .. name]) end
 	Config = require(Shop.Config)
 	if TWEAK then TWEAK() end
 	local items = M.create("Folder", "Items", Shop)
@@ -566,6 +566,7 @@ local function shopStart(w, h, touch, money, tools, z)
 		end
 	end)
 	M.step(0.5)
+	if not TUTOR then M.player:SetAttribute("Tutor", nil) M.step(0.2) end          -- only the scenarios of the lesson show it
 	if money then M.player:SetAttribute("Money", money) M.step(0.6) end
 	return shops, boards
 end
@@ -1423,6 +1424,167 @@ local function shopTour(name, w, h)
 	go("none") moveTo(20, -106) M.step(1) map["00_FarmSpawn"].Gym.Bar1.Spot.Train.Triggered:Fire(M.player) M.step(0.4)
 	M.player:SetAttribute("Strength", 125) M.step(0.3) M.click(tapButton()) M.step(0.5) inside("LevelUp") shot(name .. "_play_level", "Новый уровень")
 end
+-- ---------------------------------------------------------------- the wheel of fortune, the lesson for new players, music
+local function wheelBody() return win("Wheel").Panel.Body end
+local function openWheel() M.click(hud().Right.Wheel.Button) M.step(0.4) end
+local function serverNow() return workspace:GetServerTimeNow() end
+-- the server will choose this field
+local function nextField(index)
+	for i, field in ipairs(Config.Wheel) do field.chance = i == index and 100 or 0 end
+end
+function SCENARIO.wheel()
+	shopStart(1280, 720, false, 0, {})
+	local sum = 0 for _, f in ipairs(Config.Wheel) do sum += f.chance ok(f.chance > 0, "every field can be won") end eq(sum, 100, "100 percent together")
+	for w = 1, 15 do for rarity = 2, 4 do local n = 0 for _, pet in ipairs(Config.petsOfWorld[w]) do n += pet.rarity == rarity and 1 or 0 end ok(n > 0, "world " .. w .. " has pets of rarity " .. rarity) end end
+	eq(text(hud().Right.WheelText), "Крути!", "ready for a new player") eq(hud().Right.Wheel.Alert.Visible, true, "mark")
+	openWheel() eq(win("Wheel").Visible, true, "the window") eq(text(wheelBody().Banner.Status), "Бесплатный прокрут готов!", "free")
+	eq(text(wheelBody().Chances.Row1.Chance), "27%", "the chances are shown") eq(text(wheelBody().Chances.Row10.Chance), "1%", "also the smallest") eq(text(wheelBody().Chances.Row1.Prize), "$400", "how much") M.step(0.5)
+	shot("pc_wheel", "Колесо удачи")
+	-- the first turn
+	nextField(4)
+	M.click(wheelBody().Spin.Button) M.click(wheelBody().Spin.Button) M.step(1)
+	eq(text(wheelBody().Spin.Button.Face.Label), "КРУТИТСЯ…", "turns") eq(strength(), 0, "nothing is told before the wheel stands") ok(wheelBody().Stand.Disc.Rotation ~= 0, "the wheel moves") shot("pc_wheel_turns", "Колесо крутится")
+	M.step(5) eq(strength(), 200, "a hundred pull-ups") eq(wheelBody().Prize.Visible, true, "the prize") eq(text(wheelBody().Prize.Card.What), "+200 силы", "its name") shot("pc_wheel_strength", "Приз: сила")
+	local rest = (wheelBody().Stand.Disc.Rotation + 3 * 36 + 18) % 360 ok(rest > 0 and rest < 36, "the pointer stands on the field: " .. rest)
+	M.click(wheelBody().Prize.Card.Take.Button) M.step(0.3) eq(wheelBody().Prize.Visible, false, "taken")
+	eq(ask("spin"), false, "one free turn a day") M.click(wheelBody().Spin.Button) M.step(0.3) eq(toast(), "Бесплатный прокрут ещё не готов", "message") ok(string.match(text(wheelBody().Banner.Status), "^Бесплатно через 23:59:") ~= nil, text(wheelBody().Banner.Status))
+	eq(text(hud().Right.WheelText), "23 ч", "time on the button") eq(hud().Right.Wheel.Alert.Visible, false, "no mark")
+	M.step(2) shot("pc_wheel_wait", "Следующий прокрут через сутки")
+	M.click(win("Wheel").Panel.Header.Close.Button)
+	-- twenty-four hours, also outside of the game
+	M.serverTime += 86400 - 60 M.step(1) eq(ask("spin"), false, "not a minute earlier") M.serverTime += 62 M.step(1) eq(toast(), "Можно бесплатно крутить колесо!", "message on the next day") eq(text(hud().Right.WheelText), "Крути!", "ready again")
+	-- every prize
+	local function turn(index)
+		nextField(index) M.serverTime += 86401 M.step(0.5)
+		local good, info = ask("spin") eq(good, true, "turn " .. index) eq(info.index, index, "field") M.step(5.2)
+		return info.prize
+	end
+	local before = money() turn(1) eq(money(), before + 400, "money")
+	M.player:SetAttribute("World", 4) before = money() eq(turn(6).amount, 11000, "more money in the fourth world") eq(money(), before + 11000, "given")
+	eq(turn(5).name, "Морковка", "the next bait") M.step(1) eq(M.player:GetAttribute("Bait"), "Морковка", "chosen") ok(Config.has(M.player:GetAttribute("Gear"), "Морковка"), "bought")
+	eq(turn(9).name, "Верёвка", "the next rope") M.step(1) eq(M.player:GetAttribute("Rope"), "Верёвка", "chosen") eq(owned("Верёвка"), 1, "in the backpack")
+	for index, rarity in pairs({ [3] = 2, [7] = 3, [10] = 4 }) do
+		local n = #M.player.Pets:GetChildren()
+		local pet = turn(index) eq(Config.petByName[pet.name].rarity, rarity, "rarity") eq(Config.petByName[pet.name].world, 4, "of the last open world") eq(#M.player.Pets:GetChildren(), n + 1, "in the pen") ok(Config.inAlbum(M.player:GetAttribute("Album"), pet.name), "in the album")
+	end
+	for _ = 1, 20 do Data.addPet(M.player, Config.Pets[1]) end
+	local full = turn(3) eq(full.kind, "money", "no place in the pen: money") eq(#M.player.Pets:GetChildren(), Config.PenPlaces, "not more pets")
+	for _, p in ipairs(M.player.Pets:GetChildren()) do p:Destroy() end
+	-- bonuses
+	turn(8) eq(Config.boost(M.player, "Money", serverNow()), 2, "x2") eq(Config.boost(M.player, "Strength", serverNow()), 1, "only money")
+	Data.addPet(M.player, Config.Pets[1]) before = money() M.step(4) ok(math.abs(money() - before - 4 * 2 * Config.Pets[1].income) <= 2 * Config.Pets[1].income, "double income: " .. money() - before) ok(string.match(text(hud().Boost.Label), "^x2 14:") ~= nil, "time on the plate: " .. text(hud().Boost.Label))
+	before = money() Data.add(M.player, "Money", 1000) ok(money() - before < 1100, "a sale is not doubled")
+	turn(2) M.step(1) ok(string.find(text(hud().Stats.Strength.Line.Extra), "x2 1", 1, true) ~= nil, "time next to the strength") shot("pc_wheel_boost", "Бонусы работают")
+	M.player:SetAttribute("Bars", "1") moveTo(20, -106) M.step(0.4) map["00_FarmSpawn"].Gym.Bar1.Spot.Train.Triggered:Fire(M.player) M.step(0.4) before = strength() Shop.Play:FireServer("rep") M.step(0.2) eq(strength() - before, 4, "double strength") Shop.Play:FireServer("off") M.step(0.3)
+	M.serverTime += 700 M.step(1.5) ok(Config.boost(M.player, "Strength", serverNow()) == 2, "still on") M.serverTime += 300 M.step(1.5) eq(Config.boost(M.player, "Strength", serverNow()), 1, "it ends") eq(text(hud().Boost.Label), "x2 ДЕНЕГ", "the plate is off again")
+	turn(2) M.leave() M.step(0.5) eq(M.shopSaved.strength, strength(), "saved") local seconds = M.player:GetAttribute("BoostStrength") - serverNow() M.serverTime += 5000 M.join() M.step(1) ok(math.abs(M.player:GetAttribute("BoostStrength") - serverNow() - seconds) < 5, "the bonus waits while the player is away")
+	M.serverTime += 86400
+	-- leaving while the wheel turns: the prize is not lost
+	nextField(1) before = money() eq(ask("spin"), true, "turn") eq(ask("spin"), false, "one at a time") M.leave() M.step(0.5) ok(M.shopSaved.money >= before + Config.wheelPrize(1, M.player).amount, "given on leaving")
+	-- broken saves
+	for _, bad in ipairs({ 7, { next = "x", spins = "y" }, { next = 1e300, spins = -4 }, { next = 0 / 0, spins = 2.5 } }) do
+		M.shopSaved.wheel = bad M.shopSaved.boosts = bad M.shopSaved.receipts = bad M.join() M.step(1)
+		ok(M.player:GetAttribute("WheelNext") <= serverNow() + 86400 and M.player:GetAttribute("Spins") >= 0, "broken save") M.leave() M.step(0.6)
+	end
+end
+
+function SCENARIO.wheel_buy()
+	shopStart(1280, 720, false, 0, {})
+	local decide = function(id, product, who) local r = nil task.spawn(function() r = M.data[M.market].invoke({ PlayerId = who or 1, ProductId = product, PurchaseId = id }) end) M.step(0.5) return r and r.Name end
+	openWheel() M.click(wheelBody().Packs.Pack1.Button) M.step(0.3) eq(#M.prompts, 0, "no purchase without a product") eq(toast(), "Покупки за Робуксы скоро откроются!", "message")
+	eq(decide("a", 0), "NotProcessedYet", "0 is not a product") eq(M.player:GetAttribute("Spins"), 0, "nothing is given") M.leave() M.step(1)
+	Config.Spins[2].product = 111 M.shopSaved.wheel.next = serverNow() + 5000 M.join() M.step(1)
+	eq(decide("p1", 111), "PurchaseGranted", "paid") eq(M.player:GetAttribute("Spins"), 5, "five turns") eq(M.shopSaved.wheel.spins, 5, "saved at once") eq(M.shopSaved.receipts[1], "p1", "the purchase is written down")
+	eq(decide("p1", 111), "PurchaseGranted", "Roblox asks again") eq(M.player:GetAttribute("Spins"), 5, "given once")
+	eq(decide("p2", 222), "NotProcessedYet", "an unknown product") eq(decide("p3", 111, 77), "NotProcessedYet", "the player is not here")
+	M.shopDown = true eq(decide("p4", 111), "NotProcessedYet", "not saved: Roblox will ask again") M.shopDown = false eq(decide("p4", 111), "PurchaseGranted", "saved now") eq(M.player:GetAttribute("Spins"), 10, "and not twice") M.log = {}
+	nextField(1) eq(ask("spin"), true, "a bought turn") eq(M.player:GetAttribute("Spins"), 9, "one less") M.step(5.2) M.leave() M.step(1) eq(M.shopSaved.wheel.spins, 9, "saved")
+	M.join() M.step(1) eq(decide("p1", 111), "PurchaseGranted", "an old purchase after coming back") eq(M.player:GetAttribute("Spins"), 9, "is not given again")
+end
+-- in some countries random prizes must not be sold
+function SCENARIO.wheel_policy()
+	M.policy = true
+	shopStart(1280, 720, false, 0, {})
+	openWheel() eq(wheelBody().Packs.Pack1.Visible, false, "no buttons") eq(wheelBody().Packs.Closed.Visible, true, "a text instead") shot("pc_wheel_closed", "Покупка закрыта") nextField(1) eq(ask("spin"), true, "the free turn works")
+end
+function SCENARIO.wheel_policyDown()
+	M.policyDown = true
+	shopStart(1280, 720, false, 0, {}) M.step(15)
+	openWheel() eq(wheelBody().Packs.Pack1.Visible, false, "not sold when Roblox does not answer")
+end
+-- a product with a number: the window of Roblox opens, the price comes from the page of the game
+function SCENARIO.wheel_product()
+	TWEAK = function() Config.Spins[2].product = 111 end
+	shopStart(1280, 720, false, 0, {}) TWEAK = nil
+	openWheel() eq(text(wheelBody().Packs.Pack2.Button.Face.Price), "25", "the real price") M.click(wheelBody().Packs.Pack2.Button) M.step(0.2) eq(M.prompts[1], 111, "the window of Roblox")
+	nextField(10) M.click(wheelBody().Spin.Button) M.step(5.8) eq(wheelBody().Prize.Visible, true, "a pet") shot("pc_wheel_pet", "Приз: легендарный питомец")
+	-- closing the window while the wheel turns
+	M.click(wheelBody().Prize.Card.Take.Button) M.leave() M.step(0.5) M.shopSaved.wheel.next = 0
+end
+local function wheelTour(name, w, h)
+	shopStart(w, h, true, 3000, {})
+	shot(name .. "_wheel_hud", "Кнопка колеса")
+	openWheel() eq(win("Wheel").Visible, true, name .. ": the wheel by finger") M.step(0.4) shot(name .. "_wheel", "Колесо удачи")
+	local panelBox = M.box(win("Wheel").Panel)
+	for _, part in ipairs({ wheelBody().Stand, wheelBody().Spin, wheelBody().Packs, wheelBody().Banner }) do local b = M.box(part) ok(b.x >= panelBox.x and b.y >= panelBox.y and b.x + b.w <= panelBox.x + panelBox.w and b.y + b.h <= panelBox.y + panelBox.h, name .. ": inside the window: " .. part.Name) end
+	ok(M.box(wheelBody().Chances).h > 60, name .. ": place for the chances")
+	nextField(7) M.click(wheelBody().Spin.Button) M.step(5.8) eq(wheelBody().Prize.Visible, true, name .. ": prize") shot(name .. "_wheel_prize", "Приз")
+	local c, b = M.box(wheelBody().Prize.Card), M.box(wheelBody().Prize) ok(c.y >= b.y and c.y + c.h <= b.y + b.h, name .. ": the card fits")
+	M.click(wheelBody().Prize.Card.Take.Button) M.step(0.2) M.click(win("Wheel").Panel.Header.Close.Button) M.step(0.4)
+	M.player:SetAttribute("BoostMoney", serverNow() + 899) M.player:SetAttribute("BoostStrength", serverNow() + 899) M.step(1.2) shot(name .. "_wheel_boost", "Бонусы")
+end
+function SCENARIO.wheel_phone_small() wheelTour("phone_small", 640, 360) end
+function SCENARIO.wheel_phone() wheelTour("phone", 844, 390) end
+function SCENARIO.wheel_upright() wheelTour("phone_upright", 390, 844) end
+function SCENARIO.wheel_tablet() wheelTour("tablet", 1024, 768) end
+
+-- a new player goes through the whole lesson
+local function card() return hud().Tutorial end
+local function lesson(name, w, h, touch)
+	TUTOR = true
+	shopStart(w, h, touch, nil, {})
+	local function step(n, part, what) M.step(0.3) eq(card():GetAttribute("Step"), n, name .. ": step " .. what) ok(string.find(text(card().Card.Text), part, 1, true) ~= nil, name .. ": " .. what .. ": " .. text(card().Card.Text)) shot(name .. "_tutor" .. n .. what, "Обучение, шаг " .. n) end
+	local function arrows() local n = 0 for _, p in ipairs(workspace.PlayModels.Tutorial:GetChildren()) do n += p.Position.Y > -100 and 1 or 0 end return n end
+	eq(M.player:GetAttribute("Tutor"), true, "for a new player")
+	step(1, "жёлтую плиту", "a") ok(arrows() > 5, "arrows on the ground: " .. arrows())
+	eq(ask("tutor", "done"), false, "no reward without the steps") eq(money(), 250, "no money")
+	moveTo(20, -116) M.step(0.4) step(2, "начни тренировку", "a") moveTo(20, -106) map["00_FarmSpawn"].Gym.Bar1.Spot.Train.Triggered:Fire(M.player) M.step(0.3) step(2, "Сила 0 из 30", "b") eq(arrows(), 0, "no arrows while training")
+	for _ = 1, 15 do Shop.Play:FireServer("rep") M.step(0.3) end
+	step(3, "Слезь", "a") Shop.Play:FireServer("off") step(3, "к обрыву", "b") moveTo(0, -6) step(3, "БРОСИТЬ", "c")
+	throwTo(1) step(3, "Жди", "d") for _ = 1, 400 do if card():GetAttribute("Step") ~= 3 then break end M.step(0.1) if not line() then throwTo(1) end end
+	step(4, "ТЯНИ", "a") Shop.Play:FireServer("cancel") M.step(1.5) step(4, "БРОСИТЬ", "b")
+	Data.addPet(M.player, Config.Pets[1]) Data.caught(M.player, Config.Pets[1]) step(5, "в загоне", "a") moveTo(50, -150) step(6, "Купи", "a")
+	M.player:SetAttribute("Money", 20) step(6, "Накопи ещё $", "b") M.player:SetAttribute("Money", 200) go("BaitShop") M.click(shopCards()[2].Face.Act.Button) M.step(0.4) M.click(win("Shop").Panel.Header.Close.Button) go("none")
+	step(7, "колесо", "a") eq(hud().Right.Wheel.Point.Visible, true, "the button blinks")
+	nextField(4) local before = money() M.click(hud().Right.Wheel.Button) M.step(0.4) M.click(wheelBody().Spin.Button) M.step(1)
+	eq(M.player:GetAttribute("Tutor"), nil, "the lesson is over") ok(money() >= before + 300 and money() < before + 340, "the reward: " .. money() - before) eq(card().Visible, false, "the card is gone") eq(hud().Right.Wheel.Point.Visible, false, "no blinking") eq(workspace.PlayModels:FindFirstChild("Tutorial"), nil, "no arrows")
+	eq(ask("tutor", "done"), false, "one reward") M.step(6) M.leave() M.step(1) eq(M.shopSaved.tutor, "off", "saved") M.join() M.step(1) eq(M.player:GetAttribute("Tutor"), nil, "not again")
+end
+function SCENARIO.tutor_pc() lesson("pc", 1280, 720, false) end
+function SCENARIO.tutor_phone() lesson("phone", 844, 390, true) end
+function SCENARIO.tutor_upright() lesson("phone_upright", 390, 844, true) end
+function SCENARIO.tutor_small() lesson("phone_small", 640, 360, true) end
+function SCENARIO.tutor_skip()
+	TUTOR = true
+	shopStart(1280, 720, false, nil, {})
+	M.leave() M.step(1) eq(M.shopSaved.tutor, "on", "saved in the middle") M.join() M.step(1) M.spawnCharacter(-168, {}) M.step(0.5) eq(M.player:GetAttribute("Tutor"), true, "goes on")
+	M.leave() M.step(1) M.shopSaved = { money = 10 } M.join() M.step(1) eq(M.player:GetAttribute("Tutor"), nil, "an old player does not need it")
+end
+function SCENARIO.tutor_skip2()
+	TUTOR = true
+	shopStart(1280, 720, false, nil, {})
+	M.click(card().Skip.Button) M.step(0.5) eq(card().Visible, false, "skipped") eq(money(), 250, "no reward") eq(M.player:GetAttribute("Tutor"), nil, "off")
+end
+
+function SCENARIO.music()
+	local Sounds = game:GetService("SoundService")
+	TWEAK = function() M.badSounds[Config.Music.tracks[2].id] = true end
+	shopStart(1280, 720, false, 0, {}) TWEAK = nil
+	M.step(5) local sound = Sounds.GameMusic eq(sound.SoundGroup, Sounds.Music, "the slider works for it") M.step(20) ok(math.abs(sound.Volume - Config.Music.volume) < 0.01, "quiet: " .. sound.Volume)
+	M.step(700) local heard = {} for i, id in ipairs(M.played) do heard[id] = true ok(id ~= M.played[i - 1], "not the same twice") end
+	local n = 0 for _ in pairs(heard) do n += 1 end eq(n, #Config.Music.tracks - 1, "all tracks that load") eq(heard[Config.Music.tracks[2].id], nil, "the broken one is skipped")
+end
+
 -- fast running: the key, the button and the scale
 function SCENARIO.sprint()
 	shopStart(1280, 720, false, 0, nil)

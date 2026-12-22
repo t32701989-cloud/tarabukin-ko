@@ -170,6 +170,47 @@ Config.Robux = {
 	{ kind = "money", money = 50000000, price = 399 },
 }
 
+-- the wheel of fortune: one free spin in 24 hours, more spins for Robux (Config.Spins). chance is in percent, together 100; the
+-- window shows these numbers to the player. Amounts grow with the last open world and with the best bar, see Config.wheelPrize
+Config.Wheel = {
+	{ kind = "money", money = 400, chance = 27, color = Color3.fromRGB(74, 190, 92) },
+	{ kind = "boost", stat = "Strength", minutes = 15, chance = 11, color = Color3.fromRGB(58, 118, 240) },
+	{ kind = "pet", rarity = 2, chance = 8, color = Color3.fromRGB(72, 176, 255) },
+	{ kind = "strength", reps = 100, chance = 22, color = Color3.fromRGB(255, 146, 48) },
+	{ kind = "bait", chance = 3, color = Color3.fromRGB(240, 92, 160) },
+	{ kind = "money", money = 2000, chance = 12, color = Color3.fromRGB(34, 158, 74) },
+	{ kind = "pet", rarity = 3, chance = 3, color = Color3.fromRGB(166, 88, 246) },
+	{ kind = "boost", stat = "Money", minutes = 15, chance = 11, color = Color3.fromRGB(44, 196, 196) },
+	{ kind = "rope", chance = 2, color = Color3.fromRGB(232, 70, 66) },
+	{ kind = "pet", rarity = 4, chance = 1, color = Color3.fromRGB(255, 200, 40) },
+}
+Config.WheelWait = 24 * 60 * 60  -- seconds between two free spins
+Config.WheelTime = 5             -- so long the wheel turns; the prize is given after that
+
+-- spins for Robux. product = the number of a developer product (Creator Dashboard, the page of the game, Monetization, Developer
+-- Products) with the same price. While it is 0 the button only shows the text robuxSoon and nothing is charged
+Config.Spins = {
+	{ spins = 1, price = 19, product = 0 },
+	{ spins = 5, price = 79, product = 0 },
+	{ spins = 15, price = 199, product = 0 },
+}
+
+-- the tutorial for new players, see Tutorial: strength for the first throw and the money at the end
+Config.Tutor = { strength = 30, reward = 300 }
+
+-- calm music, one track after another in a random order. All of them are free tracks of APM Music, the official library of
+-- Roblox. volume: 0 to 1, the slider "Музыка" in the settings makes it quieter for every player
+Config.Music = {
+	volume = 0.35,
+	tracks = {
+		{ id = 9043887091, name = "Lo-fi Chill A" },
+		{ id = 1848354536, name = "Relaxed Scene" },
+		{ id = 1843404009, name = "Happy Song" },
+		{ id = 9047876673, name = "Happy Adventure" },
+		{ id = 1845341094, name = "Chill Jazz" },
+	},
+}
+
 -- the stand on the spawn. date = nil shows 00:00:00. To start the clock write the time of the update in UTC (Moscow minus 3
 -- hours): date = { year = 2027, month = 1, day = 15, hour = 15, min = 0 }
 Config.Update = { title = "ОБНОВЛЕНИЕ ЧЕРЕЗ", hint = "Следи за временем!", date = nil }
@@ -313,6 +354,54 @@ Config.Text = {
 	worldReward = "Награда: +$%s",
 	worldTitle = "МИР %d",
 	allDoneTitle = "ВСЕ МИРЫ ПРОЙДЕНЫ!",
+	-- the wheel of fortune
+	wheelTitle = "Колесо удачи",
+	wheelFree = "Бесплатный прокрут готов!",
+	wheelNext = "Бесплатно через %s",
+	wheelHave = "Прокрутов: %d",
+	wheelSpin = "КРУТИТЬ",
+	wheelTurns = "КРУТИТСЯ…",
+	wheelWait = "Бесплатный прокрут ещё не готов",
+	wheelNow = "Крути!",
+	wheelHours = "%d ч",
+	wheelBuy = "Купить прокруты",
+	wheelNoBuy = "В твоей стране покупка прокрутов закрыта",
+	wheelBought = "Куплено прокрутов: %d",
+	wheelReady = "Можно бесплатно крутить колесо!",
+	wheelPrize = "ТВОЙ ПРИЗ!",
+	wheelTake = "Забрать!",
+	wheelWon = "Приз: %s",
+	wheelFull = "Загон полон, вместо питомца деньги",
+	wheelHome = "Он уже в твоём загоне",
+	wheelTool = "Уже выбран, можно бросать",
+	wheelBoost = "Время идёт, только пока ты в игре",
+	prizeMoney = "$%s",
+	prizeStrength = "+%s силы",
+	prizeBoost = { Money = "x2 доход", Strength = "x2 сила" },
+	prizeMinutes = "%s на %d мин",
+	prizeSlim = "%s %d мин",
+	prizePet = { "Питомец", "Редкий", "Эпический", "Легендарный" },
+	prizePetLong = { "Питомец", "Редкий питомец", "Эпический питомец", "Легендарный питомец" },
+	prizeThing = { rope = "Новый трос", bait = "Новая приманка" },
+	prizeShort = { rope = "Трос", bait = "Приманка" },
+	boostOn = "ВКЛ",
+	-- the tutorial
+	tutorTitle = "УРОК %d / %d",
+	tutorBar = "Встань на жёлтую плиту и купи свой первый турник",
+	tutorTrain = "Подойди к турнику и начни тренировку",
+	tutorPull = "Жми чаще! Сила %d из %d",
+	tutorEdge = "Беги к обрыву и встань на жёлтую полосу",
+	tutorGetOff = "Сила есть! Слезь с турника",
+	tutorThrow = "Нажми «БРОСИТЬ»",
+	tutorAim = "Нажми, когда стрелка будет в зелёном!",
+	tutorWait = "Приманка брошена. Жди, кто клюнет",
+	tutorReel = "Жми «ТЯНИ!» и держи стрелку в зелёном",
+	tutorHome = "Питомец в загоне! Нажми «Домой» или беги за стрелкой",
+	tutorShop = "Питомцы приносят деньги. Купи новый трос или приманку",
+	tutorSave = "Накопи ещё $%s: питомцы приносят деньги",
+	tutorWheel = "Нажми на колесо и крути его бесплатно!",
+	tutorSkip = "Пропустить",
+	tutorDone = "Обучение пройдено! Награда: +$%s",
 }
 
 -- the level is only a nice number for the strength: every next one needs a quarter more. It changes nothing in the game.
@@ -340,6 +429,50 @@ end
 -- money of a daily reward for a player whose last open world is this one
 function Config.dailyMoney(index, world)
 	return round(Config.Daily[index].money * 1.75 ^ (math.clamp(world, 1, #Config.Quests) - 1))
+end
+
+-- what a field of the wheel gives this player now: { kind = "money" | "strength" | "boost" | "pet" | "rope" | "bait", amount, name, rarity,
+-- stat, minutes }. The server and the window count it from the same attributes
+function Config.wheelPrize(index, player)
+	local field = Config.Wheel[index]
+	local function money(amount)
+		return { kind = "money", amount = round(amount * 1.75 ^ (math.clamp(player:GetAttribute("World") or 1, 1, #Config.Quests) - 1)) }
+	end
+	if field.kind == "money" then
+		return money(field.money)
+	elseif field.kind == "strength" then
+		return { kind = "strength", amount = Config.Bars[Config.bestBar(player:GetAttribute("Bars")) or 1].gain * field.reps }
+	elseif field.kind == "boost" then
+		return { kind = "boost", stat = field.stat, minutes = field.minutes }
+	elseif field.kind == "pet" then
+		return { kind = "pet", rarity = field.rarity }
+	end
+	for _, item in ipairs(Config.Goods[field.kind]) do              -- the cheapest one that the player does not have
+		if not Config.has(player:GetAttribute("Gear"), item.name) then
+			return { kind = field.kind, name = item.name }
+		end
+	end
+	return money(2000)
+end
+
+-- "$400", "+200 силы", "Редкий питомец"; format makes short numbers
+function Config.prizeText(prize, format)
+	local T = Config.Text
+	if prize.kind == "money" then
+		return string.format(T.prizeMoney, format(prize.amount))
+	elseif prize.kind == "strength" then
+		return string.format(T.prizeStrength, format(prize.amount))
+	elseif prize.kind == "boost" then
+		return string.format(T.prizeMinutes, T.prizeBoost[prize.stat], prize.minutes)
+	elseif prize.kind == "pet" then
+		return prize.name or T.prizePetLong[prize.rarity]
+	end
+	return prize.name
+end
+
+-- 2 while the bonus for this number works ("Money" or "Strength"), otherwise 1; now = workspace:GetServerTimeNow()
+function Config.boost(player, stat, now)
+	return (player:GetAttribute("Boost" .. stat) or 0) > now and 2 or 1
 end
 
 -- names in the attributes Gear, Bars, DailyTaken, Album: "a|b|c"

@@ -1,6 +1,8 @@
--- ShopServer: buying, choosing and selling at the stalls, daily rewards, the leader boards and the stand with the next update. The server owns the prices, the
+-- ShopServer: buying, choosing and selling at the stalls, daily rewards, the wheel of fortune and its spins for Robux, the leader boards and the stand with the next update. The server owns the prices, the
 -- money and the list of bought things; a client only says what it wants.
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
+local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -72,6 +74,14 @@ function actions.daily(player, _, index)
 	return Data.takeDaily(player, index)
 end
 
+function actions.spin(player)
+	return Data.spin(player)
+end
+
+function actions.tutor(player, _, what)
+	return Data.endTutor(player, what == "done")
+end
+
 Action.OnServerInvoke = function(player, mode, what)
 	local action = type(mode) == "string" and actions[mode]
 	if not action then
@@ -90,6 +100,40 @@ Action.OnServerInvoke = function(player, mode, what)
 	end
 	return done, info
 end
+
+-- ------------------------------------------------------------------ spins for Robux
+
+-- Roblox calls this for every paid developer product and asks again later until the answer is PurchaseGranted. A game may have
+-- only one ProcessReceipt: products of other scripts have to be added here
+MarketplaceService.ProcessReceipt = function(receipt)
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	for _, pack in ipairs(Config.Spins) do
+		if player and pack.product ~= 0 and pack.product == receipt.ProductId and Data.buySpins(player, receipt.PurchaseId, pack.spins) then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+	end
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+-- in some countries random prizes must not be sold: the attribute SpinShop allows the client to show the buttons
+local function askPolicy(player)
+	for try = 1, 3 do
+		local ok, policy = pcall(function()
+			return PolicyService:GetPolicyInfoForPlayerAsync(player)
+		end)
+		if ok then
+			player:SetAttribute("SpinShop", not policy.ArePaidRandomItemsRestricted)
+			return
+		end
+		task.wait(try * 2)
+	end
+end
+Players.PlayerAdded:Connect(askPolicy)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(askPolicy, player)
+end
+
+-- ------------------------------------------------------------------ boards
 
 -- leader boards of the players on this server
 local function fillBoards()

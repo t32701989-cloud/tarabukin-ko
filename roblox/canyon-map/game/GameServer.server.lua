@@ -39,6 +39,10 @@ local states = {}                -- player -> { line, training, pen, last = { ac
 local wild = {}                  -- list of wild pets
 local lines = {}                 -- player -> thrown rope
 
+Data.busy = function(player)
+	return lines[player] ~= nil or states[player] ~= nil and states[player].training ~= nil
+end
+
 local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
 end
@@ -487,7 +491,7 @@ end
 local function rep(player, state)
 	local training = state.training
 	training.last = os.clock()
-	Data.add(player, "Strength", training.bar.gain)
+	Data.earn(player, "Strength", training.bar.gain)
 	player:SetAttribute("Reps", (player:GetAttribute("Reps") or 0) + 1)
 end
 
@@ -644,7 +648,7 @@ local function income(player)
 	end
 	for stat, amount in pairs(gives) do
 		if amount > 0 then
-			Data.add(player, stat, amount)
+			Data.earn(player, stat, amount)
 		end
 	end
 end
