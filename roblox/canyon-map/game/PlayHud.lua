@@ -1,7 +1,8 @@
 -- PlayHud: one panel for the game itself. It shows what happens now:
 --   base   the quest of the last open world and the way there  train  the pull-up bar (its round button is in PullUp)
 --   world  the quest and a hint how to throw                   wait   the bait is thrown
---   reel   a pet is on the rope: how far it is, who is stronger, the big button
+--   reel   a pet is on the rope: the scale of the rope (Tug) with an arrow that has to stay in the green zone, under it how
+--          far the pet is, and the big button
 -- On a computer it stands above the equipment bar, on a phone at the top. There is no background: letters with an
 -- outline, a see-through bar and beveled buttons.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,7 +20,7 @@ local SettingsStore = require(Gui.Controllers:WaitForChild("SettingsStore"))
 local T = Config.Text
 local C, P = Look.Colors, Look.Paint
 local short = NumberFormat.short
-local RED, YELLOW = Color3.fromRGB(255, 104, 88), Color3.fromRGB(255, 222, 60)
+local RED, YELLOW, GREEN = Color3.fromRGB(255, 104, 88), Color3.fromRGB(255, 222, 60), Color3.fromRGB(140, 255, 60)
 
 -- the biggest letters with which a line of text fits into this width
 local function fit(label, text, space, size)
@@ -51,6 +52,26 @@ function PlayHud.create(gui, on)
 	local note = ItemStyle.text(panel, {
 		Name = "Note", Text = "", TextSize = 13, Font = Look.Font.Bold, TextTruncate = Enum.TextTruncate.None,
 	}, 2)
+	-- the scale: blue = the rope hangs, green = right, red = it breaks
+	local tug = Kit.box(panel, { Name = "Tug", BackgroundColor3 = Color3.fromRGB(60, 120, 230), BackgroundTransparency = 0, Position = UDim2.fromOffset(4, 32), Size = UDim2.new(1, -8, 0, 30) }, 4, 7)
+	local tugLine = tug:FindFirstChildOfClass("UIStroke")
+	local function zone(name, color, order)
+		local z = Kit.make("Frame", { Name = name, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = order }, tug)
+		Kit.corner(z, 5)
+		Kit.gradient(z, Kit.paint(color))
+		return z
+	end
+	local hot, good = zone("Hot", P.Red, 1), zone("Good", P.Green, 2)
+	local arrow = Kit.make("Frame", { Name = "Arrow", BackgroundColor3 = C.Ink, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(16, 46), ZIndex = 4 }, tug)
+	Kit.corner(arrow, 5)
+	Kit.corner(Kit.make("Frame", { Name = "Face", BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ZIndex = 5 }, arrow), 2)
+	-- how far the pet is: it goes along this line to the player
+	local way = Kit.box(panel, { Name = "Way", Position = UDim2.fromOffset(4, 76), Size = UDim2.new(1, -8, 0, 12) }, 3, 5)
+	local wayFill = Kit.make("Frame", { Name = "Fill", BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(0, 1) }, way)
+	Kit.corner(wayFill, 4)
+	Kit.gradient(wayFill, Kit.paint(P.Yellow))
+	local walker = Icons.new("paw", 26, way, nil, 3)
+	walker.Name, walker.AnchorPoint, walker.ZIndex = "Pet", Vector2.new(0.5, 0.5), 3
 	local action = nil                                     -- what the big button does now
 	local big = Kit.button(panel, {
 		name = "Big", text = "", textSize = 21, textInk = 3, paint = P.Green, holder = {},
@@ -73,10 +94,10 @@ function PlayHud.create(gui, on)
 	local self = { root = holder }
 	local width = 430
 	local titleSpace, noteSpace = 200, 200                 -- for the quest
-	local mode = nil
+	local mode, bigStop = nil, nil
 
 	-- which rows are seen; the height follows them. kind: "bar" title, value, bar, note, two buttons
-	-- "quest" the same bar with a number in it and one button at the side; "text" a title, a note and one button
+	-- "quest" the same bar with a number in it and one button at the side; "text" a title, a note and one button; "tug" the scale
 	local function rows(name, kind, bigAction, bigText, leaveAction, leaveText)
 		action, smallAction = bigAction, leaveAction
 		small.label.Text = leaveText
@@ -87,31 +108,33 @@ function PlayHud.create(gui, on)
 		holder:SetAttribute("Mode", name)
 		small.setColor(name == "base" and P.Green or name == "world" and P.Orange or P.Red)
 		local slim = width < 300
-		local text, quest = kind == "text", kind == "quest"
-		track.Visible = not text
-		value.Visible = kind == "bar"
+		local text, quest, scales = kind == "text", kind == "quest", kind == "tug"
+		track.Visible = not text and not scales
+		tug.Visible, way.Visible = scales, scales
+		value.Visible = scales
 		count.Visible = quest
 		big.holder.Visible = bigAction ~= nil
 		big.label.Text = bigText or ""
 		local wide = width >= 400
 		local button = wide and 122 or quest and 88 or 112
 		local side = not slim and bigAction == nil and button + 12 or 0      -- place of the button at the side
-		local from = quest and not wide and 4 or 50                          -- a phone has no place for the icon
+		local from = (scales or quest and not wide) and 4 or 50                          -- a phone has no place for the icon
 		icon.Visible = from == 50
 		dumbbell.Visible, paw.Visible = name == "train", name ~= "train"
 		title.TextSize = 17
-		note.TextSize = 13
+		note.TextSize = scales and 15 or 13
+		note.TextXAlignment = scales and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
 		titleSpace, noteSpace = width - from - 4 - side, width - from - 4 - side
 		title.Position = UDim2.fromOffset(from, 4)
-		title.Size = kind == "bar" and UDim2.new(0.6, -from, 0, 20) or UDim2.new(1, -from - 4 - side, 0, 20)
+		title.Size = scales and UDim2.new(0.7, -from, 0, 20) or UDim2.new(1, -from - 4 - side, 0, 20)
 		track.Position = UDim2.fromOffset(from, 28)
 		track.Size = UDim2.new(1, -from - 4 - side, 0, 18)
 		note.TextWrapped = text
-		note.Position = UDim2.fromOffset(from, text and 26 or 50)
+		note.Position = UDim2.fromOffset(from, text and 26 or scales and 94 or 50)
 		note.Size = UDim2.new(1, -from - 4 - side, 0, text and not bigAction and 34 or 18)
 		local height
 		if bigAction then
-			local top, w = text and 52 or 74, slim and #leaveText < 16 and 78 or 112
+			local top, w = 118, slim and #leaveText < 16 and 78 or 112
 			big.holder.Position = UDim2.fromOffset(2, top)
 			big.holder.Size = UDim2.new(1, -12 - w, 0, 50)
 			small.holder.Position = UDim2.new(1, -2, 0, top)
@@ -150,22 +173,63 @@ function PlayHud.create(gui, on)
 		end
 	end
 
+	-- the arrow moves between the messages of the server like the real one, see Tug
+	local shown = nil
+	function self.tap()
+		if shown and shown.mood ~= "high" then
+			shown.value = math.min(1, shown.value + Config.Tug.tap)
+			shown.hit = 1
+		end
+	end
+	function self.step(dt, now)
+		if not (shown and tug.Visible) then
+			return
+		end
+		local kind = Config.Tug.kinds[shown.rarity]
+		local v = shown.value + (shown.jerk and Config.Tug.jerk or -kind.fall) * dt
+		shown.value = math.clamp(v + (shown.server - v) * math.min(1, dt * 6), 0, 1)
+		shown.hit = math.max(0, shown.hit - dt * 7)
+		local k = math.min(1, dt * 12)
+		shown.low, shown.high = shown.low + (shown.toLow - shown.low) * k, shown.high + (shown.toHigh - shown.high) * k
+		good.Position, good.Size = UDim2.fromScale(shown.low, 0), UDim2.fromScale(shown.high - shown.low, 1)
+		hot.Position, hot.Size = UDim2.fromScale(shown.high - 0.03, 0), UDim2.fromScale(1.03 - shown.high, 1)
+		local shake = shown.jerk and math.sin(now * 60) * 2.5 or shown.mood == "high" and math.sin(now * 45) * 1.5 or 0
+		arrow.Position = UDim2.new(0.015 + shown.value * 0.97, shake, 0.5, 0)
+		arrow.Size = UDim2.fromOffset(16 + shown.hit * 3, 46 + shown.hit * 7)
+		tugLine.Color = shown.mood == "high" and math.sin(now * 18) > 0 and RED or C.Ink
+		walker.Rotation = math.sin(now * (shown.jerk and 30 or 9)) * 14
+	end
+
 	-- s: { place = "base" | "world", here (number of the world), world, quest, training, strength, rope (is it in the hands), line = attributes of the thrown rope or nil }
 	function self.show(s)
 		if s.line and s.line.state == "reel" then
 			local pet = Config.Pets[s.line.pet]
-			rows("reel", "bar", on.pull, T.pull, on.cancel, T.cancel)
+			local line = s.line
+			local stop = line.jerk or line.mood == "high"
+			rows("reel", "tug", on.pull, stop and T.stop or T.pull, on.cancel, T.cancel)
+			big.label.Text = stop and T.stop or T.pull
+			if bigStop ~= stop then
+				bigStop = stop
+				big.setColor(stop and P.Red or P.Green)
+			end
+			if not shown or shown.id ~= line.id then
+				shown = { id = line.id, rarity = pet.rarity, value = line.tension, low = line.low, high = line.high, hit = 0 }
+			end
+			shown.server, shown.toLow, shown.toHigh, shown.jerk, shown.mood = line.tension, line.low, line.high, line.jerk, line.mood
 			title.Text = pet.name
 			title.TextColor3 = Config.Rarity[pet.rarity].color
-			local far = math.max(0, s.line.length - Config.Catch.near)
+			local far = math.max(0, line.length - Config.Catch.near)
 			value.Text = string.format("%d м", math.ceil(far))
-			local ratio = s.line.pull / math.max(0.001, s.line.need)
-			local color = ratio >= 1 and P.Green or ratio >= 0.5 and P.Yellow or P.Red
-			progress(1 - far / math.max(1, s.line.max - Config.Catch.near), color)
-			note.Text = s.line.jerk and T.jerk or s.line.waited < 1.5 and T.hooked or string.format(T.power, short(s.line.pull), short(s.line.need))
-			note.TextColor3 = s.line.jerk and RED or C.Text
+			local near = math.clamp(1 - far / math.max(1, line.max - Config.Catch.near), 0.03, 0.97)
+			wayFill.Size = UDim2.fromScale(near, 1)
+			walker.Position = UDim2.fromScale(near, 0.5)
+			local worn = string.format(T.tugWorn, math.max(0, math.ceil((1 - line.strain) * 100)))
+			note.Text = line.jerk and T.jerk or line.mood == "high" and T.tugHigh .. "  " .. worn or line.waited < 1.5 and T.hooked
+				or line.mood == "low" and T.tugLow or line.strain > 0.05 and T.tugGood .. "  " .. worn or T.tugGood
+			note.TextColor3 = stop and RED or line.mood == "low" and YELLOW or GREEN
 			return
 		end
+		shown = nil
 		note.TextColor3 = C.Text
 		if s.line then
 			rows("wait", "text", nil, nil, on.cancel, T.cancel)

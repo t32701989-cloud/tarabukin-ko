@@ -106,14 +106,14 @@ def lying(x, y, z):
 
 
 GYM_Z = -99
-# name, text under it, color; the numbers are in game/Config.lua (Config.Bars), the models in spawn_models.py
+# name, text under it (price and strength for one pull-up), color; the numbers are in game/Config.lua (Config.Bars), the models in spawn_models.py
 BARS = (
-    ("Деревянный турник", "Сила 0 – 1K · +2", (112, 201, 92)),
-    ("Железный турник", "Сила 1K – 10K · +10", (240, 92, 80)),
-    ("Ледяной турник", "Сила 10K – 100K · +70", (60, 130, 230)),
-    ("Лавовый турник", "Сила 100K – 1M · +500", (255, 176, 60)),
-    ("Кристальный турник", "Сила 1M – 10M · +3.5K", (255, 130, 230)),
-    ("Драконий турник", "Сила от 10M · +25K", (255, 204, 72)),
+    ("Деревянный турник", "$50 · +2 силы", (112, 201, 92)),
+    ("Железный турник", "$1.2K · +10 силы", (240, 92, 80)),
+    ("Ледяной турник", "$25K · +70 силы", (60, 130, 230)),
+    ("Лавовый турник", "$250K · +500 силы", (255, 176, 60)),
+    ("Кристальный турник", "$2.5M · +3.5K силы", (255, 130, 230)),
+    ("Драконий турник", "$25M · +25K силы", (255, 204, 72)),
 )
 
 
@@ -299,19 +299,15 @@ class Farm:
     def build_shops(self):
         import gear
         import weapons
-        shop = weapons.shop()
-        knives = {w.name: w for w in shop}
-        names = [w.name for w in shop if w.tilt]                 # the blades; guns lie flat
-        guns = [w for w in shop if not w.tilt]
+        guns = weapons.shop()
         ropes, baits = gear.ropes(), gear.baits()
-        side = RY(-PI / 2)                                       # flat side of a blade to the player
+        side = RY(-PI / 2)                                       # flat side of a weapon to the player
 
         def goods(m):
             return lambda w, x, y, z, k, rot: self.weapon(m, w, x, y, z, k, rot)
 
-        def knife_emblem(m):
-            self.weapon(m, knives[names[2]], 1.5, -1.6, 0, 2.3, RZ(0.62) * side)
-            self.weapon(m, guns[2], -0.4, -1.4, -0.9, 1.7, RZ(0.5) * side)
+        def gun_emblem(m):
+            self.weapon(m, guns[7], 0, -1.9, 0, 2.2, RZ(0.25) * side)
 
         def coin_emblem(m):
             self.coin(m, 0, 0.6, 0, 3.6, thick=1.0)
@@ -325,13 +321,13 @@ class Farm:
                 m.b((1.25 * k, 1.6 * k, 1.1 * k), (x + dx * k, y + dy * k, z), color, plain=True)
 
         RED = (240, 92, 96)
-        self.stall("WeaponShop", 64, -58, 0.22, BLUE, "МАГАЗИН ОРУЖИЯ", "Ножи, дробовик и не только",
-                   lambda m: S.weapon_stall(m, goods(m), [knives[n] for n in names], guns, BLUE), knife_emblem)
+        self.stall("WeaponShop", 64, -58, 0.22, BLUE, "МАГАЗИН ОРУЖИЯ", "Луки, бластеры и драконья пушка",
+                   lambda m: S.weapon_stall(m, goods(m), guns, BLUE), gun_emblem)
         self.stall("RopeShop", 102, -68, 0.36, RED, "МАГАЗИН ТРОСОВ", "Чем крепче, тем легче ловить", lambda m: S.rope_stall(m, goods(m), ropes, RED),
                    lambda m: self.weapon(m, ropes[9], 0, -1.9, 0, 2.3, side))
         self.stall("BaitShop", 139, -84, 0.52, (176, 104, 240), "МАГАЗИН ПРИМАНОК", "Редкие питомцы любят вкусное", lambda m: S.bait_stall(m, goods(m), baits, (176, 104, 240)),
                    lambda m: self.weapon(m, baits[7], 0, -2.2, 0, 2.5, side))
-        self.stall("SellWeapons", -64, -58, -0.22, GREEN, "ПРОДАТЬ ОРУЖИЕ", "Оружие в деньги", lambda m: S.money_stall(m, goods(m), [knives[n] for n in names], GREEN), coin_emblem)
+        self.stall("SellWeapons", -64, -58, -0.22, GREEN, "ПРОДАТЬ ОРУЖИЕ", "Оружие в деньги", lambda m: S.money_stall(m, goods(m), guns, GREEN), coin_emblem)
         self.stall("SellPets", -108, -68, -0.36, ORANGE, "ПРОДАТЬ ПИТОМЦЕВ", "Питомцы в деньги", lambda m: S.pet_stall(m, paw, ORANGE),
                    lambda m: paw(m, 0, 0.6, 0, 1.35, (255, 214, 158)))
 

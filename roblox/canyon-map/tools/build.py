@@ -61,7 +61,7 @@ MapConfig.EDGE_X = %g           -- outer plateau ends at the map edge
 MapConfig.LEDGE_TOP = %g
 MapConfig.PLATEAU_TOP = %g
 MapConfig.STRIP_LEN = %d
-MapConfig.FLOOR_STEP = 2         -- the pathway floor drops 2 studs at every world boundary
+MapConfig.FLOOR_STEP = 0         -- the pathway floor is flat from the first world to the last one
 -- players walk toward +Z; world 1 starts at z = 0
 
 MapConfig.Worlds = {

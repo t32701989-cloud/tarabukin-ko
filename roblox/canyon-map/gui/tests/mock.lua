@@ -456,6 +456,8 @@ end
 local bindClose = {}
 function G.BindToClose(_, fn) table.insert(bindClose, fn) end
 workspace = create("Workspace", "Workspace", game)
+M.serverTime = 20000 * 86400 + 36000                     -- ten o'clock of some day; a test may move it
+data[workspace].methods = { GetServerTimeNow = function() return M.serverTime + now end }
 local function service(name, m)
 	local s = game:GetService(name)
 	data[s].methods = m
@@ -499,8 +501,11 @@ local shopStore = {                     -- like the real one: only plain data, a
 		local c = {}
 		for key, x in pairs(v) do
 			if realType(x) == "table" then
-				for i, name in pairs(x) do assert(realType(i) == "number" and realType(name) == "string") end
 				x = table.clone(x)
+				for i, name in pairs(x) do
+					if key == "daily" and i == "taken" then x[i] = table.clone(name) for _, n in pairs(name) do assert(realType(n) == "number") end
+					else assert(realType(i) == (key == "daily" and "string" or "number") and realType(name) == ((key == "daily" or key == "bars") and "number" or "string"), "cannot save " .. key) end
+				end
 			else
 				assert(realType(x) == "number" or realType(x) == "string", "cannot save " .. key)
 			end
@@ -955,7 +960,7 @@ end
 
 -- ---------------------------------------------------------------- dump for the picture
 local function num(v) return string.format("%.3f", v) end
-local function str(s) return '"' .. string.gsub(string.gsub(s, "\\", "\\\\"), '"', '\\"') .. '"' end
+local function str(s) return '"' .. string.gsub(string.gsub(string.gsub(s, "\\", "\\\\"), '"', '\\"'), "\n", "\\n") .. '"' end
 local function rgb(c) return string.format('"%d,%d,%d"', math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255)) end
 local function list(...)
 	local out = {}

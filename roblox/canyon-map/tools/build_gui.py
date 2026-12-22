@@ -5,7 +5,6 @@ python3 build_gui.py
   ../GameGui.rbxmx      only the interface and the weapons, for a place that was already edited in Studio (see INSTALL)
   ../FarmSpawn.rbxmx    the spawn area + the game, for the same case (see INSTALL_SPAWN)
 """
-import math
 import os
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
@@ -20,11 +19,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GUI = os.path.join(ROOT, "gui")
 GAME = os.path.join(ROOT, "game")
-MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp")
+MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "DailyWindow")
 
 # one line for the Command Bar after "Insert from File" of GameGui.rbxmx
 INSTALL = (
-    'for _, name in {"Тестовый меч", "Тестовый нож", "Тестовый молот"} do '          # samples from the old README
+    'for _, name in {"Тестовый меч", "Тестовый нож", "Тестовый молот", "Деревянный меч", "Нож", "Молот"} do '   # weapons of older versions
     'local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end '
     'local box = workspace:FindFirstChild("GameGui_Install") '
     'for _, place in box:GetChildren() do '
@@ -43,6 +42,16 @@ INSTALL_SPAWN = (
     'for _, p in map.StripCaps:GetChildren() do if p:IsA("BasePart") and p.Position.Z < 10 then p:Destroy() end end '
     'for _, name in {"Spawn", "00_FarmSpawn", "CatchZones"} do local old = map:FindFirstChild(name) if old then old:Destroy() end end '
     'for _, p in box.StartWall:GetChildren() do p.Parent = map.StripCaps end farm.Parent = map box.CatchZones.Parent = map box.StartWall:Destroy() '
+    # an older map went down 2 studs at every world: its floor, gates and edges of the path come up to one level
+    'local cfg = game:GetService("ReplicatedStorage"):FindFirstChild("MapConfig") '
+    'if cfg then cfg.Source = string.gsub(cfg.Source, "(folder = .([%%w_]+).-floorY = )([%%-%%d%%.]+)", function(head, folder, y) '
+    'local world = map:FindFirstChild(folder) y = tonumber(y) '
+    'if world and y ~= 0 then for _, group in world:GetChildren() do for _, item in group:GetChildren() do '
+    'for _, name in {"Pathway", "FieldLine", "Gate", "PathEdge", "FinaleCrown"} do if string.sub(item.Name, 1, #name) == name then '
+    'local list = item:GetDescendants() table.insert(list, item) '
+    'for _, p in list do if p:IsA("BasePart") then p.CFrame = p.CFrame - Vector3.new(0, y, 0) end end break end end end end end '
+    'return head .. "0" end) end '
+    'for _, name in {"Деревянный меч", "Нож", "Молот"} do local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end '
     'for _, place in box:GetChildren() do '
     'local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) '
     'for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end '
@@ -82,7 +91,7 @@ def shop_folder(x):
 
 
 def goods():
-    return weapons.shop() + gear.ropes() + gear.baits()
+    return weapons.shop() + weapons.gifts() + gear.ropes() + gear.baits()
 
 
 def shop_server(x, off=False):
@@ -140,7 +149,7 @@ def tool(x, weapon):
         x.n = keep
     out += x.item("Color3Value", "GuiColor", extra='<Color3 name="Value"><R>%.4f</R><G>%.4f</G><B>%.4f</B></Color3>' % tuple(c / 255 for c in weapon.accent))
     return x.item("Tool", weapon.name, out, extra='<string name="ToolTip">%s</string><bool name="CanBeDropped">false</bool><bool name="RequiresHandle">true</bool>' % escape(weapon.tip)
-                  + frame("Grip", rbx.RX(math.radians(weapon.tilt))))
+                  + frame("Grip", rbx.CF()))
 
 
 def tools(x):
@@ -175,7 +184,7 @@ def add_shop(path):
     with open(path, encoding="utf-8") as f:
         text = f.read()
     more = (x.item("Folder", "ReplicatedStorage", shop_folder(x)) + x.item("Folder", "ServerScriptService", shop_server(x, off=True))
-            + x.item("Folder", "StarterPlayerScripts", shop_client(x, off=True)))
+            + x.item("Folder", "StarterPlayerScripts", shop_client(x, off=True)) + x.item("Folder", "StarterPack", tools(x)))
     end = text.rindex("</Item>")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text[:end] + more + text[end:])
@@ -217,7 +226,7 @@ def main():
     print("place: %d old instances unchanged, %d added" % (len(a), len(added)))
     check_tools(ET.fromstring(new.encode()), weapons.build() + goods())
     check_tools(ET.fromstring(build_model().encode()), weapons.build())
-    check_tools(ET.parse(spawn).getroot(), goods())
+    check_tools(ET.parse(spawn).getroot(), weapons.build() + goods())
     with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
         assert INSTALL_SPAWN in f.read(), "README.md has an old line for the Command Bar:\n" + INSTALL_SPAWN
 

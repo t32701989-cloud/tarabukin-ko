@@ -43,9 +43,9 @@ base += "INSTALL = function()\n%s\nend\n" % build_gui.INSTALL
 import gear
 import weapons
 base += "WEAPONS = {\n"
-for w in weapons.build() + weapons.shop() + gear.ropes() + gear.baits():
-    base += "[%s] = { tip = %s, accent = Color3.fromRGB(%d,%d,%d), grip = CFrame.Angles(math.rad(%d), 0, 0), parts = {\n" % (
-        json.dumps(w.name, ensure_ascii=False), json.dumps(w.tip, ensure_ascii=False), *w.accent, w.tilt)
+for w in gear.guns() + gear.gifts() + gear.ropes() + gear.baits():
+    base += "[%s] = { tip = %s, accent = Color3.fromRGB(%d,%d,%d), grip = CFrame.new(), parts = {\n" % (
+        json.dumps(w.name, ensure_ascii=False), json.dumps(w.tip, ensure_ascii=False), *w.accent)
     for q in w.parts:
         rows = ",".join("{%r,%r,%r}" % tuple(float(v) for v in r) for r in q["rot"])
         base += '{shape=%s,name=%s,size=Vector3.new(%f,%f,%f),color=Color3.fromRGB(%d,%d,%d),cf=CFrame.rows(%f,%f,%f,{%s})},\n' % (

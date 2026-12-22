@@ -1,7 +1,7 @@
 """How long does the game take? Plays it with the real numbers of game/Config.lua: python3 economy.py <luau binary>
 
-The player is an ordinary one: 3 clicks a second, walks between the pets, buys what helps most, trains on the bar only when
-the pets are too strong. The time is an average of several random games. It is a model, not a real player.
+The player is an ordinary one: 3 clicks a second, walks between the pets, buys what helps most, trains on the best bar only
+when the pets are too strong, holds the scale of the rope in the green zone most of the time and takes the daily rewards. The time is an average of several random games. It is a model, not a real player.
 """
 import json
 import os
@@ -21,24 +21,26 @@ local function j(v)
   elseif v == math.huge then return "1e300" end
   return tostring(v)
 end
-print(j({ goods = C.Goods, bars = C.Bars, pets = C.Pets, rarity = C.Rarity, quests = C.Quests, catch = C.Catch, money = C.StartMoney,
+print(j({ goods = C.Goods, bars = C.Bars, tug = C.Tug, daily = C.Daily, pets = C.Pets, rarity = C.Rarity, quests = C.Quests, catch = C.Catch, money = C.StartMoney,
   places = C.PenPlaces, life = C.PetLife, count = C.PetsInGlade * 3, energy = C.MinEnergy, starter = C.Starter, share = C.SellShare }))
 """
 
 
 def config(luau):
     read = lambda n: open(os.path.join(GAME, n + ".lua"), encoding="utf-8").read()
-    code = ('Color3 = { fromRGB = function() return 0 end }\nlocal Mods = {}\nlocal script = { Parent = { WaitForChild = function(_, n) return n end } }\n'
+    code = ('Vector3 = { new = function() return 0 end }\nColor3 = { fromRGB = function() return 0 end }\nlocal Mods = {}\nlocal script = { Parent = { WaitForChild = function(_, n) return n end } }\n'
             'local require = function(n) return Mods[n] or {} end\nMods.PetData = (function()\n%s\nend)()\nlocal C = (function()\n%s\nend)()\n%s' % (read("PetData"), read("Config"), DUMP))
     with tempfile.NamedTemporaryFile("w", suffix=".lua", encoding="utf-8", delete=False) as f:
         f.write(code)
     try:
-        return json.loads(subprocess.run([luau, f.name], capture_output=True, text=True, check=True).stdout)
+        return json.loads(subprocess.run([luau, f.name], stdout=subprocess.PIPE, text=True, check=True).stdout)
     finally:
         os.remove(f.name)
 
 
 CLICKS, WALK, TRIP = 3.0, 7.0, 45.0            # clicks a second; seconds to the next pet; to the spawn and back with shopping
+GREEN = 0.85                                   # part of the time in the green zone
+HELD, SKILL = (1.0, 0.98, 0.95, 0.7), (0.05, 0.15, 0.7, 2.0)      # chance to hold a pet of every rarity at ratio 1.5 and how it falls
 
 
 class Player:
@@ -48,6 +50,7 @@ class Player:
         self.has = {"rope": 0, "bait": 0, "weapon": -1}
         self.pen, self.world = [], 1
         self.trained, self.log, self.failed = 0.0, [], 0
+        self.bars, self.rewards = [], 0
         self.wild = []
 
     def item(self, kind):
@@ -56,6 +59,10 @@ class Player:
 
     def wait(self, s):
         self.t += s
+        d = self.c["daily"]
+        while self.rewards < len(d) and self.t >= d[self.rewards]["minutes"] * 60:      # one day: later rewards are left out
+            self.money += d[self.rewards]["money"] * 1.75 ** (self.world - 1)
+            self.rewards += 1
         self.money += s * sum(p["income"] for p in self.pen if p["gives"] == "Money")
         self.strength += s * sum(p["income"] for p in self.pen if p["gives"] == "Strength")
         for w in self.wild:
@@ -86,13 +93,13 @@ class Player:
         c, bait, rope = self.c["catch"], self.item("bait"), self.item("rope")
         energy, seconds = self.energy(pet)
         self.wait(WALK + seconds)
-        ratio = min(c["maxRatio"], self.pull() / (pet["power"] * energy))
+        ratio, tug = self.pull() / (pet["power"] * energy), self.c["tug"]
         bite = min(0.95, self.c["rarity"][pet["rarity"] - 1]["bite"] * bait["luck"] ** 0.5 * bait["power"] / 24)
         self.wait(min(c["waitBite"], 1.5 + self.rng.expovariate(bite)))
         calm, jerk = sum(c["calm"]) / 2, sum(c["jerkTime"]) / 2
-        speed = (calm * c["reel"] * ratio - jerk * c["jerk"] / ratio) / (calm + jerk) + c["tap"] * ratio * CLICKS
-        if ratio < c["weak"] or speed <= 0.2:
-            self.wait(4)
+        speed = tug["reel"] * min(ratio, tug["maxRatio"]) ** 0.6 * GREEN * (calm + 0.3 * jerk) / (calm + jerk)
+        if ratio < c["weak"] or self.rng.random() < 1 - min(1.0, HELD[pet["rarity"] - 1] * min(1.0, ratio / 1.5) ** SKILL[pet["rarity"] - 1]):
+            self.wait(9)
             self.failed += 1
             return False
         self.wait((min(rope["length"], 40) * 0.6 - c["near"]) / speed + 0.5)
@@ -106,7 +113,7 @@ class Player:
         return True
 
     def bar(self):
-        return next(b for b in self.c["bars"] if self.strength < b["to"])
+        return self.bars[-1] if self.bars else None
 
     def shopping(self):
         bought = False
@@ -116,15 +123,22 @@ class Player:
                 i = self.has[kind] + 1
                 if i < len(list_) and list_[i]["price"] <= self.money:
                     options.append((list_[i]["price"], kind))
+            bars = self.c["bars"]
+            if len(self.bars) < len(bars) and bars[len(self.bars)]["price"] <= self.money:
+                options.append((bars[len(self.bars)]["price"], "bar"))
             if not options:
                 return bought
             price, kind = min(options)
             self.money -= price
-            self.has[kind] += 1
+            if kind == "bar":
+                self.bars.append(self.c["bars"][len(self.bars)])
+            else:
+                self.has[kind] += 1
             bought = True
 
     def cheapest(self):
         left = [l[self.has[k] + 1]["price"] for k, l in self.c["goods"].items() if self.has[k] + 1 < len(l)]
+        left += [b["price"] for b in self.c["bars"][len(self.bars):][:1]]
         return min(left) if left else 1e300
 
     def play(self):
@@ -155,7 +169,7 @@ class Player:
                     while self.strength < need:
                         b = self.bar()
                         s = 10.0
-                        self.strength = min(b["to"], self.strength + b["gain"] * CLICKS * s)
+                        self.strength += b["gain"] * CLICKS * s if b else 0
                         self.wait(s)
                         self.trained += s
                     self.shopping()
@@ -169,7 +183,7 @@ class Player:
                     done += 1
                     kinds.add(best["name"])
             self.money += quest["reward"]
-            self.log.append((self.t - start, self.trained - trained, self.money, self.strength, dict(self.has), sum(p["income"] for p in self.pen if p["gives"] == "Money")))
+            self.log.append((self.t - start, self.trained - trained, self.money, self.strength, dict(self.has, bar=len(self.bars) - 1), sum(p["income"] for p in self.pen if p["gives"] == "Money")))
         return self
 
 
@@ -177,11 +191,11 @@ def main():
     c = config(sys.argv[1])
     games = [Player(c, random.Random(i)).play() for i in range(30)]
     mean = lambda f: statistics.mean(f(g) for g in games)
-    print("world  minutes  of them training   money/s   money left   strength   rope bait weapon")
+    print("world  minutes  of them training   money/s   money left   strength   rope bait weapon bar")
     for i in range(len(c["quests"])):
         col = lambda k: mean(lambda g: g.log[i][k])
         has = lambda k: mean(lambda g: g.log[i][4][k] + 1)
-        print("%5d %8.1f %12.1f %13.0f %12.0f %12.0f %6.1f %4.1f %4.1f" % (i + 1, col(0) / 60, col(1) / 60, col(5), col(2), col(3), has("rope"), has("bait"), has("weapon")))
+        print("%5d %8.1f %12.1f %13.0f %12.0f %12.0f %6.1f %4.1f %4.1f %4.1f" % (i + 1, col(0) / 60, col(1) / 60, col(5), col(2), col(3), has("rope"), has("bait"), has("weapon"), has("bar")))
     print("total %.1f hours, shortest %.1f, longest %.1f" % tuple(f(g.t for g in games) / 3600 for f in (statistics.mean, min, max)))
 
 

@@ -1,5 +1,6 @@
 -- Config: every number and text of the game: goods, pull-up bars, pets, catching.
--- Models of weapons, ropes and baits are Tools in the folder Items next to this module; pets are in PetData.
+-- Models of weapons, ropes and baits are Tools in the folder Items next to this module; pets are in PetData, the scale of
+-- the rope is counted in Tug.
 local PetData = require(script.Parent:WaitForChild("PetData"))
 
 local Config = {}
@@ -9,26 +10,22 @@ Config.SellShare = 0.5           -- a weapon is bought back for a half of its pr
 Config.Reach = 24                -- studs from the middle of a stall; checked by the server
 Config.Circle = 15               -- the window opens inside the light circle
 
--- power: how much one hit weakens a pet. range: studs. wait: seconds between hits.
--- targets: how many pets one shot can hit. splash: also hits pets around the target.
-Config.Starter = {
-	{ name = "Деревянный меч", power = 2, range = 12, wait = 0.6 },
-	{ name = "Нож", power = 1.5, range = 10, wait = 0.35 },
-	{ name = "Молот", power = 3, range = 12, wait = 1 },
+-- power: how much one shot weakens a pet. range: studs. wait: seconds between shots. Every weapon shoots.
+-- targets: how many pets one shot can hit, spread: how far from the line of the shot they may stand (studs).
+Config.Starter = {                -- lies in StarterPack, every player has it
+	{ name = "Рогатка", power = 3, range = 45, wait = 0.8 },
 }
 
 Config.Goods = {
 	weapon = {
-		{ name = "Каменный нож", price = 80, power = 3, range = 11, wait = 0.4 },
-		{ name = "Рогатка", price = 400, power = 14, range = 45, wait = 0.8, gun = true },
-		{ name = "Золотой нож", price = 1800, power = 40, range = 11, wait = 0.4 },
-		{ name = "Арбалет", price = 8400, power = 220, range = 60, wait = 1, gun = true },
-		{ name = "Ледяной кинжал", price = 30000, power = 600, range = 12, wait = 0.4 },
-		{ name = "Дробовик", price = 110000, power = 3500, range = 36, wait = 1.1, gun = true, targets = 3, spread = 9 },
-		{ name = "Огненный клинок", price = 380000, power = 9000, range = 13, wait = 0.4 },
-		{ name = "Плазменный бластер", price = 1300000, power = 45000, range = 75, wait = 0.5, gun = true },
-		{ name = "Звёздный нож", price = 4200000, power = 140000, range = 14, wait = 0.35 },
-		{ name = "Драконья пушка", price = 17000000, power = 800000, range = 70, wait = 1.3, gun = true, targets = 5, spread = 14 },
+		{ name = "Лук", price = 100, power = 8, range = 55, wait = 0.8 },
+		{ name = "Арбалет", price = 1500, power = 60, range = 62, wait = 1 },
+		{ name = "Снежкомёт", price = 9000, power = 300, range = 50, wait = 0.45 },
+		{ name = "Дробовик", price = 60000, power = 2200, range = 38, wait = 1.1, targets = 3, spread = 9 },
+		{ name = "Огнемёт", price = 260000, power = 9000, range = 30, wait = 0.35, targets = 3, spread = 6 },
+		{ name = "Плазменный бластер", price = 1100000, power = 45000, range = 75, wait = 0.5 },
+		{ name = "Лазерная винтовка", price = 4500000, power = 180000, range = 95, wait = 0.8 },
+		{ name = "Драконья пушка", price = 17000000, power = 800000, range = 70, wait = 1.3, targets = 5, spread = 14 },
 	},
 	-- power is added to the strength of the player; length: how far the bait flies
 	rope = {
@@ -58,9 +55,34 @@ Config.Goods = {
 	},
 }
 
+-- weapons that are not sold. share: one shot takes this part of the power of any pet, the strongest too
+Config.Gifts = {
+	{ name = "Хлопушка-конфетти", price = 0, power = 0, share = 0.12, range = 60, wait = 0.8, targets = 3, spread = 8 },
+}
+
+-- weapons of older versions. Whoever has bought one gets the whole price back
+Config.Removed = {
+	["Каменный нож"] = 80, ["Рогатка"] = 400, ["Золотой нож"] = 1800, ["Ледяной кинжал"] = 30000, ["Огненный клинок"] = 380000, ["Звёздный нож"] = 4200000,
+}
+
+-- daily rewards: minutes in the game on this day (UTC) and money. Money grows with the last open world: see Config.dailyMoney.
+-- The last reward is a weapon; who already has it gets the money
+Config.Daily = {
+	{ minutes = 5, money = 100 },
+	{ minutes = 15, money = 200 },
+	{ minutes = 25, money = 350 },
+	{ minutes = 35, money = 500 },
+	{ minutes = 45, money = 700 },
+	{ minutes = 60, money = 1000 },
+	{ minutes = 75, money = 1400 },
+	{ minutes = 90, money = 1900 },
+	{ minutes = 105, money = 2500 },
+	{ minutes = 120, money = 5000, weapon = "Хлопушка-конфетти" },
+}
+
 -- stall in workspace.CanyonMap["00_FarmSpawn"].Shops -> what it does
 Config.Stalls = {
-	WeaponShop = { mode = "buy", kind = "weapon", title = "Магазин оружия", hint = "Ослабь питомца перед ловлей", paint = "Blue", icon = "sword" },
+	WeaponShop = { mode = "buy", kind = "weapon", title = "Магазин оружия", hint = "Подстрели питомца, и он ослабеет", paint = "Blue", icon = "target" },
 	RopeShop = { mode = "buy", kind = "rope", title = "Магазин тросов", hint = "Крепкий трос держит сильных питомцев", paint = "Red", icon = "cart" },
 	BaitShop = { mode = "buy", kind = "bait", title = "Магазин приманок", hint = "Редкие питомцы любят вкусное", paint = "Purple", icon = "cart" },
 	SellWeapons = { mode = "sellWeapon", title = "Продать оружие", hint = "Ненужное оружие — в деньги", paint = "Green", icon = "cash" },
@@ -70,15 +92,15 @@ Config.Stalls = {
 -- where the button "Магазин" brings the player: between the stalls with weapons and ropes, outside of their circles
 Config.ShopSpot = { at = Vector3.new(83, 4, -94), look = Vector3.new(83, 4, -60) }
 
--- pull-up bars: models Bar1..Bar6 in the folder Gym of the spawn. A bar works while the strength is between
--- from and to; every pull-up adds gain.
+-- pull-up bars: models Bar1..Bar6 in the folder Gym of the spawn. A bar is bought once for money and works for ever, there is
+-- no limit of strength. Every pull-up adds gain. old: the strength that opened the bar before it cost money, see PlayerData
 Config.Bars = {
-	{ name = "Деревянный турник", from = 0, to = 1000, gain = 2 },
-	{ name = "Железный турник", from = 1000, to = 10000, gain = 10 },
-	{ name = "Ледяной турник", from = 10000, to = 100000, gain = 70 },
-	{ name = "Лавовый турник", from = 100000, to = 1000000, gain = 500 },
-	{ name = "Кристальный турник", from = 1000000, to = 10000000, gain = 3500 },
-	{ name = "Драконий турник", from = 10000000, to = math.huge, gain = 25000 },
+	{ name = "Деревянный турник", price = 50, gain = 2, old = 1 },
+	{ name = "Железный турник", price = 1200, gain = 10, old = 1000 },
+	{ name = "Ледяной турник", price = 25000, gain = 70, old = 10000 },
+	{ name = "Лавовый турник", price = 250000, gain = 500, old = 100000 },
+	{ name = "Кристальный турник", price = 2500000, gain = 3500, old = 1000000 },
+	{ name = "Драконий турник", price = 25000000, gain = 25000, old = 10000000 },
 }
 Config.RepWait = 0.28            -- the fastest pull-ups
 Config.AutoRep = 1.2             -- without clicks the player still pulls up, slowly
@@ -122,11 +144,7 @@ Config.Quests = {
 
 -- catching. pull = strength + rope power; ratio = pull / (power of the pet * its energy)
 Config.Catch = {
-	reel = 1.5,                  -- studs per second at ratio 1, by itself
-	tap = 0.75,                  -- studs for one click at ratio 1
-	maxRatio = 3,                -- a stronger player is not faster than this
 	weak = 0.2,                  -- below this ratio the rope breaks at once
-	jerk = 3.2,                  -- studs per second lost while the pet jerks, at ratio 1
 	calm = { 2.2, 3.6 },         -- seconds between jerks
 	jerkTime = { 0.8, 1.3 },
 	near = 6,                    -- the pet is caught at this distance
@@ -134,6 +152,27 @@ Config.Catch = {
 	time = 75,
 	waitBite = 25,               -- the bait comes back if nobody bites
 	tapWait = 0.09,
+}
+
+-- the scale of the rope, see Tug: 0 = it hangs, 1 = it is about to break
+Config.Tug = {
+	start = 0.45,
+	middle = 0.55,               -- the middle of the green zone
+	tap = 0.13,                 -- one click lifts the value so much
+	jerk = 0.48,                 -- so much a second the pet lifts it during a jerk
+	reel = 2.8,                  -- studs per second in the green zone at ratio 1
+	maxRatio = 3,                -- a stronger player is not faster than this
+	run = 3.4,                   -- studs per second lost under the zone at ratio 1
+	grace = 1.2,                 -- seconds at the beginning when the pet does not run away
+	rest = 0.45,                 -- the rope recovers so much a second
+	-- for every rarity: width of the zone, how fast the value falls, seconds over the zone until the rope breaks, how far
+	-- and how fast the zone moves
+	kinds = {
+		{ width = 0.36, fall = 0.36, hold = 2.4, move = 0.00, speed = 0 },
+		{ width = 0.32, fall = 0.38, hold = 2.2, move = 0.04, speed = 0.8 },
+		{ width = 0.29, fall = 0.40, hold = 2.0, move = 0.07, speed = 0.9 },
+		{ width = 0.27, fall = 0.42, hold = 1.8, move = 0.10, speed = 1.0 },
+	},
 }
 
 Config.Text = {
@@ -149,7 +188,7 @@ Config.Text = {
 	ropeInfo = "Сила +%s",
 	baitInfo = "Сила %s · удача x%s",
 	noWeapons = "Продавать пока нечего",
-	noWeaponsHint = "Здесь появится оружие из магазина. Стартовое не продаётся.",
+	noWeaponsHint = "Здесь появится оружие из магазина. Рогатка и подарки не продаются.",
 	noPets = "Питомцев пока нет",
 	noPetsHint = "Поймай питомца тросом в любом мире, и его можно будет продать здесь.",
 	bought = "Куплено: %s",
@@ -175,20 +214,29 @@ Config.Text = {
 	lockedFar = "Закрыто: сначала выполни задание мира %d",
 	goWorld = "В мир %d",
 	albumDone = "Поймано: %d из %d",
-	barWeak = "Нужно силы: %s",
-	barDone = "Этот турник стал лёгким. Иди на «%s»!",
+	barBuy = "Купить за $%s",
+	barTrain = "Тренироваться",
+	barOwned = "Твой турник · +%s",
+	barPrice = "$%s · +%s силы",
+	barMoney = "На «%s» нужно $%s",
+	barBought = "Куплено: %s. Тренируйся!",
 	getOff = "Слезть",
 	pull = "ТЯНИ!",
-	jerk = "РЫВОК! ДЕРЖИ!",
+	stop = "НЕ ЖМИ!",
+	jerk = "РЫВОК! НЕ ЖМИ!",
+	tugLow = "Жми! Он убегает!",
+	tugGood = "Так держать!",
+	tugHigh = "Стой! Трос рвётся!",
+	tugWorn = "Трос: %d%%",
 	cancel = "Смотать трос",
 	waiting = "Приманка брошена. Ждём, кто клюнет…",
 	running = "К приманке бегут: %d",
 	nobody = "Рядом нет питомцев. Брось ближе к ним",
-	hooked = "Клюнул! Нажимай быстрее!",
+	hooked = "Клюнул! Держи стрелку в зелёном!",
 	hintCast = "Возьми трос и нажми на поляну",
 	hintThrow = "Нажми, куда бросить приманку",
-	power = "Ты %s  ·  Питомец %s",
 	tooStrong = "Трос порвался! %s сильнее: %s против %s",
+	snapped = "Трос лопнул! Не жми, когда стрелка в красном",
 	escaped = "%s сорвался и убежал",
 	noBite = "Никто не клюнул. Попробуй другое место",
 	penFull = "В загоне нет места. Продай кого-нибудь",
@@ -199,6 +247,17 @@ Config.Text = {
 	indexTitle = "Индекс · %d из %d",
 	indexWorld = "Мир %d · %s",
 	indexCount = "%d / %d",
+	dailyTitle = "Ежедневные награды",
+	dailyToday = "Сегодня в игре: %s",
+	dailyReset = "Новые через %s",
+	dailyMinutes = "%d мин",
+	dailyTake = "Забрать",
+	dailyTaken = "Получено",
+	dailyReady = "Награда готова! Забери её",
+	dailyWeapon = "НОВОЕ ОРУЖИЕ!",
+	dailySum = "Награда: +$%s",
+	dailyNow = "Забрать!",
+	dailyEnd = "Завтра ещё",
 	petsTitle = "Мои питомцы · %d из %d",
 	petsIncome = "Доход: %s",
 	petsNone = "Здесь будут твои питомцы",
@@ -241,6 +300,11 @@ end
 for _, item in ipairs(Config.Starter) do
 	Config.weapons[item.name] = item
 end
+for i, item in ipairs(Config.Gifts) do
+	item.kind, item.order, item.gift = "weapon", #Config.Goods.weapon + i, true
+	Config.byName[item.name] = item
+	Config.weapons[item.name] = item
+end
 
 function Config.find(name)
 	return type(name) == "string" and Config.byName[name] or nil
@@ -253,6 +317,26 @@ end
 local function round(n)          -- two leading digits: 45, 97, 210, 1 900
 	local step = 10 ^ math.max(0, math.floor(math.log10(math.max(1, n))) - 1)
 	return math.floor(n / step + 0.5) * step
+end
+
+-- money of a daily reward for a player whose last open world is this one
+function Config.dailyMoney(index, world)
+	return round(Config.Daily[index].money * 1.75 ^ (math.clamp(world, 1, #Config.Quests) - 1))
+end
+
+-- names in the attributes Gear, Bars, DailyTaken, Album: "a|b|c"
+function Config.has(list, name)
+	return string.find("|" .. (list or "") .. "|", "|" .. name .. "|", 1, true) ~= nil
+end
+
+-- the best bar this player has bought (nil: none)
+function Config.bestBar(owned)
+	for i = #Config.Bars, 1, -1 do
+		if Config.has(owned, i) then
+			return i
+		end
+	end
+	return nil
 end
 
 -- pets: name, world and rarity come from PetData, the numbers grow from world to world.

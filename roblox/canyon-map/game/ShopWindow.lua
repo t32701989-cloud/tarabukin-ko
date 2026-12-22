@@ -72,7 +72,7 @@ function ShopWindow.create(gui)
 
 	-- the server keeps the names of all bought things in one attribute
 	local function has(name)
-		return string.find("|" .. (player:GetAttribute("Gear") or "") .. "|", "|" .. name .. "|", 1, true) ~= nil
+		return Config.has(player:GetAttribute("Gear"), name)
 	end
 
 	local function info(item)

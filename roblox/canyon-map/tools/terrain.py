@@ -5,7 +5,7 @@ Cross-section, mirrored (studs, 1 block = 4 studs):
   1st wall up to the ledge, ledge 8 blocks (x 42..74), top at y 44
   2nd wall 9 blocks above the ledge, outer plateau 26 blocks (x 74..178), top at y 80
   grass caps 2 blocks thick, grass band 1 stud thick over every wall top, drips below it
-The pathway floor of world w is at y = -2 * (w - 1): half a block lower at every boundary.
+The pathway floor of every world is at y = 0: the whole way is flat.
 """
 import random
 from rbx import T, part, texture, Node
@@ -31,7 +31,7 @@ STRIP_LEN = WORLD_COUNT * WORLD_LEN       # 3600
 
 
 def floor_y(w):
-    return -2.0 * (w - 1)
+    return 0.0
 
 
 def z0_of(w):
@@ -130,8 +130,6 @@ def build_world(w, tex, rng):
         fz0 = z0 + (f - 1) * FIELD_LEN
         p = box(terr, "Pathway_Field%d" % f, -PATH_HALF, PATH_HALF, F - FLOOR_THICK, F, fz0, fz0 + FIELD_LEN, floor_colors(w, f)[0])
         tex.put(p, "Top", tag + "floor%d" % f)
-        if f == 3 and w < WORLD_COUNT:
-            tex.put(p, "Back", tag + "floor3")        # the half-block step down to the next world
         line = box(terr, "FieldLine%d" % f, -PATH_HALF, PATH_HALF, F, F + 0.2, fz0 + FIELD_LEN - 0.9, fz0 + FIELD_LEN - 0.1,
                    (255, 255, 255), collide=False)
         line.props["material"] = "Neon"

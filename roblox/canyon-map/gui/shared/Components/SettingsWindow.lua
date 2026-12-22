@@ -120,7 +120,7 @@ function SettingsWindow.create(gui, windows)
 	section(T.interface)
 	switch("showInterface", "layout", T.showInterface)
 	switch("showStats", "coin", T.showStats)
-	switch("showHotbar", "sword", T.showHotbar)
+	switch("showHotbar", "target", T.showHotbar)
 
 	local note = Kit.label(window.body, {
 		Name = "Note", Text = "", TextSize = 12, TextColor3 = C.TextDim, Font = Config.Font.Regular,

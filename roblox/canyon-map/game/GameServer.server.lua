@@ -8,6 +8,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Shop = ReplicatedStorage:WaitForChild("Shop")
 local Config = require(Shop:WaitForChild("Config"))
+local Tug = require(Shop:WaitForChild("Tug"))
 local Play = Shop:WaitForChild("Play")
 local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
 local Data = require(ServerScriptService:WaitForChild("PlayerData"))
@@ -217,6 +218,17 @@ local function endLine(line, message, ...)
 	end
 end
 
+-- what the player sees on the scale
+local function showTug(line, jerk, mood)
+	local p, tug = line.part, line.tug
+	p:SetAttribute("Jerk", jerk)
+	p:SetAttribute("Tension", tug.value)
+	p:SetAttribute("Low", tug.low)
+	p:SetAttribute("High", tug.high)
+	p:SetAttribute("Strain", tug.strain)
+	p:SetAttribute("Mood", mood)
+end
+
 local function hook(line, w)
 	line.guests[w] = nil
 	for other in pairs(line.guests) do
@@ -235,6 +247,9 @@ local function hook(line, w)
 	line.jerkEnd = 0
 	line.endAt = now + CATCH.time
 	line.breakAt = nil
+	line.tug = Tug.new(w.pet.rarity, 1, random)
+	line.taps = 0
+	showTug(line, false, "good")
 	local p = line.part
 	p:SetAttribute("Pet", w.pet.index)
 	p:SetAttribute("Max", line.max)
@@ -306,32 +321,31 @@ local function stepReel(line, root, now)
 			return
 		end
 	end
-	ratio = math.min(ratio, CATCH.maxRatio)
 	local jerk = now < line.jerkEnd
 	if not jerk and now >= line.jerkAt then
 		jerk = true
 		line.jerkEnd = now + between(CATCH.jerkTime)
 		line.jerkAt = line.jerkEnd + between(CATCH.calm)
 	end
-	local length = line.length - CATCH.tap * ratio * line.taps
+	local tug = line.tug
+	local closer, mood = Tug.step(tug, ratio, line.taps, jerk, STEP)
 	line.taps = 0
-	if jerk then
-		length = length + CATCH.jerk / ratio * STEP
-	else
-		length = length - CATCH.reel * ratio * STEP
+	line.length = math.max(line.length - closer, 0)
+	if tug.strain >= 1 then
+		endLine(line, "snapped")
+		return
 	end
-	line.length = math.max(length, 0)
 	-- the pet hangs on the rope: it is always at this distance from the player, but not inside the walls
 	local d = flat(w.position - root.Position)
 	d = d.Magnitude > 0.1 and d.Unit or Vector3.new(0, 0, 1)
 	local at = root.Position + d * math.max(line.length, 4)
 	w.position = Vector3.new(math.clamp(at.X, -39, 39), w.world.floorY, math.clamp(at.Z, w.world.startZ + 2, w.world.endZ - 2))
-	w.part.CFrame = CFrame.lookAt(w.position, w.position + (jerk and d or -d))
+	w.part.CFrame = CFrame.lookAt(w.position, w.position + ((jerk or closer < 0) and d or -d))
 	local p = line.part
 	p:SetAttribute("Length", line.length)
 	p:SetAttribute("Pull", pull)
 	p:SetAttribute("Need", w.pet.power * w.energy)
-	p:SetAttribute("Jerk", jerk)
+	showTug(line, jerk, mood)
 	if line.length <= CATCH.near then
 		local pet, player = w.pet, line.player
 		line.pet = nil
@@ -435,7 +449,7 @@ function wishes.cancel(player)
 	end
 end
 
--- one hit with the weapon in the hands: the pets in front lose a part of their power for a while
+-- one shot of the weapon in the hands: the pets in front lose a part of their power for a while
 function wishes.hit(player, state, root, target)
 	local tool = heldTool(player)
 	local weapon = tool and Config.weapons[tool.Name]
@@ -451,12 +465,7 @@ function wishes.hit(player, state, root, target)
 		local d = flat(w.position - root.Position)
 		local along = d:Dot(aim)
 		local side = (d - aim * along).Magnitude
-		local good
-		if weapon.gun then
-			good = along > 0 and along <= weapon.range and side <= (weapon.spread or 4)
-		else
-			good = d.Magnitude <= weapon.range and (along > 0 or d.Magnitude < 5)
-		end
+		local good = along > 0 and along <= weapon.range and side <= (weapon.spread or 4)
 		if good and (not w.line or w.line.player == player) then
 			table.insert(found, { w = w, score = along + side * 2 })
 		end
@@ -467,7 +476,7 @@ function wishes.hit(player, state, root, target)
 	local parts = {}
 	for i = 1, math.min(#found, weapon.targets or 1) do
 		local w = found[i].w
-		local loss = math.clamp(weapon.power / w.pet.power, 0.01, 0.35)
+		local loss = weapon.share or math.clamp(weapon.power / w.pet.power, 0.01, 0.35)
 		setEnergy(w, math.max(Config.MinEnergy, w.energy - loss))
 		w.hitAt = now
 		if not w.line then
@@ -491,11 +500,6 @@ local function stopTraining(player, state)
 	end
 end
 
-local function barProblem(player, bar)
-	local strength = Data.stat(player, "Strength")
-	return strength < bar.from and "barWeak" or strength >= bar.to and "barDone" or nil
-end
-
 function wishes.bar(player, state, root, index)
 	local bar = type(index) == "number" and Config.Bars[index]
 	local model = bar and gym:FindFirstChild("Bar" .. index)
@@ -506,10 +510,14 @@ function wishes.bar(player, state, root, index)
 	if not spot or (spot.Position - root.Position).Magnitude > Config.BarReach then
 		return
 	end
-	local problem = barProblem(player, bar)
-	if problem then
-		Play:FireClient(player, problem, index)
-		return
+	if not Config.has(player:GetAttribute("Bars"), index) then       -- a new bar is bought first
+		if Data.stat(player, "Money") < bar.price then
+			Play:FireClient(player, "barMoney", index)
+			return
+		end
+		Data.add(player, "Money", -bar.price)
+		Data.addBar(player, index)
+		Play:FireClient(player, "barBought", index)
 	end
 	local others = 0
 	for _, other in pairs(states) do
@@ -530,13 +538,8 @@ end
 local function rep(player, state)
 	local training = state.training
 	training.last = os.clock()
-	local strength = Data.stat(player, "Strength")
-	Data.add(player, "Strength", math.min(training.bar.gain, training.bar.to - strength))
+	Data.add(player, "Strength", training.bar.gain)
 	player:SetAttribute("Reps", (player:GetAttribute("Reps") or 0) + 1)
-	if barProblem(player, training.bar) then
-		stopTraining(player, state)
-		Play:FireClient(player, "barDone", training.index)
-	end
 end
 
 function wishes.rep(player, state)
@@ -596,19 +599,16 @@ function wishes.shop(player, state)
 	end
 end
 
--- to the pull-up bar that fits the strength of the player
+-- to the best pull-up bar of the player, or to the first one
 function wishes.gym(player, state)
 	if state.training then
 		return
 	end
-	for i, bar in ipairs(Config.Bars) do
-		local model = not barProblem(player, bar) and gym:FindFirstChild("Bar" .. i)
-		local spot = model and model:FindFirstChild("Spot")
-		if spot then
-			local at = Vector3.new(spot.Position.X, 4, spot.Position.Z - 8)
-			bring(player, at, at + Vector3.new(0, 0, 1))
-			return
-		end
+	local model = gym:FindFirstChild("Bar" .. (Config.bestBar(player:GetAttribute("Bars")) or 1))
+	local spot = model and model:FindFirstChild("Spot")
+	if spot then
+		local at = Vector3.new(spot.Position.X, 4, spot.Position.Z - 8)
+		bring(player, at, at + Vector3.new(0, 0, 1))
 	end
 end
 
@@ -762,6 +762,7 @@ task.spawn(function()
 		task.wait(1)
 		for _, player in ipairs(Players:GetPlayers()) do
 			if Data.get(player) then
+				Data.checkDay(player)
 				income(player)
 			end
 		end

@@ -1,4 +1,4 @@
--- SideButtons: the big buttons on the left (shop, index of pets) and the square button of the own pets on the right.
+-- SideButtons: the big buttons on the left (shop, index of pets) and the square buttons on the right: daily rewards and own pets.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(script.Parent:WaitForChild("Config"))
@@ -14,6 +14,7 @@ local SideButtons = {}
 
 -- sizes for a 1920 x 1080 screen, see Layout.hud
 local WIDTH, HEIGHT, STEP, SQUARE = 202, 72, 87, 84
+local LINE = 34                  -- between the two square buttons, with the time under the gift
 
 -- a faint pattern on the face of a button
 local function studs(face)
@@ -35,7 +36,19 @@ local function cross(face)
 	end
 end
 
--- on: shop(), index(), pets()
+-- "!" on the corner of a button
+local function mark(holder)
+	local alert = Kit.make("Frame", {
+		Name = "Alert", BackgroundColor3 = Color3.fromRGB(236, 40, 44), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -4, 0, 4), Size = UDim2.fromOffset(32, 32),
+		ZIndex = 5, Visible = false,
+	}, holder)
+	Kit.corner(alert, 16)
+	Kit.stroke(alert, 0, Color3.fromRGB(52, 6, 10), 4)
+	ItemStyle.text(alert, { Name = "Mark", Text = "!", TextSize = 27, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center }, 3)
+	return alert
+end
+
+-- on: shop(), index(), pets(), daily()
 function SideButtons.start(gui, on)
 	local left = Kit.make("Frame", { Name = "Side", BackgroundTransparency = 1, Size = UDim2.fromOffset(WIDTH, STEP + HEIGHT) }, gui)
 	local leftScale = Kit.make("UIScale", {}, left)
@@ -50,21 +63,26 @@ function SideButtons.start(gui, on)
 	local shop = big("Shop", T.shopButton, "cart", P.Green, 0, on.shop)
 	big("Index", T.indexButton, "book", P.Blue, STEP, on.index)
 
-	-- "!" on the corner of the shop button: there is money for something new
-	local alert = Kit.make("Frame", {
-		Name = "Alert", BackgroundColor3 = Color3.fromRGB(236, 40, 44), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -4, 0, 4), Size = UDim2.fromOffset(32, 32),
-		ZIndex = 5, Visible = false,
-	}, shop.holder)
-	Kit.corner(alert, 16)
-	Kit.stroke(alert, 0, Color3.fromRGB(52, 6, 10), 4)
-	ItemStyle.text(alert, { Name = "Mark", Text = "!", TextSize = 27, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center }, 3)
+	local alert = mark(shop.holder)                          -- there is money for something new
 
-	local right = Kit.make("Frame", { Name = "Right", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.fromOffset(SQUARE, SQUARE) }, gui)
+	local right = Kit.make("Frame", { Name = "Right", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.fromOffset(SQUARE, SQUARE * 2 + LINE) }, gui)
 	local rightScale = Kit.make("UIScale", {}, right)
 	local pets = Kit.button(right, {
-		name = "Pets", icon = "paw", iconSize = 62, iconInk = 4, paint = P.Orange, ink = 4, edge = 4, radius = 7, holder = { Size = UDim2.fromScale(1, 1) }, onClick = on.pets,
+		name = "Pets", icon = "paw", iconSize = 62, iconInk = 4, paint = P.Orange, ink = 4, edge = 4, radius = 7, holder = { Position = UDim2.fromOffset(0, SQUARE + LINE), Size = UDim2.fromOffset(SQUARE, SQUARE) },
+		onClick = on.pets,
 	})
 	cross(pets.face)
+	local daily = Kit.button(right, {
+		name = "Daily", icon = "gift", iconSize = 60, iconInk = 4, paint = P.Purple, ink = 4, edge = 4, radius = 7, holder = { Size = UDim2.fromOffset(SQUARE, SQUARE) },
+		onClick = on.daily,
+	})
+	cross(daily.face)
+	local dailyAlert = mark(daily.holder)
+	dailyAlert.Position = UDim2.fromOffset(4, 4)
+	local dailyText = ItemStyle.text(right, {
+		Name = "DailyText", Text = "", TextSize = 21, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, SQUARE + 2), Size = UDim2.fromOffset(150, 26),
+		TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3,
+	}, 3)
 
 	Layout.bind(function(info)
 		leftScale.Scale, rightScale.Scale = info.hud, info.hud
@@ -72,9 +90,9 @@ function SideButtons.start(gui, on)
 		left.Position = UDim2.fromOffset(edge, info.column)
 		if info.phone then
 			-- between the panel of the game and the jump button
-			right.Position = UDim2.new(1, -edge, 0, info.narrow and info.column + 30 or math.floor(info.height * 0.47))
+			right.Position = UDim2.new(1, -edge, 0, info.narrow and info.column + 48 or math.floor(info.height * 0.47 - (SQUARE + LINE) / 2 * info.hud))
 		else
-			right.Position = UDim2.new(1, -edge, 0.518, 0)
+			right.Position = UDim2.new(1, -edge, 0.518, -math.floor((SQUARE + LINE) / 2 * info.hud))
 		end
 	end)
 	SettingsStore.bind("showInterface", function(shown)
@@ -84,6 +102,18 @@ function SideButtons.start(gui, on)
 	return {
 		setAlert = function(shown)
 			alert.Visible = shown
+		end,
+		-- the time until the next daily reward, or that one is ready
+		setDaily = function(text, ready)
+			dailyText.Text = text
+			dailyText.TextColor3 = ready and Color3.fromRGB(140, 255, 60) or Color3.new(1, 1, 1)
+			dailyAlert.Visible = ready
+			daily.icon.Rotation = 0
+		end,
+		-- the gift shakes a little while a reward waits
+		shake = function(now)
+			local k = now % 2.2
+			daily.icon.Rotation = dailyAlert.Visible and k < 0.6 and math.sin(k * 32) * 14 * (1 - k / 0.6) or 0
 		end,
 	}
 end

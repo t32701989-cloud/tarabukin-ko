@@ -43,7 +43,7 @@ def main():
     for model in folders["Shops"].children + [m for m in folders["Gym"].children if m.name.startswith("Bar")]:
         body = next(m for m in model.children if m.name in ("Stall", "Frame"))
         out[model.name] = solve(model.name, S.own_parts(body), 0.015, 0.036)
-    for w in gear.guns() + gear.ropes() + gear.baits():
+    for w in gear.guns() + gear.gifts() + gear.ropes() + gear.baits():
         box = Node("Folder", w.name)
         for p in w.parts:
             part(box, "Goods", p["size"], CF(tuple(v + 50 * (k == 1) for k, v in enumerate(p["pos"])), p["rot"]), p["color"], wedge=p["shape"] == "Wedge",

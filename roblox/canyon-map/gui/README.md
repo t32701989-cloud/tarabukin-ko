@@ -16,10 +16,10 @@
 2. Включи **View → Command Bar**, вставь строку и нажми Enter:
 
 ```lua
-for _, name in {"Тестовый меч", "Тестовый нож", "Тестовый молот"} do local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end local box = workspace:FindFirstChild("GameGui_Install") for _, place in box:GetChildren() do local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end if item:IsA("BaseScript") then item.Enabled = true end item.Parent = to end end box:Destroy() print("GameGui установлен")
+for _, name in {"Тестовый меч", "Тестовый нож", "Тестовый молот", "Деревянный меч", "Нож", "Молот"} do local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end local box = workspace:FindFirstChild("GameGui_Install") for _, place in box:GetChildren() do local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end if item:IsA("BaseScript") then item.Enabled = true end item.Parent = to end end box:Destroy() print("GameGui установлен")
 ```
 
-Строка раскладывает всё по местам. При обновлении она заменяет прошлую версию интерфейса и трёх оружий, а ещё убирает тестовые предметы из прошлой инструкции. Другие скрипты и предметы не трогает. Если ты менял `GameGui.Config` или само оружие, сначала сохрани копию.
+Строка раскладывает всё по местам. При обновлении она заменяет прошлую версию интерфейса и рогатки, а ещё убирает меч, нож, молот и тестовые предметы прошлых версий. Другие скрипты и предметы не трогает. Если ты менял `GameGui.Config` или само оружие, сначала сохрани копию.
 
 ## Что работает сразу
 
@@ -30,7 +30,7 @@ for _, name in {"Тестовый меч", "Тестовый нож", "Тест�
 | Чат | Обычная кнопка чата Roblox, своей больше нет |
 | Друзья | Кнопка в настройках и в меню: окно приглашения Roblox. Если приглашать нельзя, появляется сообщение |
 | Рюкзак (B) | Все `Tool` игрока: выбрать, взять в руки, убрать, назначить слот |
-| Оружие | Деревянный меч, Нож и Молот лежат в `StarterPack` и выдаются при каждом появлении |
+| Оружие | Рогатка лежит в `StarterPack` и выдаётся при каждом появлении. Остальное продаётся в игре |
 | Панель предметов (1–5) | Те же предметы, пустые слоты не видны. Клик, тап, клавиши или L1/R1 на геймпаде |
 | Графика | Низкая показывает декор своего мира и соседних, Средняя – трёх миров в каждую сторону, Высокая – всё. Меняется только у самого игрока. Качество графики Roblox скрипт менять не может |
 | Видимость | Можно скрыть весь интерфейс, статистику или панель. Шестерёнка остаётся всегда |
@@ -66,7 +66,7 @@ player:SetAttribute("Coins", player:GetAttribute("Coins") + 10)   -- Strength, C
 
 ## Быстрая проверка в Studio
 
-Нажми Play: три оружия сразу появятся в панели, клавиши 1–3 берут их в руки. Во время Play переключись на сервер (кнопка **Current: Client**) и выполни:
+Нажми Play: рогатка сразу появится в панели, клавиша 1 берёт её в руки. Во время Play переключись на сервер (кнопка **Current: Client**) и выполни:
 
 ```lua
 for _, p in game.Players:GetPlayers() do p:SetAttribute("Strength", 987) p:SetAttribute("Coins", 12345) p:SetAttribute("Money", 4500000) end
@@ -78,7 +78,7 @@ for _, p in game.Players:GetPlayers() do p:SetAttribute("Strength", 987) p:SetAt
 
 - `shared/` → `ReplicatedStorage.GameGui`: `Config`, `Kit` (кнопки, окна, анимации), `Icons` (рисуются кодом, загружать ничего не надо), `Components` (панели и окна), `Controllers` (данные и системы).
 - `client/` → `StarterPlayerScripts.GuiClient`, `server/` → `ServerScriptService.GuiServer`.
-- Модели оружия собирает `tools/weapons.py` из обычных блоков и клиньев: 54–79 деталей, без столкновений и теней, загружать ничего не нужно.
+- Модели оружия собирает `tools/gear.py` из обычных блоков и клиньев, без столкновений и теней, загружать ничего не нужно.
 - Сервер принимает от клиента только настройки интерфейса и проверяет каждое поле. Числа и предметы клиент только читает, брать предметы в руки умеет сам Roblox.
 
 Пересборка: `python3 tools/build_gui.py`. Тесты: `python3 gui/tests/run.py <luau> <api.lua>`, где `api.lua` делает `make_api.py` из пакета `@rbxts/types`.

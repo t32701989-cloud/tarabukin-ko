@@ -1,4 +1,4 @@
--- ShopServer: buying, choosing and selling at the stalls, and the leader boards. The server owns the prices, the
+-- ShopServer: buying, choosing and selling at the stalls, daily rewards, and the leader boards. The server owns the prices, the
 -- money and the list of bought things; a client only says what it wants.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,7 +33,7 @@ local actions = {}
 -- buys a thing; a rope or a bait that is already bought is chosen
 function actions.buy(player, session, name)
 	local item = Config.find(name)
-	if not item then
+	if not item or item.gift then
 		return false, "gone"
 	end
 	if not near(player, "buy", item.kind) then
@@ -61,7 +61,7 @@ end
 
 function actions.sellWeapon(player, session, name)
 	local item = Config.find(name)
-	if not item or item.kind ~= "weapon" or not session.items[name] then
+	if not item or item.kind ~= "weapon" or item.gift or not session.items[name] then
 		return false, "gone"
 	end
 	if not near(player, "sellWeapon") then
@@ -89,6 +89,10 @@ function actions.sellPet(player, _, object)
 	object:Destroy()
 	Data.add(player, "Money", pet.price)
 	return true, pet.price
+end
+
+function actions.daily(player, _, index)
+	return Data.takeDaily(player, index)
 end
 
 Action.OnServerInvoke = function(player, mode, what)

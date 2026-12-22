@@ -1,7 +1,7 @@
 """Guns, ropes and baits: Tools made of ordinary Parts, in the same space as weapons.py.
 
 The fist is in (0, 0, 0). Guns and ropes lie along -Z (forward), baits stand on the hand. Their flat side looks to
-+X / -X, this is what the pictures of the shop show. tilt = 0: they are held straight, not leaned like a blade.
++X / -X, this is what the pictures of the shop show.
 Parts called Glow are Neon.
 """
 import math
@@ -21,9 +21,7 @@ LEATHER, RED = (120, 70, 46), (226, 62, 58)
 
 
 def gun(name, tip, accent):
-    w = Weapon(name, tip, accent)
-    w.tilt = 0
-    return w
+    return Weapon(name, tip, accent)
 
 
 def curve(w, points, sizes, color, name="Part", x=0.0, second=None, thick=None):
@@ -62,7 +60,7 @@ def trigger(w, y, z, color=INK, guard=STEEL_D):
 
 
 def slingshot():
-    w = gun("Рогатка", "Стреляет камешками. Попал — питомец устал.", (255, 120, 92))
+    w = gun("Рогатка", "Стреляет камешками. Попал — питомец устал. С неё всё начинается.", (255, 120, 92))
     BARK, L = (150, 90, 50), (196, 132, 78)
     # handle: carved wood in a leather wrap
     w.bevel(0.36, 0.40, 1.25, 0.09, (0, -0.12, 0), BARK, "y", "Grip")
@@ -258,6 +256,192 @@ def dragon_cannon():
     return w
 
 
+def bow():
+    w = gun("Лук", "Лёгкий и точный. Стрела летит дальше камешка.", (126, 206, 96))
+    W1, W2, G, G2 = (150, 88, 50), (206, 144, 86), (96, 190, 88), (58, 134, 70)
+    w.bevel(0.36, 0.40, 0.80, 0.09, (0, 0, 0), LEATHER, "y", "Grip")
+    for y in (-0.26, 0.0, 0.26):
+        w.box((0.41, 0.11, 0.45), (0, y, 0), dk(LEATHER, 0.35), turn("x", 14), "Wrap")
+    w.gem(0.17, 0.0, -0.05, (120, 240, 255), GOLD, 0.40)
+    for s in (-1, 1):
+        # a bent limb that gets thinner, a light line on it, a horn on the end
+        curve(w, ((s * 0.42, 0.02), (s * 0.86, -0.16), (s * 1.34, -0.14), (s * 1.80, 0.10), (s * 2.14, 0.48), (s * 2.42, 0.52)), (0.40, 0.36, 0.31, 0.26, 0.22), W1, "Limb", thick=0.30)
+        curve(w, ((s * 0.60, 0.00), (s * 0.92, -0.08), (s * 1.34, -0.05), (s * 1.74, 0.16)), (0.15, 0.13, 0.11), W2, "Limb", thick=0.37)
+        w.box((0.42, 0.15, 0.50), (0, s * 0.47, 0.0), GOLD, name="Band")
+        w.box((0.38, 0.13, 0.42), (0, s * 1.10, -0.16), G, name="Band")
+        w.box((0.36, 0.12, 0.38), (0, s * 1.56, -0.03), G2, turn("x", s * -28), "Band")
+        w.bevel(0.30, 0.30, 0.26, 0.07, (0, s * 2.48, 0.54), GOLD, "y", "Tip")
+        # stretched string
+        curve(w, ((s * 2.30, 0.54), (s * 0.12, 1.30)), 0.07, (250, 246, 230), "String")
+        # leaves near the grip
+        w.box((0.20, 0.34, 0.34), (0.18, s * 0.66, -0.24), G, turn("x", 45), "Leaf")
+        w.box((0.24, 0.08, 0.36), (0.18, s * 0.66, -0.24), G2, turn("x", 45), "Leaf")
+    # arrow with a shining head and red feathers
+    w.box((0.12, 0.12, 2.9), (0, 0.10, -0.14), W2, name="Arrow")
+    w.poly(((-0.14, -1.55), (0.34, -1.55), (0.10, -2.18)), 0.15, (170, 255, 130), name="Glow")
+    w.box((0.20, 0.30, 0.14), (0, 0.10, -1.52), GOLD, name="Arrow")
+    for a in (45, -45):
+        w.box((0.05, 0.40, 0.46), (0, 0.10, 0.98), RED, turn("z", a), "Feather")
+        w.box((0.06, 0.34, 0.12), (0, 0.10, 0.70), (255, 255, 255), turn("z", a), "Feather")
+    return w
+
+
+def snowblaster():
+    w = gun("Снежкомёт", "Снежки летят очередью: быстро и холодно.", (126, 214, 255))
+    A, B, D, S = (96, 176, 250), (238, 246, 255), (48, 86, 176), (255, 255, 255)
+    grip(w, D, INK, -14, plate=(255, 150, 60))
+    trigger(w, 0.32, -0.32, (255, 150, 60), D)
+    # body: blue shell with white sides and an orange line
+    w.bevel(0.80, 0.90, 1.70, 0.20, (0, 0.78, -0.10), A, name="Body")
+    w.box((0.86, 0.34, 1.20), (0, 0.70, -0.10), B, name="Body")
+    w.box((0.89, 0.09, 1.46), (0, 0.48, -0.10), (255, 150, 60), name="Line")
+    for a in (0, 60, 120):                                             # snowflake on both sides
+        w.box((0.92, 0.50, 0.08), (0, 0.72, 0.18), A, turn("x", a), "Flake")
+    w.bevel(0.62, 0.70, 0.34, 0.14, (0, 0.76, 0.88), D, name="Back")
+    curve(w, ((0.92, 0.98), (0.90, 1.44), (0.42, 1.72), (-0.02, 1.62)), (0.24, 0.24, 0.22), A, "Stock", thick=0.31)
+    w.box((0.42, 0.82, 0.18), (0, 0.38, 1.80), D, name="Stock")
+    # barrel: three rings that grow to a wide muzzle, snow inside
+    w.bevel(0.60, 0.60, 1.30, 0.16, (0, 0.80, -1.50), B, name="Barrel")
+    for i, z in enumerate((-1.12, -1.52, -1.92)):
+        s = 0.72 + i * 0.05
+        w.bevel(s, s, 0.16, 0.2, (0, 0.80, z), A if i % 2 else D, name="Ring")
+    w.bevel(1.04, 1.04, 0.42, 0.28, (0, 0.80, -2.32), A, name="Muzzle")
+    w.bevel(0.86, 0.86, 0.10, 0.24, (0, 0.80, -2.55), D, name="Muzzle")
+    w.box((0.46, 0.46, 0.26), (0, 0.80, -2.58), S, turn("z", 45), "Glow")
+    for dz, dy in ((-2.18, 1.30), (-2.44, 1.27), (-2.32, 1.38)):       # snow lies on the muzzle
+        w.box((0.44, 0.18, 0.30), (0, dy, dz), S, turn("x", 10 if dy < 1.3 else -8), "Snow")
+    # hopper with snowballs
+    w.bevel(0.58, 0.34, 0.62, 0.12, (0, 1.32, -0.20), D, name="Neck")
+    w.poly(((1.42, -0.52), (1.42, 0.14), (2.02, 0.46), (2.02, -0.84)), 0.78, (176, 226, 255), name="Hopper")
+    w.box((0.92, 0.14, 1.44), (0, 2.04, -0.19), (255, 150, 60), name="Hopper")
+    for x, y, z, s in ((0.14, 2.28, -0.58, 0.46), (-0.12, 2.30, -0.12, 0.52), (0.12, 2.26, 0.30, 0.44), (0.0, 2.58, -0.32, 0.42), (0.04, 2.56, 0.08, 0.38)):
+        w.bevel(s, s, s, s * 0.26, (x, y, z), S if s > 0.43 else (226, 242, 255), name="Snowball")
+    # pump under the barrel
+    w.bevel(0.46, 0.42, 0.80, 0.11, (0, 0.32, -1.42), (255, 150, 60), name="Pump")
+    for i in range(3):
+        w.box((0.52, 0.34, 0.09), (0, 0.32, -1.18 - i * 0.24), dk((255, 150, 60), 0.25), name="Pump")
+    return w
+
+
+def flamethrower():
+    w = gun("Огнемёт", "Струя огня задевает троих сразу. Держись поближе.", (255, 138, 44))
+    M1, M2, R, Y = (74, 78, 98), (118, 126, 150), (226, 62, 52), (255, 206, 72)
+    grip(w, M1, INK, -16, plate=R)
+    trigger(w, 0.30, -0.34, Y, M1)
+    # body with rivets and danger stripes
+    w.bevel(0.62, 0.72, 1.60, 0.14, (0, 0.70, -0.16), M2, name="Body")
+    w.box((0.68, 0.26, 1.10), (0, 0.72, -0.10), INK, name="Plate")
+    for i in range(4):
+        w.box((0.71, 0.27, 0.13), (0, 0.72, 0.32 - i * 0.28), Y, turn("x", 28), "Stripe")
+    for z in (-0.86, 0.56):
+        w.bevel(0.72, 0.82, 0.14, 0.18, (0, 0.70, z), M1, name="Ring")
+    # two fuel tanks on the back, tied together
+    for y, c in ((1.02, R), (0.34, dk(R, 0.12))):
+        w.bevel(0.62, 0.62, 1.24, 0.18, (0, y, 1.32), c, name="Tank")
+        w.bevel(0.44, 0.44, 0.18, 0.12, (0, y, 2.02), M2, name="Tank")
+        w.box((0.65, 0.12, 1.00), (0, y + 0.10, 1.32), lt(c, 0.4), name="Shine")
+    for z in (0.96, 1.66):
+        w.box((0.68, 1.34, 0.12), (0, 0.68, z), M1, name="Band")
+    w.box((0.70, 0.36, 0.36), (0, 1.02, 1.32), Y, turn("x", 45), "Sign")
+    w.box((0.73, 0.16, 0.16), (0, 1.02, 1.32), R, turn("x", 45), "Sign")
+    # gauge on the top, a hose from the tank to the barrel
+    w.box((0.22, 0.26, 0.22), (0, 1.16, -0.30), M1, name="Gauge")
+    w.bevel(0.44, 0.50, 0.46, 0.13, (0, 1.42, -0.30), Y, name="Gauge")
+    w.box((0.48, 0.32, 0.30), (0, 1.42, -0.30), (250, 250, 255), name="Gauge")
+    w.box((0.51, 0.24, 0.07), (0, 1.45, -0.30), R, turn("x", -40), "Gauge")
+    curve(w, ((0.10, 0.78), (-0.12, 0.44), (0.02, -0.72), (0.20, -1.20), (0.46, -1.52)), 0.17, INK, "Hose", second=M1)
+    # barrel with holes and a glowing nozzle
+    w.bevel(0.42, 0.42, 1.60, 0.11, (0, 0.72, -1.70), M1, name="Barrel")
+    for i in range(4):
+        w.box((0.47, 0.17, 0.17), (0, 0.72, -1.20 - i * 0.30), (255, 140, 50), turn("x", 45), "Glow")
+    w.bevel(0.70, 0.70, 0.42, 0.18, (0, 0.72, -2.58), M2, name="Nozzle")
+    w.bevel(0.78, 0.78, 0.10, 0.2, (0, 0.72, -2.78), Y, name="Nozzle")
+    # pilot light and the flame itself
+    w.box((0.14, 0.14, 0.80), (0, 1.14, -2.50), M2, name="Pilot")
+    w.box((0.18, 0.22, 0.22), (0, 1.16, -2.96), (120, 220, 255), turn("x", 45), "Glow")
+    for z, s, c in ((-2.98, 0.52, (255, 96, 36)), (-3.30, 0.42, (255, 150, 44)), (-3.58, 0.30, (255, 214, 84)), (-3.80, 0.18, (255, 246, 190))):
+        w.box((s, s, s), (0, 0.72 + (-2.98 - z) * 0.12, z), c, turn("x", 45), "Glow")
+    return w
+
+
+def laser_rifle():
+    w = gun("Лазерная винтовка", "Бьёт через всю поляну. Цель даже не услышит.", (190, 96, 255))
+    A, B, V, G = (46, 42, 72), (92, 84, 138), (198, 104, 255), (150, 255, 90)
+    grip(w, A, INK, -16, plate=G)
+    trigger(w, 0.30, -0.34, G, B)
+    # receiver: dark shell, violet sides, a green core seen through three windows
+    w.bevel(0.56, 0.70, 1.90, 0.15, (0, 0.68, -0.30), A, name="Body")
+    w.box((0.61, 0.22, 1.70), (0, 0.80, -0.30), V, name="Body")
+    w.box((0.64, 0.24, 1.00), (0, 0.56, -0.26), INK, name="Window")
+    for i in range(3):
+        w.box((0.67, 0.15, 0.22), (0, 0.56, 0.06 - i * 0.32), G, turn("x", 20), "Glow")
+    # skeleton stock
+    curve(w, ((0.86, 0.62), (0.88, 1.30), (0.80, 1.96)), (0.24, 0.24), A, "Stock", thick=0.30)
+    curve(w, ((0.44, 0.62), (0.10, 1.20), (-0.06, 1.94)), (0.20, 0.20), B, "Stock", thick=0.26)
+    w.box((0.36, 1.18, 0.20), (0, 0.38, 2.02), V, name="Stock")
+    w.box((0.40, 1.02, 0.09), (0, 0.38, 2.14), INK, name="Stock")
+    w.box((0.34, 0.14, 0.80), (0, 1.02, 1.32), V, name="Cheek")
+    # long barrel: two rails with a beam between them, violet clamps
+    for y in (0.92, 0.48):
+        w.box((0.26, 0.16, 2.70), (0, y, -2.50), A, name="Rail")
+        w.box((0.30, 0.06, 2.50), (0, y + (0.05 if y > 0.7 else -0.05), -2.50), B, name="Rail")
+    w.box((0.14, 0.16, 2.80), (0, 0.70, -2.52), (220, 255, 190), name="Glow")
+    for i in range(4):
+        w.bevel(0.44, 0.74, 0.16, 0.12, (0, 0.70, -1.42 - i * 0.64), V if i % 2 == 0 else B, name="Clamp")
+    w.poly(((1.04, -3.30), (0.86, -3.30), (0.80, -4.10)), 0.24, V, name="Prong")
+    w.poly(((0.36, -3.30), (0.54, -3.30), (0.60, -4.10)), 0.24, V, name="Prong")
+    w.box((0.24, 0.24, 0.24), (0, 0.70, -3.98), G, turn("x", 45), "Glow")
+    # big scope
+    for z in (-0.60, 0.16):
+        w.box((0.20, 0.24, 0.18), (0, 1.12, z), B, name="Sight")
+    w.bevel(0.36, 0.38, 1.40, 0.10, (0, 1.38, -0.26), A, name="Sight")
+    w.bevel(0.48, 0.50, 0.32, 0.14, (0, 1.38, -1.02), V, name="Sight")
+    w.bevel(0.44, 0.46, 0.20, 0.12, (0, 1.38, 0.50), V, name="Sight")
+    w.box((0.30, 0.30, 0.06), (0, 1.38, -1.20), G, name="Glow")
+    # cell and two legs folded under the barrel
+    w.bevel(0.40, 0.62, 0.42, 0.10, (0, 0.10, -0.92), B, name="Cell")
+    w.box((0.44, 0.36, 0.20), (0, 0.10, -0.92), G, name="Glow")
+    for s in (-1, 1):
+        w.box((0.10, 0.12, 1.30), (s * 0.16, 0.24, -2.36), B, turn("x", 6), "Leg")
+        w.box((0.13, 0.17, 0.18), (s * 0.16, 0.18, -1.74), V, name="Leg")
+    return w
+
+
+def confetti_cannon():
+    w = gun("Хлопушка-конфетти", "Подарок за целый день в игре. Веселит любого питомца так, что он забывает сопротивляться.", (255, 120, 200))
+    P, Y, C, V, G = (255, 104, 186), (255, 214, 72), (92, 220, 255), (168, 96, 255), (130, 236, 96)
+    grip(w, V, Y, -14, plate=Y)
+    trigger(w, 0.30, -0.34, P, Y)
+    # tube that grows wider to the front, striped like a candy
+    sizes = (0.70, 0.76, 0.84, 0.92, 1.02, 1.14, 1.28)
+    for i, s in enumerate(sizes):
+        w.bevel(s, s, 0.40, s * 0.26, (0, 0.84, 0.62 - i * 0.38), P if i % 2 == 0 else (255, 250, 250), name="Tube")
+    w.bevel(1.46, 1.46, 0.22, 0.38, (0, 0.84, -2.00), Y, name="Muzzle")
+    w.bevel(1.22, 1.22, 0.10, 0.32, (0, 0.84, -2.13), V, name="Muzzle")
+    w.bevel(0.60, 0.60, 0.24, 0.16, (0, 0.84, 0.92), Y, name="Back")
+    # the string that you pull, with a ring
+    curve(w, ((0.84, 1.04), (0.80, 1.34), (0.62, 1.56)), 0.09, (255, 250, 240), "String")
+    ring(w, 0.42, 1.66, 0.20, 0.09, Y, 8, 0.12)
+    # star on both sides, a bow on the top
+    for i in range(5):
+        a = math.radians(90 + i * 72)
+        w.box((0.98, 0.20, 0.32), (0, 0.84 + math.sin(a) * 0.17, -0.12 + math.cos(a) * 0.17), Y, turn("x", -math.degrees(a)), "Star")
+    w.box((1.03, 0.20, 0.20), (0, 0.84, -0.12), (255, 250, 220), turn("x", 45), "Glow")
+    for s in (-1, 1):
+        w.box((0.30, 0.42, 0.62), (0, 1.46, 0.20 + s * 0.38), C, turn("x", s * 24), "Bow")
+        w.box((0.34, 0.18, 0.30), (0, 1.46, 0.20 + s * 0.38), dk(C, 0.3), turn("x", s * 24), "Bow")
+        w.box((0.12, 0.44, 0.20), (s * 0.46, 1.12, 0.20 + s * 0.12), C, turn("x", s * 22), "Bow")
+    w.box((0.38, 0.32, 0.32), (0, 1.42, 0.20), Y, turn("x", 45), "Bow")
+    # confetti that flies out
+    colors = (P, Y, C, G, V, (255, 250, 250))
+    for i, (x, y, z, s) in enumerate(((0.10, 0.90, -2.40, 0.26), (-0.20, 1.34, -2.46, 0.22), (0.22, 0.42, -2.44, 0.22), (0.0, 1.16, -2.86, 0.24), (-0.12, 0.62, -2.84, 0.22),
+                                      (0.18, 1.56, -2.86, 0.20), (0.05, 0.22, -2.80, 0.18), (-0.16, 0.92, -3.20, 0.22), (0.14, 1.34, -3.26, 0.18), (0.0, 0.50, -3.24, 0.18))):
+        w.box((s * 0.9, s * 0.5, s), (x, y, z), colors[i % 6], turn("x", 20 + i * 47), "Glow" if i % 2 else "Paper")
+    for s, c in ((1, G), (-1, C)):                                     # two paper streamers
+        curve(w, ((0.84 + s * 0.40, -2.18), (0.84 + s * 0.74, -2.46), (0.84 + s * 0.66, -2.76), (0.84 + s * 1.00, -3.04)), 0.09, c, "Streamer", x=s * 0.2, thick=0.2)
+    return w
+
+
 def separate(w):
     """two faces of different colours in one plane would flicker: such parts are made a hair bigger (see flicker_fix.py)"""
     for i, d in FIX.get(w.name, {}).items():
@@ -266,7 +450,7 @@ def separate(w):
     return w
 
 
-GUNS = (slingshot, crossbow, shotgun, blaster, dragon_cannon)
+GUNS = (slingshot, bow, crossbow, snowblaster, shotgun, flamethrower, blaster, laser_rifle, dragon_cannon)        # the first one is free
 
 
 # ---------------------------------------------------------------- ropes: a thick coil tied in two places, a handle and an own hook
@@ -326,7 +510,6 @@ def hook_dragon(w, y, z, c, c2):
 
 def rope(name, tip, main, second, thick=0.26, hook=hook_iron, metal=(STEEL, GOLD), tie=LEATHER, chain=False, core=None, deco=(), rings=2, glow=False):
     w = Weapon(name, tip, main)
-    w.tilt = 0
     n, cy = 14, 1.02
     for k in range(rings):                                            # loops lying next to each other, each a little turned
         x, R = (k - (rings - 1) / 2) * thick * 0.98, 1.0 - (k % 2) * thick * 0.45
@@ -418,9 +601,7 @@ def ropes():
 
 # ---------------------------------------------------------------- baits
 def bait(name, tip, accent):
-    w = Weapon(name, tip, accent)
-    w.tilt = 0
-    return w
+    return Weapon(name, tip, accent)
 
 
 def sparkle(w, y, z, s=0.26, c=(255, 252, 210)):
@@ -637,6 +818,10 @@ def guns():
     return [separate(f()) for f in GUNS]
 
 
+def gifts():
+    return [separate(confetti_cannon())]
+
+
 if __name__ == "__main__":
-    for w in guns() + ropes() + baits():
+    for w in guns() + gifts() + ropes() + baits():
         print(w.name, len(w.parts))

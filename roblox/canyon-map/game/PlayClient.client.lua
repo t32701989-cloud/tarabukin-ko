@@ -3,7 +3,7 @@
 --   * the rope is a chain of thin parts between the hand and the bait or the pet
 --   * barriers between the worlds and boards with pets are in ZoneView
 --   * animations: PetMoves (pets), PullUp (bars), Fx (small flying blocks), Show (big moments on the screen)
---   * clicks with the rope throw the bait and pull, clicks with a weapon hit
+--   * clicks with the rope throw the bait and pull, clicks with a weapon shoot
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -388,9 +388,10 @@ local function newLine(part)
 	local model = make("Model", { Name = "Rope" }, drawn)
 	local tool = Items:FindFirstChild(part:GetAttribute("Rope") or "")
 	local color = tool and tool:FindFirstChild("GuiColor") and tool.GuiColor.Value or Color3.fromRGB(214, 170, 110)
-	local view = { model = model, links = {}, born = os.clock(), bait = baitModel(part:GetAttribute("Bait") or "", model) }
+	local view = { model = model, links = {}, colors = {}, heat = 0, born = os.clock(), bait = baitModel(part:GetAttribute("Bait") or "", model) }
 	for i = 1, LINKS do
-		view.links[i] = solid({ Name = "Link", Size = Vector3.new(0.22, 0.22, 1), Color = i % 2 == 0 and color or color:Lerp(Color3.new(0, 0, 0), 0.2) }, model)
+		view.colors[i] = i % 2 == 0 and color or color:Lerp(Color3.new(0, 0, 0), 0.2)
+		view.links[i] = solid({ Name = "Link", Size = Vector3.new(0.22, 0.22, 1), Color = view.colors[i] }, model)
 	end
 	return view
 end
@@ -418,7 +419,15 @@ local function drawLines(now)
 			end
 			if petView then                                    -- tight rope to the mouth of the pet
 				to = petView.at and petView.at * Vector3.new(0, 1.7, -1.6) or petView.position
-				sag = part:GetAttribute("Jerk") and 0.1 or 0.7
+				local tension, high = part:GetAttribute("Tension") or 0.5, part:GetAttribute("High") or 1
+				sag = 0.1 + 3 * math.max(0, 0.7 - tension)       -- a loose rope hangs, a tight one gets red
+				local heat = math.clamp((tension - high) * 6, 0, 1)
+				if view.heat ~= heat then
+					view.heat = heat
+					for i, piece in ipairs(view.links) do
+						piece.Color = view.colors[i]:Lerp(Color3.fromRGB(255, 40, 30), heat)
+					end
+				end
 			elseif age < 0.45 then                             -- the bait flies in an arc
 				local k = age / 0.45
 				to = from:Lerp(to, k) + Vector3.new(0, math.sin(k * math.pi) * 7, 0)
@@ -479,26 +488,23 @@ local function drawHit(from, weapon, far, parts)
 	if item and item:FindFirstChild("GuiColor") then
 		color = item.GuiColor.Value
 	end
-	local info = Config.weapons[weapon]
 	local ends = {}
 	for _, part in ipairs(parts) do
 		local position = part.Position + Vector3.new(0, 2, 0)
 		table.insert(ends, position)
 		Fx.burst(position, color, 7, 14)
 	end
-	if info and info.gun then
-		if #ends == 0 then
-			ends[1] = Vector3.new(far.X, hand.Y, far.Z)
-		end
-		for _, to in ipairs(ends) do
-			local d = (to - hand).Magnitude
-			if d > 0.5 then
-				local ray = solid({
-					Name = "Shot", Size = Vector3.new(0.3, 0.3, d), Color = color, Material = Enum.Material.Neon, CFrame = CFrame.lookAt((hand + to) / 2, to),
-				}, drawn)
-				Kit.tween(ray, 0.18, { Transparency = 1 })
-				task.delay(0.2, ray.Destroy, ray)
-			end
+	if #ends == 0 then
+		ends[1] = Vector3.new(far.X, hand.Y, far.Z)
+	end
+	for _, to in ipairs(ends) do
+		local d = (to - hand).Magnitude
+		if d > 0.5 then
+			local ray = solid({
+				Name = "Shot", Size = Vector3.new(0.3, 0.3, d), Color = color, Material = Enum.Material.Neon, CFrame = CFrame.lookAt((hand + to) / 2, to),
+			}, drawn)
+			Kit.tween(ray, 0.18, { Transparency = 1 })
+			task.delay(0.2, ray.Destroy, ray)
 		end
 	end
 end
@@ -544,16 +550,21 @@ end
 
 -- ------------------------------------------------------------------ clicks and buttons
 
-local bars = nil
+local bars, hud = nil, nil
+local function tug()                                      -- one click while a pet is on the rope
+	hud.tap()
+	Play:FireServer("tap")
+end
 local function pull()
-	local training = player:GetAttribute("Training")
-	if training and bars then
+	if player:GetAttribute("Training") then
 		bars.tap()
+		Play:FireServer("rep")
+	else
+		tug()
 	end
-	Play:FireServer(training and "rep" or "tap")
 end
 bars = PullUp.create({ hud = hudGui, models = drawn, show = show, pull = pull })
-local hud = require(Shop:WaitForChild("PlayHud")).create(hudGui, {
+hud = require(Shop:WaitForChild("PlayHud")).create(hudGui, {
 	pull = pull,
 	cancel = function() Play:FireServer("cancel") end,
 	leave = function() Play:FireServer("off") end,
@@ -565,10 +576,25 @@ local hud = require(Shop:WaitForChild("PlayHud")).create(hudGui, {
 local windowsGui = gui:WaitForChild("GameWindows")
 local indexWindow = require(Shop:WaitForChild("IndexWindow")).create(windowsGui)
 local petsWindow = require(Shop:WaitForChild("PetsWindow")).create(windowsGui)
+local dailyWindow = nil
 local side = require(Shop:WaitForChild("SideButtons")).start(hudGui, {
 	shop = function() Play:FireServer("shop") end,
 	index = indexWindow.toggle,
 	pets = petsWindow.toggle,
+	daily = function() dailyWindow.toggle() end,
+})
+dailyWindow = require(Shop:WaitForChild("DailyWindow")).create(windowsGui, {
+	button = side.setDaily,
+	ready = function() Kit.toast(T.dailyReady) end,
+	taken = function(info)
+		local tool = info.weapon and Items:FindFirstChild(info.weapon)
+		if tool then
+			dailyWindow.close()
+			show.prize(tool, T.dailyWeapon, info.weapon)
+		else
+			Kit.toast(string.format(T.dailySum, short(info.money or 0)))
+		end
+	end,
 })
 local StatsPanel = require(Gui:WaitForChild("Components"):WaitForChild("StatsPanel"))
 StatsPanel.setPlus("Strength", function() Play:FireServer("gym") end)
@@ -578,10 +604,10 @@ local function showRope()                                 -- the rope adds its p
 	StatsPanel.setExtra("Strength", rope and string.format(T.ropeExtra, short(rope.power)) or "")
 end
 local function showAlert()                                -- is there money for something new
-	local money, gear = player:GetAttribute("Money") or 0, "|" .. (player:GetAttribute("Gear") or "") .. "|"
+	local money, gear = player:GetAttribute("Money") or 0, player:GetAttribute("Gear")
 	for _, list in pairs(Config.Goods) do
 		for _, item in ipairs(list) do
-			if item.price > 0 and item.price <= money and not string.find(gear, "|" .. item.name .. "|", 1, true) then
+			if item.price > 0 and item.price <= money and not Config.has(gear, item.name) then
 				side.setAlert(true)
 				return
 			end
@@ -611,12 +637,9 @@ local function use(tool)
 			swing(tool)
 			Play:FireServer("cast", mouse.Hit.Position)
 		elseif line:GetAttribute("State") == "reel" then
-			Play:FireServer("tap")
+			tug()
 		end
 	elseif Config.weapons[tool.Name] then
-		if not Config.weapons[tool.Name].gun then
-			swing(tool)
-		end
 		Play:FireServer("hit", mouse.Hit.Position)
 	end
 end
@@ -650,7 +673,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if training and (press or input.KeyCode == Enum.KeyCode.E) then
 		pull()
 	elseif input.KeyCode == Enum.KeyCode.E and myLine() then
-		Play:FireServer("tap")
+		tug()
 	end
 end)
 UserInputService.JumpRequest:Connect(function()
@@ -662,7 +685,16 @@ end)
 for i = 1, #Config.Bars do
 	task.spawn(function()                                 -- a far bar may be not loaded yet
 		local bar = place:WaitForChild("Gym"):WaitForChild("Bar" .. i)
-		local prompt = bar:WaitForChild("Spot"):WaitForChild("Train")
+		local spot = bar:WaitForChild("Spot")
+		local prompt, hint = spot:WaitForChild("Train"), spot:WaitForChild("Title"):WaitForChild("Hint")
+		local function price()                                -- a new bar: hold the key to buy it
+			local own, info = Config.has(player:GetAttribute("Bars"), i), Config.Bars[i]
+			prompt.ActionText = own and T.barTrain or string.format(T.barBuy, short(info.price))
+			prompt.HoldDuration = own and 0 or 0.6
+			hint.Text = own and string.format(T.barOwned, short(info.gain)) or string.format(T.barPrice, short(info.price), short(info.gain))
+		end
+		price()
+		player:GetAttributeChangedSignal("Bars"):Connect(price)
 		prompt.Triggered:Connect(function()
 			Play:FireServer("bar", i)
 		end)
@@ -705,12 +737,13 @@ local events = {
 local messages = {
 	locked = function(world) return string.format(T.locked, world) end,
 	tooStrong = function(index, pullNow, need) return string.format(T.tooStrong, Config.Pets[index].name, short(need), short(pullNow)) end,
+	snapped = function() return T.snapped end,
 	escaped = function(index) return index and string.format(T.escaped, Config.Pets[index].name) or T.noBite end,
 	noBite = function() return T.noBite end,
 	penFull = function() return T.penFull end,
 	notHere = function() return T.notHere end,
-	barWeak = function(index) return string.format(T.barWeak, short(Config.Bars[index].from)) end,
-	barDone = function(index) return Config.Bars[index + 1] and string.format(T.barDone, Config.Bars[index + 1].name) end,
+	barMoney = function(index) return string.format(T.barMoney, Config.Bars[index].name, short(Config.Bars[index].price)) end,
+	barBought = function(index) return string.format(T.barBought, Config.Bars[index].name) end,
 }
 Play.OnClientEvent:Connect(function(name, ...)
 	if events[name] then
@@ -754,8 +787,9 @@ local function showHud(now)
 	if part then
 		line = {
 			state = state, pet = part:GetAttribute("Pet"), bait = part:GetAttribute("Bait"), guests = part:GetAttribute("Guests") or 0,
-			length = part:GetAttribute("Length") or 0, max = part:GetAttribute("Max") or 1, pull = part:GetAttribute("Pull") or 1,
-			need = part:GetAttribute("Need") or 1, jerk = part:GetAttribute("Jerk") == true, waited = now - waitedFrom,
+			length = part:GetAttribute("Length") or 0, max = part:GetAttribute("Max") or 1, jerk = part:GetAttribute("Jerk") == true, waited = now - waitedFrom,
+			id = part, tension = part:GetAttribute("Tension") or Config.Tug.start, low = part:GetAttribute("Low") or 0.4, high = part:GetAttribute("High") or 0.7,
+			strain = part:GetAttribute("Strain") or 0, mood = part:GetAttribute("Mood") or "good",
 		}
 	end
 	local here = root and math.floor(root.Position.Z / MapConfig.WORLD_LEN) + 1 or 0
@@ -785,6 +819,8 @@ RunService.RenderStepped:Connect(function(dt)
 	drawLines(now)
 	Fx.step(dt)
 	show.step(dt)
+	hud.step(dt, now)
+	side.shake(now)
 	if now >= hudAt then
 		hudAt = now + 0.1
 		showHud(now)
