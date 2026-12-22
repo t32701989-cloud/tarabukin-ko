@@ -939,9 +939,9 @@ function M.play(folder)
 		task.delay(0.05, function() sig(ev, "OnClientEvent"):Fire(unpack(args, 1, args.n)) end)
 	end
 	data[ev].methods = {
-		FireServer = function(_, name, what)
+		FireServer = function(_, name, what, more)
 			M.wishes[tostring(name)] = (M.wishes[tostring(name)] or 0) + 1
-			task.delay(0.05, function() sig(ev, "OnServerEvent"):Fire(M.player, name, what) end)
+			task.delay(0.05, function() sig(ev, "OnServerEvent"):Fire(M.player, name, what, more) end)
 		end,
 		FireClient = function(_, p, ...) assert(p == M.player) toClient(...) end,
 		FireAllClients = function(_, ...) toClient(...) end,

@@ -1,4 +1,4 @@
--- SideButtons: the big buttons on the left (shop, index of pets) and the square buttons on the right: daily rewards and own pets.
+-- SideButtons: the big buttons on the left (shop, index of pets, shop for Robux), the plate "x2" over the numbers and the square buttons on the right: daily rewards and own pets.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(script.Parent:WaitForChild("Config"))
@@ -48,13 +48,13 @@ local function mark(holder)
 	return alert
 end
 
--- on: shop(), index(), pets(), daily()
+-- on: shop(), index(), pets(), daily(), robux()
 function SideButtons.start(gui, on)
-	local left = Kit.make("Frame", { Name = "Side", BackgroundTransparency = 1, Size = UDim2.fromOffset(WIDTH, STEP + HEIGHT) }, gui)
+	local left = Kit.make("Frame", { Name = "Side", BackgroundTransparency = 1, Size = UDim2.fromOffset(WIDTH, STEP * 2 + HEIGHT) }, gui)
 	local leftScale = Kit.make("UIScale", {}, left)
 	local function big(name, text, icon, paint, y, onClick)
 		local b = Kit.button(left, {
-			name = name, text = text, textSize = 29, textInk = 4, icon = icon, iconSize = 46, iconInk = 4, iconLeft = 7, gap = 6, paint = paint, ink = 4, edge = 4, radius = 7,
+			name = name, text = text, textSize = name == "Robux" and 26 or 29, textInk = 4, icon = icon, iconSize = 46, iconInk = 4, iconLeft = 7, gap = 6, paint = paint, ink = 4, edge = 4, radius = 7,
 			holder = { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(WIDTH, HEIGHT) }, onClick = onClick,
 		})
 		studs(b.face)
@@ -62,6 +62,18 @@ function SideButtons.start(gui, on)
 	end
 	local shop = big("Shop", T.shopButton, "cart", P.Green, 0, on.shop)
 	big("Index", T.indexButton, "book", P.Blue, STEP, on.index)
+	local robux = big("Robux", T.robuxButton, "robux", P.Yellow, STEP * 2, on.robux)
+
+	-- "x2 money" is switched off until it is bought; touch screens have no place for it, there it is only in the window
+	local boost = Kit.make("TextButton", { Name = "Boost", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(300, 48) }, gui)
+	local boostScale = Kit.make("UIScale", {}, boost)
+	local switch = Kit.box(boost, { Name = "Off", BackgroundColor3 = Color3.fromRGB(206, 44, 48), BackgroundTransparency = 0, Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(94, 38) }, 4, 19)
+	Kit.corner(Kit.make("Frame", { Name = "Knob", BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(30, 30), ZIndex = 2 }, switch), 15)
+	ItemStyle.text(switch, { Name = "State", Text = T.boostOff, TextSize = 15, Position = UDim2.fromOffset(36, 0), Size = UDim2.new(1, -42, 1, 0), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 2 }, 2)
+	local boostText = Kit.label(boost, { Name = "Label", Text = T.boost, FontFace = Look.Font.Numbers, TextSize = 34, Position = UDim2.fromOffset(110, 0), Size = UDim2.new(1, -110, 1, 0), TextTruncate = Enum.TextTruncate.None })
+	Kit.ink(boostText, 4)
+	Kit.gradient(boostText, ColorSequence.new(Color3.fromRGB(190, 255, 120), Color3.fromRGB(70, 214, 50)))
+	boost.Activated:Connect(on.robux)
 
 	local alert = mark(shop.holder)                          -- there is money for something new
 
@@ -77,6 +89,12 @@ function SideButtons.start(gui, on)
 		onClick = on.daily,
 	})
 	cross(daily.face)
+	-- a touch screen has no place for a third button on the left: the thumbstick is there. A square one stands over the gift
+	local robuxSmall = Kit.button(right, {
+		name = "Robux", icon = "robux", iconSize = 60, iconInk = 4, paint = P.Yellow, ink = 4, edge = 4, radius = 7, holder = { Position = UDim2.fromOffset(0, -SQUARE - 10), Size = UDim2.fromOffset(SQUARE, SQUARE) },
+		onClick = on.robux,
+	})
+	cross(robuxSmall.face)
 	local dailyAlert = mark(daily.holder)
 	dailyAlert.Position = UDim2.fromOffset(4, 4)
 	local dailyText = ItemStyle.text(right, {
@@ -84,10 +102,17 @@ function SideButtons.start(gui, on)
 		TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3,
 	}, 3)
 
+	local small = false
 	Layout.bind(function(info)
 		leftScale.Scale, rightScale.Scale = info.hud, info.hud
 		local edge = math.floor(14 * info.hud)
 		left.Position = UDim2.fromOffset(edge, info.column)
+		boostScale.Scale = info.hud
+		boost.Position = UDim2.new(0, math.floor(16 * info.hud), 1, -math.floor(166 * info.hud))
+		small = info.touch
+		left.Size = UDim2.fromOffset(WIDTH, (small and STEP or STEP * 2) + HEIGHT)
+		robux.holder.Visible, robuxSmall.holder.Visible = not small, small
+		boost.Visible = left.Visible and not small
 		if info.phone then
 			-- between the panel of the game and the jump button
 			right.Position = UDim2.new(1, -edge, 0, info.narrow and info.column + 48 or math.floor(info.height * 0.47 - (SQUARE + LINE) / 2 * info.hud))
@@ -97,6 +122,7 @@ function SideButtons.start(gui, on)
 	end)
 	SettingsStore.bind("showInterface", function(shown)
 		left.Visible, right.Visible = shown, shown
+		boost.Visible = shown and not small
 	end)
 
 	return {

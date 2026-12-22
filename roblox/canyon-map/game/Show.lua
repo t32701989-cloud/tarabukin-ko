@@ -310,6 +310,12 @@ function Show.create(playerGui)
 		banner(T.allDoneTitle, 48, { { T.allDone, CYAN, 34 }, { string.format(T.worldReward, short(reward)), GREEN, 34 } }, onStart)
 	end
 
+	local title = nil
+	function self.quiet()                                       -- the name of the world leaves at once: the player needs the screen
+		if title then
+			title.age = math.max(title.age, 1.75)
+		end
+	end
 	function self.worldTitle(world)
 		if busy then
 			return                                               -- something more important is on the screen
@@ -321,7 +327,7 @@ function Show.create(playerGui)
 			local bar = Kit.make("Frame", { Name = "Bar", BackgroundColor3 = GOLD, AnchorPoint = MIDDLE, Position = UDim2.new(0.5, 0, 0.5, 50), Size = UDim2.fromOffset(0, 6) }, frame)
 			Kit.corner(bar, 3)
 			scale(1)
-			run(2.2, function(_, age)
+			title = run(2.2, function(_, age)
 				local a = math.max(1 - math.clamp(age / 0.25, 0, 1), math.clamp((age - 1.75) / 0.45, 0, 1))
 				frame.Position = UDim2.new(0.5, 0, phone and 0.46 or 0.3, (1 - ease(age / 0.4)) * 40)
 				bar.Size = UDim2.fromOffset(340 * ease(age / 0.6), 6)
@@ -329,6 +335,7 @@ function Show.create(playerGui)
 				fade1(a)
 				fade2(a)
 			end, function()
+				title = nil
 				frame:Destroy()
 				nextOne()
 			end)

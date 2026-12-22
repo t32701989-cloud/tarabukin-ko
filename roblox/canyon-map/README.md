@@ -16,7 +16,7 @@
 |---|---|---|
 | Дорожка (ширина) | 21 | 84 (x = −42…42) |
 | Пол дорожки (толщина) | 2 | 8 |
-| 1-я стена до уступа | 11 | 44 (мир 1) |
+| 1-я стена до уступа | 15–8 | 60 в мире 1, 32 в мире 15 |
 | Уступ (ширина) | 8 | 32 |
 | 2-я стена над уступом | 9 | 36 |
 | Плато (до края карты) | 26 | 104 |
@@ -25,21 +25,23 @@
 | Поле (длина), 3 поля на мир | 20 | 80 |
 
 Ещё по ТЗ:
-- Обе стороны зеркальные. Уступ и плато везде на одной высоте, и пол дорожки тоже ровный от первого мира до последнего. По ТЗ он опускался на 2 студа в каждом мире, теперь этого нет.
+- Обе стороны зеркальные. Уступ и плато везде на одной высоте. Спавн стоит на y = 0, спуск ведёт в мир 1 на y = −16, а каждый следующий мир на ступеньку выше: 2 студа. Высота пола лежит в `MapConfig.Worlds[…].floorY`.
 - Над каждой стеной висит полоса травы толщиной 1 студ, по высоте как шапка. Под ней свисают «капли» травы: толщина 1 студ, ширина 1 блок, высота 1–2 блока. Они идут сериями по 2–6 по сетке, с промежутками, и текстура со студами есть со всех сторон, снизу тоже.
 - Под всей картой сплошная земля до y = −100, без дыр.
 - Поля мира: базовый цвет, затем на ~7% темнее, затем на ~14% темнее. В конце каждого поля поперёк дорожки лежит тонкая белая неоновая линия. Центральной линии нет.
-- В конце мира 15 карту закрывает глухая стена. В начале мира 1 проход открыт: перед ним лежит спавн.
+- В конце мира 15 карту закрывает глухая стена. В начале мира 1 проход открыт: перед ним спуск со спавна.
 - Материал SmoothPlastic, без теней и бликов (`GlobalShadows = false`, `EnvironmentDiffuse/SpecularScale = 0`). Neon только на линиях полей и на акцентах поздних миров.
 
 ## Как играть
 
 1. **Турники на спавне.** Турник один раз покупается за деньги: подойди и удерживай E. Дальше он твой навсегда. Нажми E и подтягивайся: клик, тап, E или круглая фиолетовая кнопка. Без нажатий сила тоже растёт, но медленно. Слезть можно прыжком или кнопкой.
-2. **Бросок.** Зайди в мир (кнопка «В мир» на панели переносит сразу), возьми трос и нажми на светящуюся поляну: питомцы живут там. Приманка улетит туда на тросе.
+2. **Бросок.** Зайди в мир (кнопка «В мир» на панели переносит сразу), возьми трос и нажми на светящуюся поляну: питомцы живут там. Появится шкала с бегущей стрелкой. Нажми ещё раз (клик, тап, E или кнопка «БРОСАЙ!»), когда стрелка в зелёном, и приманка улетит.
 3. **Ждём.** Питомцы рядом замечают приманку и бегут к ней. Кто-то один клюнет. Редкие осторожнее.
 4. **Тянем.** На экране шкала натяжения троса. Каждое нажатие двигает стрелку вправо, сама она ползёт влево. Стрелка в зелёном: питомец подъезжает. В синем: трос провис, и питомец убегает. В красном: трос изнашивается и лопается. Во время рывка стрелка сама лезет вправо, нажимать нельзя.
 5. **Загон.** Пойманный питомец сразу оказывается в твоём загоне и каждую секунду приносит доход. Кнопка «Домой» переносит к загону. Питомца можно продать.
 6. **Задание.** На панели внизу видно, кого поймать. Когда задание выполнено, барьер в следующий мир исчезает и приходит награда.
+
+**Шкала броска** решает, каким будет улов. Чем ближе стрелка к середине, тем выше удача: от ×1 у края до ×2,5 в зелёном. Во столько раз чаще клюют редкие, эпические и легендарные, а приманку замечают издалека (до +30%). Плохой бросок ничего не отнимает. В имитации с первой приманкой редкие и лучше составляли около 15% улова при самом слабом броске и около 45% при идеальном. Числа лежат в `Config.Aim`. Картинка: `screenshots/62_aim.jpg`.
 
 **Насколько трудно тянуть**, зависит от редкости и силы. У редких питомцев зелёная зона уже и двигается, стрелка падает быстрее, а трос лопается раньше. Чем больше «твоя сила + сила троса» по сравнению с силой питомца, тем шире зона и тем быстрее он едет. Если питомец сильнее в 5 раз и больше, трос рвётся сразу. Числа лежат в `Config.Tug`. Картинки: `screenshots/60_tug.jpg`, `61_tug_phone.jpg`.
 
@@ -51,6 +53,7 @@
 |---|---|
 | **Магазин** (слева) | Переносит к лавкам на спавне. Красный «!» горит, когда хватает денег на что-то новое |
 | **Индекс** (слева) | Каталог всех 120 питомцев по мирам: пойманные цветные, остальные тёмные |
+| **Робуксы** (слева, на телефоне и планшете справа) | Магазин за Робуксы. Его же открывают плашка «x2 ДЕНЕГ» (только на компьютере) и «+» у денег |
 | **Подарок** (справа) | Ежедневные награды. Под ним время до следующей, красный «!» горит, когда награду можно забрать |
 | **Лапа** (справа) | Твои питомцы в загоне и сколько они приносят вместе |
 | **«+» у гантели** | Переносит к лучшему из твоих турников, а если их нет, к первому |
@@ -95,6 +98,20 @@
 
 Минуты и деньги меняются в `Config.Daily`. Картинки: `screenshots/58_daily.jpg`, `59_daily_phone.jpg`.
 
+### Магазин за Робуксы
+
+**Пока это только внешний вид.** Кнопка с ценой показывает «Покупки за Робуксы скоро откроются!», ничего не списывает и ничего не даёт. В окне 10 карточек: x2 денег, x2 улов, три оружия и пять наборов денег. Названия и цены лежат в `Config.Robux`. Картинка: `screenshots/63_robux.jpg`.
+
+Чтобы покупки заработали, на странице игры в Creator Hub нужно создать геймпассы и продукты, а серверу нужен код, который выдаёт купленное.
+
+### Стенд «Обновление через»
+
+Стоит на спавне справа от дороги и показывает `00:00:00` (`screenshots/65_update_stand.jpg`). Чтобы запустить отсчёт, впиши время обновления в `Shop.Config`, по UTC (Москва минус 3 часа):
+
+```lua
+Config.Update = { title = "ОБНОВЛЕНИЕ ЧЕРЕЗ", hint = "Следи за временем!", date = { year = 2027, month = 1, day = 15, hour = 15, min = 0 } }
+```
+
 ### Анимации
 
 | Где | Что происходит |
@@ -114,14 +131,14 @@
 |---|---|---|---|
 | 1 | поймать 6 любых питомцев | 200 | 3 мин |
 | 2 | поймать 6 разных видов | 600 | 5 мин |
-| 3 | поймать 6 редких или лучше | 1 500 | 4 мин |
+| 3 | поймать 6 редких или лучше | 1 500 | 3 мин |
 | 4 | поймать 20 любых питомцев | 4 000 | 8 мин |
 | 5 | поймать 7 разных видов | 8 000 | 3 мин |
 | 6 | поймать 15 редких или лучше | 20 000 | 8 мин |
 | 7 | поймать 6 эпических или лучше | 45 000 | 7 мин |
-| 8 | поймать все 8 видов | 90 000 | 7 мин |
-| 9 | поймать 40 любых питомцев | 180 000 | 12 мин |
-| 10 | поймать 12 эпических или лучше | 400 000 | 15 мин |
+| 8 | поймать все 8 видов | 90 000 | 8 мин |
+| 9 | поймать 40 любых питомцев | 180 000 | 13 мин |
+| 10 | поймать 12 эпических или лучше | 400 000 | 14 мин |
 | 11 | поймать все 8 видов | 900 000 | 7 мин |
 | 12 | поймать 30 редких или лучше | 1 800 000 | 17 мин |
 | 13 | поймать 18 эпических или лучше | 4 000 000 | 22 мин |
@@ -221,17 +238,19 @@
 - **Зимний декор:** ёлка с гирляндами и подарками, снеговики, сани, замёрзший пруд, фонари, леденцы, сугробы.
 - **Пять светящихся лавок:** оружие, тросы, приманки, продажа оружия, продажа питомцев.
 - **Шесть турников** по бокам от дороги.
+- **Стенд обновления** с часами справа от дороги.
+- **Край и спуск:** полоса в жёлто-оранжевую клетку, за ней травяной склон в мир 1. С края виден весь каньон. Картинка: `screenshots/64_slope.jpg`.
 - **Доски лидеров:** сила, монеты, деньги игроков на этом сервере.
 - **Красная линия «Безопасная зона»** перед входом. Это оформление: урона игрокам в игре нет.
 - **6 загонов.** На табличке занятого загона написано имя хозяина.
 
 | Что | Где |
 |---|---|
-| Папка | `Workspace.CanyonMap.00_FarmSpawn`: `Terrain`, `Pens`, `Shops`, `Gym`, `Leaderboards`, `Decorations`, `Spawn` |
+| Папка | `Workspace.CanyonMap.00_FarmSpawn`: `Terrain`, `Pens`, `Shops`, `Gym`, `Leaderboards`, `UpdateStand`, `Decorations`, `Spawn` |
 | Лавки | `Shops.WeaponShop`, `RopeShop`, `BaitShop`, `SellWeapons`, `SellPets`, в каждой деталь `Zone` |
 | Турники | `Gym.Bar1` … `Bar6`, в каждом деталь `Spot` |
 | Загоны | `Pens.Pen1` … `Pen6`: 1, 3, 5 слева по ходу, 2, 4, 6 справа |
-| Поляны, доски, барьеры | `Workspace.CanyonMap.CatchZones.World01` … `World15`: `Glade1–3`, `Album`, `Barrier` |
+| Поляны, доски, барьеры | `Workspace.CanyonMap.CatchZones.World01` … `World15`: `Glade1–3`, `Album`, `Step` (ступенька с невидимым пандусом), `Barrier` |
 | Координаты | z от −320 до 0, точка появления (0, 0, −168) |
 
 ### Как поставить спавн в уже изменённый плейс
@@ -240,10 +259,10 @@
 
 1. Сохрани копию плейса.
 2. Правый клик по `Workspace` → Insert from File → `FarmSpawn.rbxmx`.
-3. Выполни в Command Bar (View → Command Bar) эту строку. Она заменит старый спавн или ферму, откроет стену мира 1, поднимет пол всех миров на один уровень, уберёт старые меч, нож и молот и разложит скрипты игры, а старые заменит:
+3. Выполни в Command Bar (View → Command Bar) эту строку. Она заменит старый спавн или ферму, откроет стену мира 1, сделает спуск и ступеньки между мирами, уберёт ворота мира 1, старые меч, нож и молот и разложит скрипты игры, а старые заменит:
 
 ```lua
-local box, map = workspace.FarmSpawn_Install, workspace.CanyonMap local farm = box["00_FarmSpawn"] local shift = Vector3.new(0, 0.2, -168) - farm.Spawn.SpawnLocation.Position for _, part in {farm, box.StartWall, box.CatchZones} do for _, p in part:GetDescendants() do if p:IsA("BasePart") then p.CFrame = p.CFrame + shift end end end for _, p in map.StripCaps:GetChildren() do if p:IsA("BasePart") and p.Position.Z < 10 then p:Destroy() end end for _, name in {"Spawn", "00_FarmSpawn", "CatchZones"} do local old = map:FindFirstChild(name) if old then old:Destroy() end end for _, p in box.StartWall:GetChildren() do p.Parent = map.StripCaps end farm.Parent = map box.CatchZones.Parent = map box.StartWall:Destroy() local cfg = game:GetService("ReplicatedStorage"):FindFirstChild("MapConfig") if cfg then cfg.Source = string.gsub(cfg.Source, "(folder = .([%w_]+).-floorY = )([%-%d%.]+)", function(head, folder, y) local world = map:FindFirstChild(folder) y = tonumber(y) if world and y ~= 0 then for _, group in world:GetChildren() do for _, item in group:GetChildren() do for _, name in {"Pathway", "FieldLine", "Gate", "PathEdge", "FinaleCrown"} do if string.sub(item.Name, 1, #name) == name then local list = item:GetDescendants() table.insert(list, item) for _, p in list do if p:IsA("BasePart") then p.CFrame = p.CFrame - Vector3.new(0, y, 0) end end break end end end end end return head .. "0" end) end for _, name in {"Деревянный меч", "Нож", "Молот"} do local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end for _, place in box:GetChildren() do local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end if item:IsA("BaseScript") then item.Enabled = true end item.Parent = to end end box:Destroy() print("Спавн, магазины и игра установлены")
+local box, map = workspace.FarmSpawn_Install, workspace.CanyonMap local farm = box["00_FarmSpawn"] local shift = Vector3.new(0, 0.2, -168) - farm.Spawn.SpawnLocation.Position for _, part in {farm, box.StartWall, box.CatchZones} do for _, p in part:GetDescendants() do if p:IsA("BasePart") then p.CFrame = p.CFrame + shift end end end for _, p in map.StripCaps:GetChildren() do if p:IsA("BasePart") and p.Position.Z < 10 then p:Destroy() end end for _, name in {"Spawn", "00_FarmSpawn", "CatchZones"} do local old = map:FindFirstChild(name) if old then old:Destroy() end end for _, p in box.StartWall:GetChildren() do p.Parent = map.StripCaps end farm.Parent = map box.CatchZones.Parent = map box.StartWall:Destroy() local cfg = game:GetService("ReplicatedStorage"):FindFirstChild("MapConfig") if cfg then cfg.Source = string.gsub(cfg.Source, "(folder = .(%d+)([%w_]+).-floorY = )([%-%d%.]+)", function(head, id, folder, y) local world = map:FindFirstChild(id .. folder) local new = -16 + 2 * (tonumber(id) - 1) y = tonumber(y) - new if world then for _, group in world:GetChildren() do for _, item in group:GetChildren() do if id == "01" and item.Name == "Gate" then item:Destroy() continue end if item.Name == "Bedrock" or string.find(item.Name, "Dirt[LR]$") then local at, size = item.Position, item.Size local low, top = at.Y - size.Y / 2, at.Y + size.Y / 2 if item.Name == "Bedrock" then top = new - 8 else low = new - 8 end item.Size = Vector3.new(size.X, top - low, size.Z) item.CFrame = CFrame.new(at.X, (top + low) / 2, at.Z) end for _, name in {"Pathway", "FieldLine", "Gate", "PathEdge", "FinaleCrown"} do if string.sub(item.Name, 1, #name) == name then local list = item:GetDescendants() table.insert(list, item) for _, p in list do if p:IsA("BasePart") then p.CFrame = p.CFrame - Vector3.new(0, y, 0) end end break end end end end end return head .. new end) end for _, name in {"Деревянный меч", "Нож", "Молот"} do local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end for _, place in box:GetChildren() do local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end if item:IsA("BaseScript") then item.Enabled = true end item.Parent = to end end box:Destroy() print("Спавн, магазины и игра установлены")
 ```
 
 Если текстуры уже загружены, выполни ещё `require(game.ServerStorage.ApplyTextures)()`.
@@ -252,7 +271,7 @@ local box, map = workspace.FarmSpawn_Install, workspace.CanyonMap local farm = b
 
 | № | Мир | Ворота | Ориентир на плато | Здание | Дерево | Уступ | Край дорожки |
 |---|---|---|---|---|---|---|---|
-| 1 | Солнечный луг | деревянная арка с ящиками цветов | мельница | домик | дуб | забор с ульем | клумба, куст |
+| 1 | Солнечный луг | вывеска над спуском | мельница | домик | дуб | забор с ульем | клумба, куст |
 | 2 | Ягодная роща | клубничные столбы с лианой | дом-клубника | магазин-банка варенья | ягодное дерево | черничный куст | корзина клубники, малина |
 | 3 | Грибной лес | грибы с бревном и фонариками | грибной дом | дом-пень | фиолетовое грибное дерево | бревно с мхом | мухоморы, папоротник |
 | 4 | Пальмовый пляж | арка из плавника со спасательным кругом | маяк | хижина на сваях | пальма | зонт и шезлонг | доска для сёрфинга, морская звезда |
@@ -290,7 +309,7 @@ Workspace
     02_BerryGrove
     ...
     15_GoldenDragonRealm
-    CatchZones       - World01…15: поляны ловли, доска с питомцами, барьер
+    CatchZones       - World01…15: поляны ловли, доска с питомцами, ступенька, барьер
     StripCaps        - стены у входа в мир 1 и в конце
     00_FarmSpawn     - спавн: лавки, турники, доски лидеров, 6 загонов, зимний декор
 ReplicatedStorage

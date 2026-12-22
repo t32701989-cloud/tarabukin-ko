@@ -6,7 +6,10 @@ Looking toward +Z, the player's left hand is +X and the right hand is -X.
   z -308..-120  pens, x = 56..150 on both sides, entrances open to the middle
   z -108..-90   six pull-up bars (folder Gym), three on each side of the way to the canyon
   z  -99..-14   shops of weapons, ropes and baits and leader boards on the left, two selling stalls on the right
+  z -118        stand "update in 00:00:00" (folder UpdateStand), on the right of the way
   z  -34        red line: the end of the safe zone
+  z  -32..-24   the edge: yellow and orange tiles; from here all worlds are seen
+  z  -24..0     slope down to world 1, whose floor is 16 studs lower
   z  -12        sign over the entrance; world 1 starts at z = 0
 Everything lies in CanyonMap/00_FarmSpawn, so ApplyTextures works here too (textures of worlds 1, 2 and 6).
 Falling snow is made on the client: game/WinterClient.client.lua.
@@ -21,11 +24,13 @@ import spawn_models as S
 import winter_models as W
 from kit import M, PI, dk, lt
 from rbx import RX, RY, RZ, T, Node, part
-from terrain import (BASE_BOTTOM, EDGE_X, GRASS, LEDGE_TOP, LEDGE_X1, PATH_HALF, PLATEAU_TOP, TexRef, add_drips, box,
+from terrain import (BASE_BOTTOM, BLOCK, EDGE_X, FIRST_FLOOR, GRASS, LEDGE_TOP, LEDGE_X1, PATH_HALF, PLATEAU_TOP, TexRef, add_drips, box,
                      inner_face, outer_face)
 from themes import WORLDS
 
-G = 0.0                       # the lawn is level with the floor of world 1
+G = 0.0                       # the lawn; the floor of world 1 is lower, see FIRST_FLOOR
+SLOPE_Z = -24                 # the slope goes from here down to z = 0
+EDGE_ROWS = 2                 # rows of tiles in front of it
 RIM_X = 166                   # the lawn ends at the walls
 RIM_Z = -308
 SOUTH = -320
@@ -156,10 +161,12 @@ class Farm:
 
     # ------------------------------------------------------------ ground and walls
     def build_ground(self):
-        for name, x0, x1, z0, z1 in (("Lawn", -RIM_X, RIM_X, RIM_Z, -8), ("LawnEntrance", -PATH_HALF, PATH_HALF, -8, 0)):
+        for name, x0, x1, z0, z1 in (("Lawn", -RIM_X, RIM_X, RIM_Z, SLOPE_Z), ("LawnL", PATH_HALF, RIM_X, SLOPE_Z, -8), ("LawnR", -RIM_X, -PATH_HALF, SLOPE_Z, -8)):
             p = box(self.ground, name, x0, x1, G - 8, G, z0, z1, SNOW[0])
             self.tex.put(p, "Top", "w06_grasstop")
-        box(self.ground, "Bedrock", -EDGE_X, EDGE_X, BASE_BOTTOM, G - 8, SOUTH, -8, DIRT[1])
+        for x0, x1, z0, z1 in ((-EDGE_X, EDGE_X, SOUTH, SLOPE_Z), (PATH_HALF, EDGE_X, SLOPE_Z, -8), (-EDGE_X, -PATH_HALF, SLOPE_Z, -8)):
+            box(self.ground, "Bedrock", x0, x1, BASE_BOTTOM, G - 8, z0, z1, DIRT[1])
+        self.build_slope()
         cap = WALL_TOP - GRASS
         for name, x0, x1, z0, z1, faces in (("WallL", RIM_X, EDGE_X, SOUTH, -8, ("Left", "Right", "Front")), ("WallR", -EDGE_X, -RIM_X, SOUTH, -8, ("Left", "Right", "Front")),
                                             ("WallS", -RIM_X, RIM_X, SOUTH, RIM_Z, ("Front", "Back"))):
@@ -172,6 +179,28 @@ class Farm:
         for s in (-1, 1):
             self.fringe("z", s * RIM_X, s, RIM_Z, -8)
         self.fringe("x", RIM_Z, -1, -RIM_X, RIM_X)
+
+    def build_slope(self):
+        """the edge of the lawn with tiles and the way down into the canyon, as wide as the canyon"""
+        z1 = SLOPE_Z - EDGE_ROWS * BLOCK
+        box(self.ground, "Edge", -PATH_HALF + 0.05, PATH_HALF - 0.05, G, G + 0.14, z1 + 0.05, SLOPE_Z - 0.05, (255, 214, 48), collide=False).props["studs"] = {"Top": "Studs"}
+        for r in range(EDGE_ROWS):
+            for i in range(21):
+                if (i + r) % 2 == 0:
+                    x, z = -PATH_HALF + i * BLOCK, z1 + r * BLOCK
+                    box(self.ground, "EdgeTile", x, x + BLOCK, G, G + 0.18, z, z + BLOCK, (255, 160, 28), collide=False).props["studs"] = {"Top": "Studs"}
+        line = box(self.ground, "EdgeLine", -PATH_HALF, PATH_HALF, G, G + 0.26, SLOPE_Z - 0.8, SLOPE_Z + 0.05, (255, 255, 255), collide=False)
+        line.props["material"] = "Neon"
+        drop, run, n = G - FIRST_FLOOR, -SLOPE_Z, 8
+        angle, length = math.atan2(drop, run), math.hypot(drop, run) / n
+        for i in range(n):                                        # planks of grass, the middle of their upper side lies on the slope
+            k = (i + 0.5) / n
+            p = part(self.ground, "Slope", (PATH_HALF * 2, 4, length), T(0, G - drop * k, SLOPE_Z + run * k) * RX(angle) * T(0, -2, 0), GRASS1[i % 2])
+            self.tex.put(p, "Top", "w01_grasstop")
+        for s in (-1, 1):                                         # earth under the lawn on both sides
+            a, b = sorted((s * (PATH_HALF - 0.4), s * PATH_HALF))
+            q = box(self.ground, "SlopeSide", a, b, FIRST_FLOOR, G - 1.6, SLOPE_Z, -8, DIRT[0], collide=False)
+            self.tex.put(q, inner_face(s), "w01_dirt")
 
     def fringe(self, axis, face, out, a0, a1):
         """1-stud band of snow and its drips over a wall"""
@@ -383,6 +412,50 @@ class Farm:
             r = w * 0.7071
             m.b((r, r, y * 2 - 0.02), (0, -w * 0.09, 0), c, rot=RZ(PI / 4), plain=True)
 
+    def build_update(self):
+        """stand with the time until the next update; ShopServer writes the texts from Config.Update"""
+        x, z, yaw = -31, -120, 0.2
+        node = self.root.folder("UpdateStand")
+        m = M(node, "Stand", T(x, G, z) * RY(yaw))
+        blue, dark, gold = (52, 92, 214), (24, 34, 84), (255, 206, 72)
+        for s in (-1, 1):
+            m.b((4.2, 1.2, 4.2), (s * 9.4, 0.6, 0.4), F.STONE_D)
+            m.b((3.4, 0.7, 3.4), (s * 9.4, 1.5, 0.4), W.SNOW, plain=True, name="Snow")
+            m.b((1.7, 17.4, 1.7), (s * 9.4, 9.9, 0.4), blue, plain=True)
+            for k in range(5):                                    # stripes like on a candy cane
+                m.b((1.95, 0.8, 1.95), (s * 9.4, 3.4 + k * 3.3, 0.4), (255, 255, 255), rot=RZ(0.3), plain=True)
+            m.b((2.4, 0.7, 2.4), (s * 9.4, 18.9, 0.4), dark, plain=True)
+            m.b((1.9, 1.9, 1.9), (s * 9.4, 20.1, 0.4), (150, 226, 255), rot=RY(PI / 4), neon=True)
+        m.b((21.6, 13.4, 1.0), (0, 11.6, 0.1), dark, plain=True)
+        m.b((20.8, 12.6, 1.3), (0, 11.6, 0.1), blue, plain=True)
+        m.b((19.8, 11.6, 1.6), (0, 11.6, 0.1), dk(dark, 0.25), plain=True)
+        for s in (-1, 1):
+            for y in (5.9, 17.3):
+                m.b((1.3, 1.3, 1.9), (s * 9.9, y, 0.1), gold, rot=RZ(PI / 4), plain=True)
+        write(m.b((18.6, 2.6, 1.9), (0, 15.6, 0.1), blue, name="Title", plain=True), "ОБНОВЛЕНИЕ ЧЕРЕЗ", (255, 255, 255))
+        m.b((17.8, 5.4, 1.8), (0, 11.2, 0.1), (8, 10, 24), plain=True)
+        write(m.b((17.2, 4.8, 2.1), (0, 11.2, 0.1), (16, 20, 44), name="Time", plain=True), "00:00:00", (120, 255, 90), (6, 40, 10))
+        write(m.b((18.6, 1.9, 1.9), (0, 7.2, 0.1), dk(dark, 0.1), name="Sub", plain=True), "Следи за временем!", (255, 222, 96))
+        for i, (sx, w, h) in enumerate(((-7.4, 5.4, 1.0), (-2.0, 5.8, 1.5), (3.6, 5.6, 0.9), (8.0, 4.4, 1.3))):
+            m.b((w, h, 2.0 + 0.1 * (i % 2)), (sx, 18.3 + h / 2, 0.1), W.SNOW, plain=True, name="Snow")
+        for i in range(9):
+            h = (1.6, 0.9, 2.1, 1.2)[i % 4]
+            m.b((0.6, h, 0.6), (-8 + i * 2, 5.0 - h / 2, 0.1), W.ICE_L, plain=True, name="Icicle")
+        S.cyl(m, 1.4, 6.6, (0, 22.6, 0.1), gold, rot=RX(PI / 2))    # a clock on the top
+        S.cyl(m, 1.8, 5.4, (0, 22.6, 0.1), (250, 250, 255), rot=RX(PI / 2))
+        for i in range(12):
+            a = 2 * PI * i / 12
+            m.b((0.3, 0.7 if i % 3 == 0 else 0.4, 2.0), (math.sin(a) * 2.1, 22.6 + math.cos(a) * 2.1, 0.1), dark, rot=RZ(-a), plain=True)
+        m.b((0.42, 1.7, 2.2), (0, 23.3, 0.1), (232, 60, 60), plain=True)
+        m.b((1.3, 0.42, 2.3), (0.5, 22.6, 0.1), dark, plain=True)
+        for s in (-1, 1):                                         # its bells
+            m.b((1.9, 1.3, 1.3), (s * 2.5, 25.8, 0.1), gold, rot=RZ(-s * 0.7), plain=True)
+        for s in (-1, 1):
+            cx = x + s * 9.4 * math.cos(yaw)
+            cz = z - s * 9.4 * math.sin(yaw) + 0.4
+            self.solid(node, cx - 1.2, cx + 1.2, G, G + 18, cz - 1.2, cz + 1.2)
+        self.taken.append((x - 13, x + 13, z - 5, z + 5))
+
     def build_line(self):
         a = 92
         p = box(self.deco, "SafeLine", -a, a, G, G + 0.24, LINE_Z - 0.7, LINE_Z + 0.7, (255, 56, 56), collide=False)
@@ -486,6 +559,7 @@ class Farm:
         self.build_shops()
         self.build_gym()
         self.build_boards()
+        self.build_update()
         self.build_deco()
         return self.root
 

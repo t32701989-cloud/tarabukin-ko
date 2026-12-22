@@ -3,7 +3,7 @@
 --   * the rope is a chain of thin parts between the hand and the bait or the pet
 --   * barriers between the worlds and boards with pets are in ZoneView
 --   * animations: PetMoves (pets), PullUp (bars), Fx (small flying blocks), Show (big moments on the screen)
---   * clicks with the rope throw the bait and pull, clicks with a weapon shoot
+--   * a click with the rope shows the scale of the throw (Aim), the next one throws the bait; then clicks pull, clicks with a weapon shoot
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,6 +14,7 @@ local Shop = ReplicatedStorage:WaitForChild("Shop")
 local Config = require(Shop:WaitForChild("Config"))
 local PetModel = require(Shop:WaitForChild("PetModel"))
 local PetMoves = require(Shop:WaitForChild("PetMoves"))
+local Aim = require(Shop:WaitForChild("Aim"))
 local PullUp = require(Shop:WaitForChild("PullUp"))
 local Fx = require(Shop:WaitForChild("Fx"))
 local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
@@ -551,6 +552,43 @@ end
 -- ------------------------------------------------------------------ clicks and buttons
 
 local bars, hud = nil, nil
+local aim = nil                                           -- { from, target, tool } while the arrow runs, then { place, quality, till } too
+local function stopAim()
+	aim = nil
+end
+local function throw(target)
+	local now = os.clock()
+	if not aim or aim.place or now - aim.from < 0.25 then      -- a double click is not a throw
+		return
+	end
+	aim.place = Aim.at(now - aim.from)
+	aim.quality, aim.till = Aim.quality(aim.place), now + 0.8
+	swing(aim.tool)
+	Play:FireServer("cast", target or aim.target, aim.quality)
+	if aim.quality >= 1 then
+		local hand = handOf(player.Character)
+		if hand then
+			Fx.burst(hand + Vector3.new(0, 1, 0), { Color3.fromRGB(140, 255, 60), Color3.fromRGB(255, 226, 90) }, 14, 14)
+		end
+	end
+end
+local function startAim(tool, target)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local pets = player:FindFirstChild("Pets")
+	if not (root and MapConfig.worldAt(root.Position)) then
+		Kit.toast(T.notHere)
+	elseif pets and #pets:GetChildren() >= Config.PenPlaces then
+		Kit.toast(T.penFull)
+	else
+		aim = { from = os.clock(), target = target, tool = tool }
+		show.quiet()
+	end
+end
+local function checkAim(now, inWorld)                     -- the rope is not in the hands any more, or the bait is thrown
+	if aim and (aim.till and now > aim.till or not aim.till and (aim.tool.Parent ~= player.Character or not inWorld or myLine())) then
+		aim = nil
+	end
+end
 local function tug()                                      -- one click while a pet is on the rope
 	hud.tap()
 	Play:FireServer("tap")
@@ -567,6 +605,8 @@ bars = PullUp.create({ hud = hudGui, models = drawn, show = show, pull = pull })
 hud = require(Shop:WaitForChild("PlayHud")).create(hudGui, {
 	pull = pull,
 	cancel = function() Play:FireServer("cancel") end,
+	throw = function() throw(nil) end,
+	stopAim = stopAim,
 	leave = function() Play:FireServer("off") end,
 	home = function() Play:FireServer("home") end,
 	go = function() Play:FireServer("go") end,
@@ -577,11 +617,13 @@ local windowsGui = gui:WaitForChild("GameWindows")
 local indexWindow = require(Shop:WaitForChild("IndexWindow")).create(windowsGui)
 local petsWindow = require(Shop:WaitForChild("PetsWindow")).create(windowsGui)
 local dailyWindow = nil
+local robuxWindow = require(Shop:WaitForChild("RobuxWindow")).create(windowsGui)
 local side = require(Shop:WaitForChild("SideButtons")).start(hudGui, {
 	shop = function() Play:FireServer("shop") end,
 	index = indexWindow.toggle,
 	pets = petsWindow.toggle,
 	daily = function() dailyWindow.toggle() end,
+	robux = robuxWindow.toggle,
 })
 dailyWindow = require(Shop:WaitForChild("DailyWindow")).create(windowsGui, {
 	button = side.setDaily,
@@ -598,6 +640,7 @@ dailyWindow = require(Shop:WaitForChild("DailyWindow")).create(windowsGui, {
 })
 local StatsPanel = require(Gui:WaitForChild("Components"):WaitForChild("StatsPanel"))
 StatsPanel.setPlus("Strength", function() Play:FireServer("gym") end)
+StatsPanel.setPlus("Money", robuxWindow.open)
 
 local function showRope()                                 -- the rope adds its power to the strength
 	local rope = Config.find(player:GetAttribute("Rope"))
@@ -633,9 +676,10 @@ local function use(tool)
 	local item = Config.find(tool.Name)
 	if item and item.kind == "rope" then
 		local line = myLine()
-		if not line then
-			swing(tool)
-			Play:FireServer("cast", mouse.Hit.Position)
+		if aim and not line then
+			throw(mouse.Hit.Position)
+		elseif not line then
+			startAim(tool, mouse.Hit.Position)
 		elseif line:GetAttribute("State") == "reel" then
 			tug()
 		end
@@ -674,6 +718,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		pull()
 	elseif input.KeyCode == Enum.KeyCode.E and myLine() then
 		tug()
+	elseif input.KeyCode == Enum.KeyCode.E and aim then
+		throw(mouse.Hit.Position)
 	end
 end)
 UserInputService.JumpRequest:Connect(function()
@@ -765,7 +811,7 @@ local function showWorld(here, now)
 		lastWorld, worldSince = here, now
 	end
 	local world = MapConfig.Worlds[here]
-	if world and now - worldSince > 0.4 and now - (titled[here] or -100) > 45 and here <= (player:GetAttribute("World") or 1) and not show.busy() then
+	if world and now - worldSince > 0.4 and now - (titled[here] or -100) > 45 and here <= (player:GetAttribute("World") or 1) and not aim and not show.busy() then
 		show.worldTitle(world)
 	end
 	if world and now - worldSince > 0.4 then
@@ -789,15 +835,16 @@ local function showHud(now)
 			state = state, pet = part:GetAttribute("Pet"), bait = part:GetAttribute("Bait"), guests = part:GetAttribute("Guests") or 0,
 			length = part:GetAttribute("Length") or 0, max = part:GetAttribute("Max") or 1, jerk = part:GetAttribute("Jerk") == true, waited = now - waitedFrom,
 			id = part, tension = part:GetAttribute("Tension") or Config.Tug.start, low = part:GetAttribute("Low") or 0.4, high = part:GetAttribute("High") or 0.7,
-			strain = part:GetAttribute("Strain") or 0, mood = part:GetAttribute("Mood") or "good",
+			luck = part:GetAttribute("Luck") or 1, strain = part:GetAttribute("Strain") or 0, mood = part:GetAttribute("Mood") or "good",
 		}
 	end
 	local here = root and math.floor(root.Position.Z / MapConfig.WORLD_LEN) + 1 or 0
 	showWorld(here, now)
+	checkAim(now, MapConfig.Worlds[here] ~= nil)
 	hud.show({
 		place = root and root.Position.Z > 0 and "world" or "base", here = here, strength = player:GetAttribute("Strength") or 0,
 		world = player:GetAttribute("World") or 1, quest = player:GetAttribute("Quest") or 0, training = player:GetAttribute("Training"),
-		rope = tool ~= nil and tool.Name == player:GetAttribute("Rope"), line = line,
+		rope = tool ~= nil and tool.Name == player:GetAttribute("Rope"), line = line, aim = aim, now = now,
 	})
 end
 

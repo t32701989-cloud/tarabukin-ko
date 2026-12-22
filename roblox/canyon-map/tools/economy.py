@@ -21,7 +21,7 @@ local function j(v)
   elseif v == math.huge then return "1e300" end
   return tostring(v)
 end
-print(j({ goods = C.Goods, bars = C.Bars, tug = C.Tug, daily = C.Daily, pets = C.Pets, rarity = C.Rarity, quests = C.Quests, catch = C.Catch, money = C.StartMoney,
+print(j({ goods = C.Goods, bars = C.Bars, tug = C.Tug, aim = C.Aim, daily = C.Daily, pets = C.Pets, rarity = C.Rarity, quests = C.Quests, catch = C.Catch, money = C.StartMoney,
   places = C.PenPlaces, life = C.PetLife, count = C.PetsInGlade * 3, energy = C.MinEnergy, starter = C.Starter, share = C.SellShare }))
 """
 
@@ -40,6 +40,7 @@ def config(luau):
 
 CLICKS, WALK, TRIP = 3.0, 7.0, 45.0            # clicks a second; seconds to the next pet; to the spawn and back with shopping
 GREEN = 0.85                                   # part of the time in the green zone
+THROW = 0.75                                   # how good an average throw is, see game/Aim.lua
 HELD, SKILL = (1.0, 0.98, 0.95, 0.7), (0.05, 0.15, 0.7, 2.0)      # chance to hold a pet of every rarity at ratio 1.5 and how it falls
 
 
@@ -94,8 +95,9 @@ class Player:
         energy, seconds = self.energy(pet)
         self.wait(WALK + seconds)
         ratio, tug = self.pull() / (pet["power"] * energy), self.c["tug"]
-        bite = min(0.95, self.c["rarity"][pet["rarity"] - 1]["bite"] * bait["luck"] ** 0.5 * bait["power"] / 24)
-        self.wait(min(c["waitBite"], 1.5 + self.rng.expovariate(bite)))
+        bite = min(0.95, self.c["rarity"][pet["rarity"] - 1]["bite"] * bait["luck"] ** 0.5 * bait["power"] / 24
+                   * (1 + (self.c["aim"]["luck"] - 1) * THROW ** 2 if pet["rarity"] > 1 else 1))
+        self.wait(min(c["waitBite"], 2.8 + self.rng.expovariate(bite)))
         calm, jerk = sum(c["calm"]) / 2, sum(c["jerkTime"]) / 2
         speed = tug["reel"] * min(ratio, tug["maxRatio"]) ** 0.6 * GREEN * (calm + 0.3 * jerk) / (calm + jerk)
         if ratio < c["weak"] or self.rng.random() < 1 - min(1.0, HELD[pet["rarity"] - 1] * min(1.0, ratio / 1.5) ** SKILL[pet["rarity"] - 1]):

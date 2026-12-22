@@ -198,7 +198,7 @@ def main():
     for f in ("Decorations", "Pens", "Shops", "Leaderboards", "Gym"):
         for m in folders[f].children:
             kinds.setdefault(m.name if m.name.startswith("Bar") else m.name.rstrip("0123456789"), m)
-    for name, node in list(kinds.items()) + [("Terrain+Spawn", None)]:
+    for name, node in list(kinds.items()) + [("Terrain+Spawn", None), ("UpdateStand", folders["UpdateStand"])]:
         got = flicker(iter_parts(node) if node else sum((iter_parts(folders[f]) for f in ("Terrain", "Spawn")), []))
         if sum(got.values()) > 4:                                  # single points on hidden edges do not count
             errs.append("%s flickers: %s" % (name, sorted(got.items(), key=lambda k: -k[1])[:4]))

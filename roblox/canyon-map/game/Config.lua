@@ -154,6 +154,39 @@ Config.Catch = {
 	tapWait = 0.09,
 }
 
+-- the scale before a throw, see Aim
+Config.Aim = {
+	period = 1.8,                -- seconds for the way of the arrow there and back
+	perfect = 0.07,              -- half of the green middle, the whole scale is 1
+	luck = 2.5,                  -- rare pets bite so many times more often after a perfect throw
+	reach = 0.3,                 -- and the bait is noticed from so much farther away
+	words = {
+		{ from = 0.999, text = "ИДЕАЛЬНЫЙ БРОСОК!", color = Color3.fromRGB(140, 255, 60) },
+		{ from = 0.7, text = "Отличный бросок!", color = Color3.fromRGB(255, 222, 60) },
+		{ from = 0.35, text = "Неплохой бросок", color = Color3.fromRGB(255, 170, 60) },
+		{ from = 0, text = "Слабый бросок", color = Color3.fromRGB(255, 104, 88) },
+	},
+}
+
+-- the shop for Robux. ONLY A PICTURE for now: a button shows the text robuxSoon, nothing is charged and nothing is given.
+-- kind: pass = works for ever, weapon = one of Config.Goods.weapon, money = a pack of money
+Config.Robux = {
+	{ kind = "pass", name = "x2 денег", note = "Навсегда", icon = "cash", price = 199, hit = true },
+	{ kind = "pass", name = "x2 улов", note = "Чаще редкие", icon = "clover", price = 249, hit = true },
+	{ kind = "weapon", name = "Снежкомёт", price = 79 },
+	{ kind = "weapon", name = "Плазменный бластер", price = 149 },
+	{ kind = "weapon", name = "Драконья пушка", price = 399 },
+	{ kind = "money", money = 5000, price = 25 },
+	{ kind = "money", money = 50000, price = 49 },
+	{ kind = "money", money = 500000, price = 99 },
+	{ kind = "money", money = 5000000, price = 199 },
+	{ kind = "money", money = 50000000, price = 399 },
+}
+
+-- the stand on the spawn. date = nil shows 00:00:00. To start the clock write the time of the update in UTC (Moscow minus 3
+-- hours): date = { year = 2027, month = 1, day = 15, hour = 15, min = 0 }
+Config.Update = { title = "ОБНОВЛЕНИЕ ЧЕРЕЗ", hint = "Следи за временем!", date = nil }
+
 -- the scale of the rope, see Tug: 0 = it hangs, 1 = it is about to break
 Config.Tug = {
 	start = 0.45,
@@ -229,12 +262,27 @@ Config.Text = {
 	tugHigh = "Стой! Трос рвётся!",
 	tugWorn = "Трос: %d%%",
 	cancel = "Смотать трос",
+	aimTitle = "Бросок",
+	aimHint = "Останови стрелку в зелёном!",
+	aimThrow = "БРОСАЙ!", aimDone = "ЛЕТИТ!",
+	aimCancel = "Отмена",
+	aimLuck = "Удача x%s",
+	robuxButton = "Робуксы",
+	robuxTitle = "Магазин за Робуксы",
+	robuxHint = "Усиления, оружие и деньги",
+	robuxSoon = "Покупки за Робуксы скоро откроются!",
+	robuxHit = "ХИТ",
+	robuxWeapon = "Сила %s",
+	robuxMoney = "Деньги",
+	boost = "x2 ДЕНЕГ",
+	boostOff = "ВЫКЛ",
+	updateDays = "%d д %02d:%02d:%02d",
 	waiting = "Приманка брошена. Ждём, кто клюнет…",
 	running = "К приманке бегут: %d",
 	nobody = "Рядом нет питомцев. Брось ближе к ним",
 	hooked = "Клюнул! Держи стрелку в зелёном!",
 	hintCast = "Возьми трос и нажми на поляну",
-	hintThrow = "Нажми, куда бросить приманку",
+	hintThrow = "Нажми на поляну, чтобы бросить",
 	tooStrong = "Трос порвался! %s сильнее: %s против %s",
 	snapped = "Трос лопнул! Не жми, когда стрелка в красном",
 	escaped = "%s сорвался и убежал",

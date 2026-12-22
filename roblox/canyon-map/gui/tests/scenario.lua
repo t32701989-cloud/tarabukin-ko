@@ -497,7 +497,7 @@ local PLACES = {
 local Shop, Config, Data
 local function shopStart(w, h, touch, money, tools, z)
 	Shop = M.create("Folder", "Shop", ReplicatedStorage)
-	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "DailyWindow" }) do module(Shop, name, SOURCES["shop/" .. name]) end
+	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "DailyWindow", "RobuxWindow" }) do module(Shop, name, SOURCES["shop/" .. name]) end
 	Config = require(Shop.Config)
 	if TWEAK then TWEAK() end
 	local items = M.create("Folder", "Items", Shop)
@@ -524,6 +524,8 @@ local function shopStart(w, h, touch, money, tools, z)
 		M.create("TextLabel", "Label", M.create("SurfaceGui", "Text", part("Board", M.create("Model", "Sign", pen), 0, 0, 0)))
 	end
 	part("SpawnLocation", M.create("Folder", "Spawn", place), 0, 0.2, -168)
+	local stand = M.create("Model", "Stand", M.create("Folder", "UpdateStand", place))
+	for _, name in ipairs({ "Title", "Time", "Sub" }) do M.create("TextLabel", "Label", M.create("SurfaceGui", "Text", part(name, stand, -31, 11, -120))) end
 	local zones = M.create("Folder", "CatchZones", map)       -- the same names as in tools/zones.py
 	for i, world in ipairs(MapConfig.Worlds) do
 		local f = M.create("Folder", string.format("World%02d", i), zones)
@@ -880,7 +882,11 @@ local function line() return workspace.CanyonPlay.Lines:FindFirstChild("Line") e
 local function castAt(p)
 	moveTo(math.clamp(p.X + 12, -40, 40), p.Z - 12) M.step(0.1)
 	M.mouse.Hit = CFrame.new(p)
-	M.player.Character:FindFirstChildOfClass("Tool").Activated:Fire()
+	local tool = M.player.Character:FindFirstChildOfClass("Tool")
+	tool.Activated:Fire()                                  -- the scale of the throw
+	if line() then return end
+	M.step(AIM or 0.45)                                    -- the arrow is in the middle after a quarter of its period
+	tool.Activated:Fire()
 	M.step(0.3)
 end
 local function takeRope()
@@ -905,6 +911,89 @@ local function pullWell(l)
 	if mode() ~= "reel" then return end
 	local middle = (l:GetAttribute("Low") + l:GetAttribute("High")) / 2
 	if l:GetAttribute("Tension") < middle and not l:GetAttribute("Jerk") then Shop.Play:FireServer("tap") end
+end
+
+-- the scale before the throw: the better the arrow is stopped, the more luck
+function SCENARIO.play_aim()
+	shopStart(1280, 720, false, 0, { GUN }, 60)
+	local Aim = require(Shop.Aim)
+	eq(Aim.at(0), 0, "from the left") eq(Aim.at(0.9), 1, "to the right") ok(math.abs(Aim.at(1.35) - 0.5) < 1e-6 and math.abs(Aim.at(180.45) - 0.5) < 1e-6, "and back")
+	eq(Aim.quality(0.5), 1, "the middle") eq(Aim.quality(0.56), 1, "all green is perfect") eq(Aim.quality(0), 0, "the edge") ok(Aim.quality(0.65) > Aim.quality(0.8) and Aim.quality(0.35) == Aim.quality(0.65), "less and less")
+	eq(Aim.luck(1), 2.5, "best luck") eq(Aim.luck(0), 1, "a bad throw is not punished") for _, bad in ipairs({ 0 / 0, "1", {}, -5 }) do eq(Aim.clean(bad), 0, "broken number") end eq(Aim.clean(nil), 0, "no number") eq(Aim.clean(math.huge), 1, "not more than 1")
+	takeRope()
+	local tool, w = M.player.Character:FindFirstChildOfClass("Tool"), nearestWild(20, 230)
+	moveTo(math.clamp(w.Position.X + 12, -40, 40), w.Position.Z - 12) M.mouse.Hit = CFrame.new(w.Position) M.step(0.2)
+	local bar = panel().Panel.Aim
+	eq(bar.Visible, false, "no scale yet")
+	tool.Activated:Fire() M.step(0.15) eq(mode(), "aim", "the scale") eq(bar.Visible, true, "is seen") eq(line(), nil, "nothing is thrown yet") eq(panel().Panel.Tug.Visible, false, "the other scale is not") eq(text(bigButton().Face.Label), "БРОСАЙ!", "button") eq(text(panel().Panel.Note), Config.Text.aimHint, "hint")
+	local a = bar.Arrow.Position.X.Scale tool.Activated:Fire() M.step(0.1) eq(line(), nil, "a double click does not throw") ok(bar.Arrow.Position.X.Scale > a, "the arrow runs")
+	shot("pc_play_aim", "Шкала броска")
+	M.click(panel().Panel.Small.Button) M.step(0.2) eq(mode(), "world", "put away") eq(line(), nil, "no throw")
+	-- a perfect throw with the button
+	tool.Activated:Fire() M.step(0.45) M.click(bigButton()) M.step(0.2)
+	ok(line() ~= nil, "thrown") eq(line():GetAttribute("Luck"), 2.5, "luck of the server") eq(mode(), "aim", "the result stays for a moment") eq(text(panel().Panel.Note), "ИДЕАЛЬНЫЙ БРОСОК!", "the word") eq(text(panel().Panel.Value), "Удача x2.5", "how much")
+	shot("pc_play_aim_perfect", "Идеальный бросок")
+	M.step(1) eq(mode(), line() and line():GetAttribute("State") or "world", "then the panel goes on") if mode() == "wait" then eq(text(panel().Panel.Title), "Удача x2.5", "luck of this throw") end
+	Shop.Play:FireServer("cancel") M.step(0.6)
+	-- a bad throw
+	AIM = 0.88 castAt(w.Position) ok(line() ~= nil and line():GetAttribute("Luck") < 1.1, "no luck at the edge") eq(text(panel().Panel.Note), "Слабый бросок", "the word 2") shot("pc_play_aim_bad", "Слабый бросок") AIM = nil
+	M.step(1) Shop.Play:FireServer("cancel") M.step(0.6)
+	-- the rope is put away while the arrow runs
+	tool.Activated:Fire() M.step(0.2) eq(mode(), "aim", "again") M.player.Character.Humanoid:UnequipTools() M.step(0.3) eq(mode(), "world", "no rope, no scale")
+	takeRope() tool = M.player.Character:FindFirstChildOfClass("Tool") tool.Activated:Fire() M.step(0.2) eq(mode(), "aim", "once more") Shop.Play:FireServer("home") M.step(0.5) eq(mode(), "base", "not at home") M.player.Character.Humanoid:UnequipTools()
+	-- not at the spawn, and not with a full pen
+	takeRope() moveTo(0, -100) M.step(0.2) tool = M.player.Character:FindFirstChildOfClass("Tool") tool.Activated:Fire() M.step(0.2) eq(mode(), "base", "no scale at the spawn") eq(toast(), Config.Text.notHere, "reason")
+	-- messages by hand
+	moveTo(0, 50) M.step(0.6) for _, q in ipairs({ 99, 0 / 0, "x", {} }) do Shop.Play:FireServer("cast", Vector3.new(0, 0, 54), q) M.step(0.6) ok(line() ~= nil and line():GetAttribute("Luck") <= 2.5, "limited") Shop.Play:FireServer("cancel") M.step(0.6) end
+	-- a client of the older version sends no number
+	Shop.Play:FireServer("cast", Vector3.new(0, 0, 54)) M.step(0.3) eq(line():GetAttribute("Luck"), 1, "without a number")
+end
+
+-- rare pets really bite more often after a good throw
+function SCENARIO.play_luck()
+	shopStart(1280, 720, false, 0, { GUN }, 60)
+	M.player:SetAttribute("Strength", 1e6)
+	local Play, share = Shop.Play, {}
+	takeRope()
+	for _, q in ipairs({ 0, 1 }) do
+		local rare, all = 0, 0
+		for i = 1, 110 do
+			local at = Vector3.new(0, 0, ({ 54, 124, 196 })[i % 3 + 1])
+			moveTo(0, at.Z - 12) Play:FireServer("cast", at, q)
+			for _ = 1, 60 do
+				M.step(0.5) local l = line()
+				if not l then break end
+				if l:GetAttribute("State") == "reel" then all += 1 rare += Config.Pets[l:GetAttribute("Pet")].rarity > 1 and 1 or 0 break end
+			end
+			Play:FireServer("cancel") M.step(1)
+		end
+		share[q] = rare / math.max(1, all)
+	end
+	print(string.format("BALANCE rare share: bad throw %.2f, perfect throw %.2f", share[0], share[1])) ok(share[1] > share[0] + 0.05, "a perfect throw is better: " .. share[0] .. " " .. share[1])
+end
+
+-- the shop for Robux is only a picture; the stand with the time of the update
+function SCENARIO.robux()
+	shopStart(1280, 720, false, 1000, { GUN })
+	local grid = win("Robux").Panel.Body.Grid
+	eq(#Config.Robux, 10, "ten offers") for i, o in ipairs(Config.Robux) do ok(o.price > 0 and grid:FindFirstChild("Offer" .. i) ~= nil, "card " .. i) if o.kind == "weapon" then ok(Config.weapons[o.name] ~= nil and #grid["Offer" .. i].Face.Picture:GetChildren() > 0, "weapon " .. o.name) end end
+	shot("pc_shop_robuxhud", "Кнопка Робуксы и x2 денег")
+	M.click(hud().Side.Robux.Button) M.step(0.4) eq(win("Robux").Visible, true, "opens") shot("pc_shop_robux", "Магазин за Робуксы")
+	local gear = M.player:GetAttribute("Gear")
+	for i = 1, 10 do M.click(grid["Offer" .. i].Face.Buy.Button) M.step(0.2) eq(toast(), Config.Text.robuxSoon, "message") end
+	ok(money() >= 1000 and money() < 1010, "nothing is given " .. money()) eq(M.player:GetAttribute("Gear"), gear, "no weapons")
+	shot("pc_shop_robuxsoon", "Покупка пока не работает")
+	M.click(win("Robux").Panel.Header.Close.Button) M.step(0.4)
+	eq(hud().Boost.Visible, true, "plate x2") M.click(hud().Boost) M.step(0.4) eq(win("Robux").Visible, true, "opens from the plate") M.click(win("Robux").Panel.Header.Close.Button) M.step(0.4)
+	M.click(hud().Stats.Money.IconBox.Plus) M.step(0.4) eq(win("Robux").Visible, true, "opens from the plus") M.click(win("Robux").Panel.Header.Close.Button) M.step(0.4)
+	-- the stand
+	local stand = map["00_FarmSpawn"].UpdateStand.Stand
+	local function says(name) return text(stand[name].Text.Label) end
+	eq(says("Time"), "00:00:00", "no date yet") eq(says("Title"), "ОБНОВЛЕНИЕ ЧЕРЕЗ", "title") eq(says("Sub"), Config.Update.hint, "hint")
+	local d = os.date("!*t", os.time() + 2 * 86400 + 3 * 3600 + 4 * 60 + 30) Config.Update.date = { year = d.year, month = d.month, day = d.day, hour = d.hour, min = d.min, sec = d.sec } M.step(1.2)
+	ok(string.match(says("Time"), "^2 д 03:04:%d%d$") ~= nil, "days: " .. says("Time"))
+	d = os.date("!*t", os.time() + 3661) Config.Update.date = { year = d.year, month = d.month, day = d.day, hour = d.hour, min = d.min, sec = d.sec } M.step(1.2) ok(string.match(says("Time"), "^01:0[01]:%d%d$") ~= nil, "hours: " .. says("Time"))
+	Config.Update.date = { year = 2020, month = 1, day = 1, hour = 0 } M.step(1.2) eq(says("Time"), "00:00:00", "the time is over")
 end
 
 -- the scale of the rope: clicking all the time breaks the rope, no clicks at all lets the pet run away
@@ -963,7 +1052,7 @@ function SCENARIO.play_catch()
 	shot("pc_play_world", "В мире каньона")
 	M.player:SetAttribute("Strength", 20)
 	local w = nearestWild(20, 230)
-	castAt(w.Position)
+	castAt(w.Position) M.step(0.7)
 	eq(mode(), "wait", "the bait is thrown") ok(line() ~= nil, "a rope is there") eq(line():GetAttribute("Bait"), "Хлебная корочка", "bait")
 	shot("pc_play_wait", "Приманка брошена")
 	castAt(w.Position) eq(#workspace.CanyonPlay.Lines:GetChildren(), 1, "only one rope")
@@ -982,7 +1071,7 @@ function SCENARIO.play_catch()
 			pullWell(l) M.step(0.15)
 			if line() == l and not SHOTS_REEL then
 				local mood = l:GetAttribute("Jerk") and "jerk" or l:GetAttribute("Mood")
-				if i > 14 and not shots[mood] then shots[mood] = true shot("pc_play_reel_" .. mood, "Шкала: " .. mood) end
+				if i > 3 and not shots[mood] then shots[mood] = true shot("pc_play_reel_" .. mood, "Шкала: " .. mood) end
 			end
 			if i == 24 and line() == l and pet.power <= 25 then ok(l:GetAttribute("Length") < first, "the rope gets shorter little by little") ok(l:GetAttribute("Length") > first * 0.3, "but not at once") end
 		end
@@ -1148,7 +1237,7 @@ function SCENARIO.play_quest()
 	-- into the closed world past the barrier
 	moveTo(0, 262) M.step(0.4) ok(root().Z < 240, "sent back: " .. root().Z) ok(string.find(toast(), "Мир 2 закрыт", 1, true), toast())
 	moveTo(0, 1000) M.step(0.4) ok(root().Z < 240, "sent back from far away")
-	takeRope() moveTo(0, 225) M.step(0.6) M.mouse.Hit = CFrame.new(0, -2, 250) M.player.Character:FindFirstChildOfClass("Tool").Activated:Fire() M.step(0.3)
+	takeRope() moveTo(0, 225) M.step(0.6) M.mouse.Hit = CFrame.new(0, -2, 250) for _ = 1, 2 do M.player.Character:FindFirstChildOfClass("Tool").Activated:Fire() M.step(0.4) end
 	eq(line(), nil, "no throwing over the barrier") ok(string.find(toast(), "Мир 2 закрыт", 1, true), toast())
 	-- six pets
 	ok(M.playerGui:FindFirstChild("Album1") == nil, "a far board is removed") moveTo(0, 60) M.step(0.6) album = M.playerGui.Album1
@@ -1322,8 +1411,17 @@ local function shopTour(name, w, h)
 	M.click(hud().Side.Index.Button) shot(name .. "_play_index", "Индекс") M.click(win("Index").Panel.Header.Close.Button)
 	for _, p in ipairs(M.player.Pets:GetChildren()) do p:Destroy() end
 	M.step(1) M.click(hud().Side.Shop.Button) M.step(0.5) eq(M.player.Character.HumanoidRootPart.Position.Z, -94, name .. ": to the stalls by finger")
-	-- daily rewards
+	-- the shop for Robux
 	go("none") M.step(0.4)
+	eq(hud().Side.Robux.Visible, false, name .. ": the big one is only for computers") M.click(hud().Right.Robux.Button) M.step(0.4) eq(win("Robux").Visible, true, name .. ": Robux by finger") shot(name .. "_robux", "Магазин за Робуксы")
+	do
+		local g3 = win("Robux").Panel.Body.Grid
+		g3.CanvasPosition = Vector2.new(0, 10000)
+		local a3, b3 = M.box(g3), M.box(g3.Offer10)
+		ok(b3.y + b3.h <= a3.y + a3.h + 1 and b3.x + b3.w <= a3.x + a3.w and b3.x >= a3.x, name .. ": the last offer is reachable")
+		M.click(win("Robux").Panel.Header.Close.Button) M.step(0.4) eq(hud().Boost.Visible, false, name .. ": no plate on a touch screen")
+	end
+	-- daily rewards
 	local from = M.player:GetAttribute("DailyFrom") M.serverTime += 26 * 60 M.step(1) ok(hud().Right.Daily.Alert.Visible, name .. ": mark on the gift") shot(name .. "_daily_ready", "Награда готова")
 	M.click(hud().Right.Daily.Button) M.step(0.4) eq(win("Daily").Visible, true, name .. ": rewards by finger") shot(name .. "_daily", "Ежедневные награды")
 	do
@@ -1343,7 +1441,8 @@ local function shopTour(name, w, h)
 	M.player:SetAttribute("Strength", 30)
 	moveTo(0, 60) M.step(0.4) takeRope()
 	shot(name .. "_play_world", "В мире каньона")
-	castAt(nearestWild(14, 230).Position) M.step(0.3) shot(name .. "_play_wait", "Приманка брошена")
+	M.player.Character:FindFirstChildOfClass("Tool").Activated:Fire() M.step(0.3) eq(mode(), "aim", name .. ": the scale of the throw") shot(name .. "_play_aim", "Шкала броска") M.click(panel().Panel.Small.Button) M.step(0.2)
+	castAt(nearestWild(14, 230).Position) M.step(1) shot(name .. "_play_wait", "Приманка брошена")
 	Shop.Play:FireServer("cancel") M.step(0.6)
 	local l = untilHooked(14, 232)
 	if l then for _ = 1, 7 do if line() == l then pullWell(l) M.step(0.15) end end shot(name .. "_play_reel", "Питомец клюнул") end

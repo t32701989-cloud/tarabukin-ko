@@ -13,13 +13,14 @@ import build
 import farm
 import gear
 import rbx
+import terrain
 import weapons
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GUI = os.path.join(ROOT, "gui")
 GAME = os.path.join(ROOT, "game")
-MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "DailyWindow")
+MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "DailyWindow", "RobuxWindow")
 
 # one line for the Command Bar after "Insert from File" of GameGui.rbxmx
 INSTALL = (
@@ -42,22 +43,27 @@ INSTALL_SPAWN = (
     'for _, p in map.StripCaps:GetChildren() do if p:IsA("BasePart") and p.Position.Z < 10 then p:Destroy() end end '
     'for _, name in {"Spawn", "00_FarmSpawn", "CatchZones"} do local old = map:FindFirstChild(name) if old then old:Destroy() end end '
     'for _, p in box.StartWall:GetChildren() do p.Parent = map.StripCaps end farm.Parent = map box.CatchZones.Parent = map box.StartWall:Destroy() '
-    # an older map went down 2 studs at every world: its floor, gates and edges of the path come up to one level
+    # an older map was flat or went down: its floors, gates and edges of the path move to the new heights, the earth of the walls
+    # and under the floor gets longer or shorter
     'local cfg = game:GetService("ReplicatedStorage"):FindFirstChild("MapConfig") '
-    'if cfg then cfg.Source = string.gsub(cfg.Source, "(folder = .([%%w_]+).-floorY = )([%%-%%d%%.]+)", function(head, folder, y) '
-    'local world = map:FindFirstChild(folder) y = tonumber(y) '
-    'if world and y ~= 0 then for _, group in world:GetChildren() do for _, item in group:GetChildren() do '
+    'if cfg then cfg.Source = string.gsub(cfg.Source, "(folder = .(%%d+)([%%w_]+).-floorY = )([%%-%%d%%.]+)", function(head, id, folder, y) '
+    'local world = map:FindFirstChild(id .. folder) local new = %g + %g * (tonumber(id) - 1) y = tonumber(y) - new '
+    'if world then for _, group in world:GetChildren() do for _, item in group:GetChildren() do '
+    'if id == "01" and item.Name == "Gate" then item:Destroy() continue end '
+    'if item.Name == "Bedrock" or string.find(item.Name, "Dirt[LR]$") then local at, size = item.Position, item.Size '
+    'local low, top = at.Y - size.Y / 2, at.Y + size.Y / 2 if item.Name == "Bedrock" then top = new - %g else low = new - %g end '
+    'item.Size = Vector3.new(size.X, top - low, size.Z) item.CFrame = CFrame.new(at.X, (top + low) / 2, at.Z) end '
     'for _, name in {"Pathway", "FieldLine", "Gate", "PathEdge", "FinaleCrown"} do if string.sub(item.Name, 1, #name) == name then '
     'local list = item:GetDescendants() table.insert(list, item) '
     'for _, p in list do if p:IsA("BasePart") then p.CFrame = p.CFrame - Vector3.new(0, y, 0) end end break end end end end end '
-    'return head .. "0" end) end '
+    'return head .. new end) end '
     'for _, name in {"Деревянный меч", "Нож", "Молот"} do local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end '
     'for _, place in box:GetChildren() do '
     'local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) '
     'for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end '
     'if item:IsA("BaseScript") then item.Enabled = true end item.Parent = to end end '
     'box:Destroy() print("Спавн, магазины и игра установлены")'
-) % ", ".join("%g" % v for v in farm.spawn_position())
+) % (", ".join("%g" % v for v in farm.spawn_position()), terrain.FIRST_FLOOR, terrain.FLOOR_STEP, terrain.FLOOR_THICK, terrain.FLOOR_THICK)
 
 
 class Xml:

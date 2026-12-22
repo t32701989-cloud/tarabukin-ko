@@ -83,8 +83,9 @@ def build_deco(w, deco, rng):
     F = floor_y(w)
     z0 = z0_of(w)
     land_s = 1 if w % 2 else -1
-    # gate
-    place(deco, "Gate", th.gate, 0, F, z0 + 6, 0.0, 1.0)
+    # gate; the entrance of world 1 is the big sign of the spawn, a gate there would hide the view into the canyon
+    if w > 1:
+        place(deco, "Gate", th.gate, 0, F, z0 + 6, 0.0, 1.0)
     # pathway edges
     n = 0
     for s in (-1, 1):

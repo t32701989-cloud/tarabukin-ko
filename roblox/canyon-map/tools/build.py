@@ -9,7 +9,7 @@ import random
 import sys
 
 from rbx import Node, write_node, write_place, iter_parts
-from terrain import (BLOCK, WORLD_COUNT, WORLD_LEN, FIELDS, FIELD_LEN, PATH_HALF, LEDGE_X1, EDGE_X, LEDGE_TOP,
+from terrain import (BLOCK, WORLD_COUNT, WORLD_LEN, FIELDS, FIELD_LEN, PATH_HALF, LEDGE_X1, EDGE_X, LEDGE_TOP, FLOOR_STEP,
                      PLATEAU_TOP, STRIP_LEN, floor_y, z0_of, TexRef, build_world, build_caps)
 from themes import WORLDS
 from deco import build_deco
@@ -61,7 +61,7 @@ MapConfig.EDGE_X = %g           -- outer plateau ends at the map edge
 MapConfig.LEDGE_TOP = %g
 MapConfig.PLATEAU_TOP = %g
 MapConfig.STRIP_LEN = %d
-MapConfig.FLOOR_STEP = 0         -- the pathway floor is flat from the first world to the last one
+MapConfig.FLOOR_STEP = %g         -- every next world is so much higher; a slope goes down from the spawn (y = 0) to world 1
 -- players walk toward +Z; world 1 starts at z = 0
 
 MapConfig.Worlds = {
@@ -101,7 +101,7 @@ function MapConfig.onPathway(p)
 end
 
 return MapConfig
-""" % (BLOCK, WORLD_COUNT, WORLD_LEN, FIELDS, FIELD_LEN, PATH_HALF, LEDGE_X1, EDGE_X, LEDGE_TOP, PLATEAU_TOP, STRIP_LEN,
+""" % (BLOCK, WORLD_COUNT, WORLD_LEN, FIELDS, FIELD_LEN, PATH_HALF, LEDGE_X1, EDGE_X, LEDGE_TOP, PLATEAU_TOP, STRIP_LEN, FLOOR_STEP,
        "\n".join(worlds), lua_textures(ids))
 
 

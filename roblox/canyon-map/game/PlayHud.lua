@@ -1,6 +1,7 @@
 -- PlayHud: one panel for the game itself. It shows what happens now:
 --   base   the quest of the last open world and the way there  train  the pull-up bar (its round button is in PullUp)
 --   world  the quest and a hint how to throw                   wait   the bait is thrown
+--   aim    the scale before the throw (Aim): stop the arrow in the green middle
 --   reel   a pet is on the rope: the scale of the rope (Tug) with an arrow that has to stay in the green zone, under it how
 --          far the pet is, and the big button
 -- On a computer it stands above the equipment bar, on a phone at the top. There is no background: letters with an
@@ -17,6 +18,8 @@ local ItemStyle = require(Gui:WaitForChild("Components"):WaitForChild("ItemStyle
 local Layout = require(Gui:WaitForChild("Controllers"):WaitForChild("Layout"))
 local SettingsStore = require(Gui.Controllers:WaitForChild("SettingsStore"))
 
+local Aim = require(script.Parent:WaitForChild("Aim"))
+
 local T = Config.Text
 local C, P = Look.Colors, Look.Paint
 local short = NumberFormat.short
@@ -30,7 +33,7 @@ end
 
 local PlayHud = {}
 
--- on: pull(), cancel(), leave(), home(), go()
+-- on: pull(), cancel(), leave(), home(), go(), throw(), stopAim()
 function PlayHud.create(gui, on)
 	local holder = Kit.make("Frame", { Name = "Play", BackgroundTransparency = 1 }, gui)
 	local panel = Kit.make("Frame", { Name = "Panel", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, holder)
@@ -65,6 +68,18 @@ function PlayHud.create(gui, on)
 	local arrow = Kit.make("Frame", { Name = "Arrow", BackgroundColor3 = C.Ink, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(16, 46), ZIndex = 4 }, tug)
 	Kit.corner(arrow, 5)
 	Kit.corner(Kit.make("Frame", { Name = "Face", BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ZIndex = 5 }, arrow), 2)
+	-- the scale before a throw: the better place, the greener
+	local aimBar = Kit.box(panel, { Name = "Aim", BackgroundColor3 = Color3.fromRGB(226, 52, 48), BackgroundTransparency = 0, Position = UDim2.fromOffset(4, 34), Size = UDim2.new(1, -8, 0, 34) }, 4, 7)
+	for i, z in ipairs({ { "Weak", 0.37, P.Orange }, { "Fine", 0.2, P.Yellow }, { "Perfect", Config.Aim.perfect, P.Green } }) do
+		local part = Kit.make("Frame", {
+			Name = z[1], BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromScale(z[2] * 2, 1), ZIndex = i,
+		}, aimBar)
+		Kit.gradient(part, Kit.paint(z[3]))
+	end
+	local aimArrow = Kit.make("Frame", { Name = "Arrow", BackgroundColor3 = C.Ink, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(16, 52), ZIndex = 5 }, aimBar)
+	Kit.corner(aimArrow, 5)
+	Kit.corner(Kit.make("Frame", { Name = "Face", BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ZIndex = 6 }, aimArrow), 2)
+	local aimed = nil                                      -- what the arrow shows now
 	-- how far the pet is: it goes along this line to the player
 	local way = Kit.box(panel, { Name = "Way", Position = UDim2.fromOffset(4, 76), Size = UDim2.new(1, -8, 0, 12) }, 3, 5)
 	local wayFill = Kit.make("Frame", { Name = "Fill", BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(0, 1) }, way)
@@ -97,7 +112,7 @@ function PlayHud.create(gui, on)
 	local mode, bigStop = nil, nil
 
 	-- which rows are seen; the height follows them. kind: "bar" title, value, bar, note, two buttons
-	-- "quest" the same bar with a number in it and one button at the side; "text" a title, a note and one button; "tug" the scale
+	-- "quest" the same bar with a number in it and one button at the side; "text" a title, a note and one button; "tug" the scale of the rope, "aim" the scale of the throw
 	local function rows(name, kind, bigAction, bigText, leaveAction, leaveText)
 		action, smallAction = bigAction, leaveAction
 		small.label.Text = leaveText
@@ -108,9 +123,10 @@ function PlayHud.create(gui, on)
 		holder:SetAttribute("Mode", name)
 		small.setColor(name == "base" and P.Green or name == "world" and P.Orange or P.Red)
 		local slim = width < 300
-		local text, quest, scales = kind == "text", kind == "quest", kind == "tug"
+		local text, quest, aims = kind == "text", kind == "quest", kind == "aim"
+		local scales = kind == "tug" or aims
 		track.Visible = not text and not scales
-		tug.Visible, way.Visible = scales, scales
+		tug.Visible, way.Visible, aimBar.Visible = kind == "tug", kind == "tug", aims
 		value.Visible = scales
 		count.Visible = quest
 		big.holder.Visible = bigAction ~= nil
@@ -130,11 +146,11 @@ function PlayHud.create(gui, on)
 		track.Position = UDim2.fromOffset(from, 28)
 		track.Size = UDim2.new(1, -from - 4 - side, 0, 18)
 		note.TextWrapped = text
-		note.Position = UDim2.fromOffset(from, text and 26 or scales and 94 or 50)
+		note.Position = UDim2.fromOffset(from, text and 26 or aims and 78 or scales and 94 or 50)
 		note.Size = UDim2.new(1, -from - 4 - side, 0, text and not bigAction and 34 or 18)
 		local height
 		if bigAction then
-			local top, w = 118, slim and #leaveText < 16 and 78 or 112
+			local top, w = aims and 102 or 118, slim and #leaveText < 16 and 78 or 112
 			big.holder.Position = UDim2.fromOffset(2, top)
 			big.holder.Size = UDim2.new(1, -12 - w, 0, 50)
 			small.holder.Position = UDim2.new(1, -2, 0, top)
@@ -182,6 +198,12 @@ function PlayHud.create(gui, on)
 		end
 	end
 	function self.step(dt, now)
+		if aimed and aimBar.Visible then
+			local place = aimed.place or Aim.at(now - aimed.from)
+			aimArrow.Position = UDim2.fromScale(0.015 + place * 0.97, 0.5)
+			local pop = aimed.till and math.clamp((aimed.till - now - 0.5) / 0.3, 0, 1) or 0        -- a stopped arrow jumps once
+			aimArrow.Size = UDim2.fromOffset(16 + pop * 6, 52 + pop * 12)
+		end
 		if not (shown and tug.Visible) then
 			return
 		end
@@ -230,10 +252,25 @@ function PlayHud.create(gui, on)
 			return
 		end
 		shown = nil
+		aimed = s.aim
+		if s.aim then
+			rows("aim", "aim", on.throw, T.aimThrow, s.line and on.cancel or on.stopAim, s.line and T.cancel or T.aimCancel)
+			local quality = Aim.quality(s.aim.place or Aim.at(s.now - s.aim.from))
+			big.label.Text = s.aim.place and T.aimDone or T.aimThrow
+			title.Text = T.aimTitle
+			title.TextColor3 = YELLOW
+			value.Text = string.format(T.aimLuck, Aim.luck(quality))
+			if s.aim.place then
+				note.Text, note.TextColor3 = Aim.word(quality)
+			else
+				note.Text, note.TextColor3 = T.aimHint, C.Text
+			end
+			return
+		end
 		note.TextColor3 = C.Text
 		if s.line then
 			rows("wait", "text", nil, nil, on.cancel, T.cancel)
-			title.Text = s.line.bait
+			title.Text = s.line.luck > 1 and string.format(T.aimLuck, s.line.luck) or s.line.bait
 			title.TextColor3 = YELLOW
 			note.Text = s.line.guests > 0 and string.format(T.running, s.line.guests) or s.line.waited > 6 and T.nobody or T.waiting
 			return

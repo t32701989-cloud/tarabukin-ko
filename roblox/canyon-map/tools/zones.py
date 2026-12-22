@@ -5,6 +5,8 @@ CatchZones/World01..15
                 world around, an arch with a sign. Nothing here collides, except the posts of the arch and of the board.
                 The centres and the radius are also in game/Config.lua (Config.Glades): the server keeps the pets there.
   Album         board with the eight pets of the world; the pictures are drawn by game/PlayClient on the part Grid
+  Step          (worlds 2..15) the step up into the world: an earth face, a white line on its edge and an invisible ramp, so that
+                nobody has to jump
   Barrier       (worlds 2..15) stands at the entrance of the world: Pylons stay, Field disappears for a player who has done
                 the quest of the previous world. The text on the part Quest is written by game/PlayClient.
 """
@@ -16,7 +18,7 @@ from farm import INK, disc, floating, sparkles, write
 from kit import M, PI, dk, lt
 from rbx import RX, RY, RZ, T, Node, part
 from spawn_models import GOLD, GOLD_D, cyl
-from terrain import WORLD_COUNT, floor_y, z0_of
+from terrain import FLOOR_STEP, PATH_HALF, WORLD_COUNT, floor_y, z0_of
 from themes import WORLDS
 
 CENTERS = (54, 124, 196)                  # from the start of a world
@@ -253,6 +255,17 @@ def barrier(node, w, look, name):
         m.b((1.0, 3.4, 0.8), (sx * 16, 22.8, -1.0), dk(look[4], 0.2), plain=True)
 
 
+def step(node, w):
+    """the step up between two worlds"""
+    lo, hi, z = floor_y(w - 1), floor_y(w), z0_of(w)
+    s = node.model("Step")
+    dirt = WORLDS[w - 1][4][0]
+    part(s, "Face", (PATH_HALF * 2, FLOOR_STEP - 0.45, 0.3), T(0, (lo + hi - 0.45) / 2, z - 0.15), dirt, collide=False)
+    part(s, "Line", (PATH_HALF * 2, 0.22, 0.8), T(0, hi + 0.11, z + 0.4), (255, 255, 255), collide=False, neon=True)
+    ramp = part(s, "Ramp", (PATH_HALF * 2, FLOOR_STEP, 4), T(0, (lo + hi) / 2, z - 2), (255, 255, 255), transparency=1.0, wedge=True)
+    ramp.props["collide"] = True
+
+
 def build_zones():
     root = Node("Folder", "CatchZones")
     for w in range(1, WORLD_COUNT + 1):
@@ -263,6 +276,7 @@ def build_zones():
             glade(node, w, i, look, theme, rng)
         album(node, w, look, name)
         if w > 1:
+            step(node, w)
             barrier(node, w, look, name)
     return root
 

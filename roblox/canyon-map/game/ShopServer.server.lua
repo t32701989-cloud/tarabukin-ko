@@ -1,4 +1,4 @@
--- ShopServer: buying, choosing and selling at the stalls, daily rewards, and the leader boards. The server owns the prices, the
+-- ShopServer: buying, choosing and selling at the stalls, daily rewards, the leader boards and the stand with the next update. The server owns the prices, the
 -- money and the list of bought things; a client only says what it wants.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -139,6 +139,33 @@ local function fillBoards()
 		end
 	end
 end
+
+-- the stand with the time until the next update, see Config.Update
+local function writeUpdate()
+	local model = place:FindFirstChild("UpdateStand")
+	local stand = model and model:FindFirstChild("Stand")
+	if not stand then
+		return
+	end
+	local left = Config.Update.date and math.max(0, os.time(Config.Update.date) - os.time()) or 0
+	local days, h, m, s = math.floor(left / 86400), math.floor(left / 3600) % 24, math.floor(left / 60) % 60, left % 60
+	local clock = days > 0 and string.format(Config.Text.updateDays, days, h, m, s) or string.format("%02d:%02d:%02d", h, m, s)
+	for name, text in pairs({ Title = Config.Update.title, Time = clock, Sub = Config.Update.hint }) do
+		local board = stand:FindFirstChild(name)
+		local gui = board and board:FindFirstChildOfClass("SurfaceGui")
+		local label = gui and gui:FindFirstChildOfClass("TextLabel")
+		if label and label.Text ~= text then
+			label.Text = text
+		end
+	end
+end
+task.spawn(function()
+	while true do
+		writeUpdate()
+		task.wait(1)
+	end
+end)
+
 task.spawn(function()
 	place:WaitForChild("Leaderboards")
 	while true do

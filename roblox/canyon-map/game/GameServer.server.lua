@@ -1,7 +1,7 @@
 -- GameServer: wild pets, catching with a rope and a bait, weapons, pull-up bars, pens and their income.
 -- The server moves everything as plain numbers: a wild pet is one invisible part with attributes, every client draws
 -- the model itself (PlayClient). Clients only send wishes through the RemoteEvent Play:
---   "cast", position   "tap"   "cancel"   "hit", position   "bar", number   "rep"   "off"   "home"   "go"   "shop"   "gym"
+--   "cast", position, quality of the throw (Aim)   "tap"   "cancel"   "hit", position   "bar", number   "rep"   "off"   "home"   "go"   "shop"   "gym"
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -9,6 +9,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Shop = ReplicatedStorage:WaitForChild("Shop")
 local Config = require(Shop:WaitForChild("Config"))
 local Tug = require(Shop:WaitForChild("Tug"))
+local Aim = require(Shop:WaitForChild("Aim"))
 local Play = Shop:WaitForChild("Play")
 local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
 local Data = require(ServerScriptService:WaitForChild("PlayerData"))
@@ -274,8 +275,8 @@ local function stepWaiting(line, now)
 	for _, w in ipairs(wild) do
 		local rarity = Config.Rarity[w.pet.rarity]
 		if w.world == line.world and w.state == "roam" and not w.line and not line.guests[w] and count < 5
-			and flat(w.position - line.position).Magnitude <= line.bait.power
-			and random:NextNumber() < math.min(0.95, rarity.bite * line.bait.luck * 2) * STEP * 2 then
+			and flat(w.position - line.position).Magnitude <= line.reach
+			and random:NextNumber() < math.min(0.95, rarity.bite * line.bait.luck * 2 * (w.pet.rarity > 1 and line.luck or 1)) * STEP * 2 then
 			line.guests[w] = random:NextNumber(12, 16)       -- its speed
 			w.line = line
 			setState(w, "chase")
@@ -289,7 +290,7 @@ local function stepWaiting(line, now)
 			end
 		elseif w.state == "sniff" then
 			local rarity = Config.Rarity[w.pet.rarity]
-			local chance = math.min(0.95, rarity.bite * math.sqrt(line.bait.luck) * line.bait.power / 24)
+			local chance = math.min(0.95, rarity.bite * math.sqrt(line.bait.luck) * line.bait.power / 24 * (w.pet.rarity > 1 and line.luck or 1))
 			if random:NextNumber() < chance * STEP then
 				hook(line, w)
 				return
@@ -393,7 +394,7 @@ local function heldTool(player)
 	return player.Character and player.Character:FindFirstChildOfClass("Tool")
 end
 
-function wishes.cast(player, state, root, target)
+function wishes.cast(player, state, root, target, quality)
 	local rope = Config.find(player:GetAttribute("Rope"))
 	local bait = Config.find(player:GetAttribute("Bait"))
 	local tool = heldTool(player)
@@ -428,11 +429,13 @@ function wishes.cast(player, state, root, target)
 	part:SetAttribute("Rope", rope.name)
 	part:SetAttribute("Bait", bait.name)
 	part:SetAttribute("Guests", 0)
+	quality = Aim.clean(quality)
+	part:SetAttribute("Luck", Aim.luck(quality))
 	part:SetAttribute("State", "wait")
 	part.Parent = lineFolder
 	lines[player] = {
 		player = player, rope = rope, bait = bait, world = world, position = position, part = part, state = "wait", guests = {}, count = 0,
-		taps = 0, landAt = now + 0.5, endAt = now + CATCH.waitBite,
+		taps = 0, landAt = now + 0.5, endAt = now + CATCH.waitBite, luck = Aim.luck(quality), reach = bait.power * (1 + Config.Aim.reach * quality),
 	}
 end
 
@@ -630,7 +633,7 @@ local function guard(player, root)
 	end
 end
 
-Play.OnServerEvent:Connect(function(player, name, what)
+Play.OnServerEvent:Connect(function(player, name, what, more)
 	local wish = type(name) == "string" and wishes[name]
 	local state = states[player]
 	if not (wish and state and Data.get(player)) then
@@ -643,7 +646,7 @@ Play.OnServerEvent:Connect(function(player, name, what)
 	local root = rootOf(player)
 	if root then
 		state.last[name] = now
-		wish(player, state, root, what)
+		wish(player, state, root, what, more)
 	end
 end)
 
