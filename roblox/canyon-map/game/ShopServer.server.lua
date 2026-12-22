@@ -33,16 +33,13 @@ local actions = {}
 -- buys a thing; a rope or a bait that is already bought is chosen
 function actions.buy(player, session, name)
 	local item = Config.find(name)
-	if not item or item.gift then
+	if not item then
 		return false, "gone"
 	end
 	if not near(player, "buy", item.kind) then
 		return false, "far"
 	end
 	if session.items[name] then
-		if item.kind == "weapon" then
-			return false, "gone"
-		end
 		Data.choose(player, item)
 		return true, "chosen"
 	end
@@ -51,28 +48,8 @@ function actions.buy(player, session, name)
 	end
 	Data.add(player, "Money", -item.price)
 	Data.setItem(player, name, true)
-	if item.kind == "weapon" then
-		Data.giveTools(player)
-	else
-		Data.choose(player, item)
-	end
+	Data.choose(player, item)
 	return true, "bought"
-end
-
-function actions.sellWeapon(player, session, name)
-	local item = Config.find(name)
-	if not item or item.kind ~= "weapon" or item.gift or not session.items[name] then
-		return false, "gone"
-	end
-	if not near(player, "sellWeapon") then
-		return false, "far"
-	end
-	Data.setItem(player, name, false)
-	for _, tool in ipairs(Data.toolsNamed(player, name)) do
-		tool:Destroy()
-	end
-	Data.add(player, "Money", Config.sellPrice(item))
-	return true, Config.sellPrice(item)
 end
 
 function actions.sellPet(player, _, object)

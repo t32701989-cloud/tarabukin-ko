@@ -39,7 +39,9 @@ function Graphics.start()
 			local character = Players.LocalPlayer.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			local world = root and MapConfig.worldAt(root.Position)
-			lastWorld = world and world.id or lastWorld
+			-- ViewWorld is set by the game while the camera is in another world than the player
+			local view = Players.LocalPlayer:GetAttribute("ViewWorld")
+			lastWorld = view or world and world.id or root and 1 or lastWorld
 			for id, f in pairs(folders) do
 				local visible = math.abs(id - lastWorld) <= radius
 				local parent = visible and f.home or nil
@@ -56,6 +58,11 @@ function Graphics.start()
 	SettingsStore.bind("graphics", function(level)
 		radius = Config.Graphics[level].radius
 		task.spawn(apply)
+	end)
+	Players.LocalPlayer:GetAttributeChangedSignal("ViewWorld"):Connect(function()
+		if radius < math.huge then
+			apply()
+		end
 	end)
 	task.spawn(function()
 		while true do

@@ -115,7 +115,7 @@ function SideButtons.start(gui, on)
 		boost.Visible = left.Visible and not small
 		if info.phone then
 			-- between the panel of the game and the jump button
-			right.Position = UDim2.new(1, -edge, 0, info.narrow and info.column + 48 or math.floor(info.height * 0.47 - (SQUARE + LINE) / 2 * info.hud))
+			right.Position = UDim2.new(1, -edge, 0, info.narrow and info.column + 90 or math.floor(info.height * 0.47 - (SQUARE + LINE) / 2 * info.hud))
 		else
 			right.Position = UDim2.new(1, -edge, 0.518, -math.floor((SQUARE + LINE) / 2 * info.hud))
 		end

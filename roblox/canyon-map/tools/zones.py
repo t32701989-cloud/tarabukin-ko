@@ -176,7 +176,8 @@ def glade(node, w, index, look, theme, rng):
             fn = theme.small if (i + (s > 0)) % 2 else theme.edge
             m = M(g, "Plant", T(math.sin(a) * r * s, F, z + math.cos(a) * r) * RY(s * a + PI), 0.62 if fn is theme.edge else 0.8)
             fn(m)
-    arch(g, F, z - RADIUS - 2.2, look, "ПОЛЯНА ЛОВЛИ", "Бросай приманку сюда!")
+    arch(g, F, z - RADIUS - 2.2, look, ("БЛИЖНЯЯ ПОЛЯНА", "СРЕДНЯЯ ПОЛЯНА", "ДАЛЬНЯЯ ПОЛЯНА")[index],
+         ("Обычные питомцы", "Редкие ходят чаще", "Самые редкие питомцы")[index])
     zone = part(g, "Zone", (RADIUS * 2, 1, RADIUS * 2), T(0, F + 0.6, z), (255, 255, 255), transparency=1.0, collide=False)
     spark = disc(g, "Sparkles", 0, F, z, RADIUS - 2, 0.05, edge, 0.999, neon=False)
     sparkles(spark, edge, 9, 3.4)

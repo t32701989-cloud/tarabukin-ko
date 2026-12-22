@@ -1,5 +1,5 @@
--- ItemIcon: picture of a Tool. The Tool's own TextureId wins; otherwise the real model of the Tool is shown in a
--- ViewportFrame, always from the same side and with the same light, so the icon can never differ from the weapon.
+-- ItemIcon: picture of a Tool. The Tool's own TextureId wins, then a drawn picture with the name of the Tool (ItemPictures);
+-- otherwise the real model of the Tool is shown in a ViewportFrame, always from the same side and with the same light.
 -- A Tool without a model gets a simple drawn icon.
 local Root = script.Parent.Parent
 local Kit = require(Root.Kit)
@@ -99,9 +99,16 @@ return function(tool, size, parent)
 			Size = UDim2.fromOffset(size, size),
 		}, parent)
 	end
-	local icon = modelIcon(tool, size, parent)
+	local icon = not Icons.has(tool.Name) and modelIcon(tool, size, parent) or nil
 	if icon then
 		return icon
+	end
+	if Icons.has(tool.Name) then                          -- a little smaller than the box: the outline needs a place
+		local box = Kit.make("Frame", { Name = "Icon", BackgroundTransparency = 1, Size = UDim2.fromOffset(size, size) }, parent)
+		icon = Icons.new(tool.Name, math.floor(size * 0.88), box, nil, math.max(2, size * 0.04))
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Position = UDim2.fromScale(0.5, 0.5)
+		return box
 	end
 	local name = tool:GetAttribute("GuiIcon")
 	if type(name) ~= "string" or not Icons.has(name) then

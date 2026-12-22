@@ -70,20 +70,18 @@ function Data.toolsNamed(player, name)
 	return found
 end
 
--- names of the things of this kind the player has, gifts too
+-- names of the things of this kind the player has
 local function owned(session, kind)
 	local names = {}
-	for _, list in ipairs({ Config.Goods[kind], kind == "weapon" and Config.Gifts or {} }) do
-		for _, item in ipairs(list) do
-			if session.items[item.name] then
-				table.insert(names, item.name)
-			end
+	for _, item in ipairs(Config.Goods[kind]) do
+		if session.items[item.name] then
+			table.insert(names, item.name)
 		end
 	end
 	return names
 end
 
--- every bought weapon and the chosen rope that are not in the backpack or in the hands
+-- the chosen rope, when it is not in the backpack or in the hands
 function Data.giveTools(player)
 	local session = Data.get(player)
 	local backpack = player:FindFirstChildOfClass("Backpack")
@@ -98,13 +96,9 @@ function Data.giveTools(player)
 			end
 		end
 	end
-	local wanted = owned(session, "weapon")
-	table.insert(wanted, rope)
-	for _, name in ipairs(wanted) do
-		local model = Items:FindFirstChild(name)
-		if model and #Data.toolsNamed(player, name) == 0 then
-			model:Clone().Parent = backpack
-		end
+	local model = Items:FindFirstChild(rope)
+	if model and #Data.toolsNamed(player, rope) == 0 then
+		model:Clone().Parent = backpack
 	end
 end
 
@@ -112,7 +106,7 @@ function Data.setItem(player, name, has)
 	local session = sessions[player]
 	session.items[name] = has or nil
 	local names = {}
-	for _, kind in ipairs({ "weapon", "rope", "bait" }) do
+	for _, kind in ipairs({ "rope", "bait" }) do
 		for _, n in ipairs(owned(session, kind)) do
 			table.insert(names, n)
 		end
@@ -164,7 +158,7 @@ function Data.checkDay(player)
 	end
 end
 
--- takes a reward; returns true and { money = number } or { weapon = name }
+-- takes a reward; returns true and { money = number }
 function Data.takeDaily(player, index)
 	Data.checkDay(player)
 	local session = Data.get(player)
@@ -177,11 +171,6 @@ function Data.takeDaily(player, index)
 	end
 	session.daily.taken[index] = true
 	player:SetAttribute("DailyTaken", table.concat(numbers(session.daily.taken, #Config.Daily), "|"))
-	if reward.weapon and not session.items[reward.weapon] then
-		Data.setItem(player, reward.weapon, true)
-		Data.giveTools(player)
-		return true, { weapon = reward.weapon }
-	end
 	local money = Config.dailyMoney(index, player:GetAttribute("World") or 1)
 	Data.add(player, "Money", money)
 	return true, { money = money }
@@ -290,7 +279,7 @@ local function load(player)
 		for _, name in ipairs(list) do
 			if Config.find(name) then
 				Data.setItem(player, name, true)
-			elseif Config.Removed[name] then                    -- a knife of an older version: the money comes back
+			elseif Config.Removed[name] then                    -- a weapon of an older version: the money comes back, and the next save does not know it
 				Data.add(player, "Money", Config.Removed[name])
 			end
 		end
@@ -361,7 +350,7 @@ local function save(player, session)
 		end
 	end
 	local data = {
-		money = Data.stat(player, "Money"), strength = Data.stat(player, "Strength"), knives = owned(session, "weapon"),
+		money = Data.stat(player, "Money"), strength = Data.stat(player, "Strength"),
 		gear = gear, rope = player:GetAttribute("Rope"), bait = player:GetAttribute("Bait"), pets = pets,
 		world = player:GetAttribute("World"), quest = player:GetAttribute("Quest"), album = string.split(player:GetAttribute("Album") or "", "|"),
 		bars = numbers(session.bars, #Config.Bars),

@@ -34,7 +34,7 @@ local function measure()
 	return {
 		hud = hud,
 		-- top of the column with big buttons on the left; on phones the numbers stand right under it
-		column = math.floor(phone and (narrow and h * 0.26 or 8) or h * 0.437 - 80 * hud),
+		column = math.floor(phone and (narrow and math.max(h * 0.26, 234) or 8) or h * 0.437 - 80 * hud),
 		width = w,
 		height = h,
 		scale = scale,

@@ -157,7 +157,7 @@ function ZoneView.create(playerGui)
 				TextXAlignment = Enum.TextXAlignment.Center,
 			})
 			ItemStyle.text(frame, {
-				Name = "Info", Text = string.format(T.weaponInfo, NumberFormat.short(pet.power)), TextSize = 16,
+				Name = "Info", Text = string.format(T.petInfo, NumberFormat.short(pet.power)), TextSize = 16,
 				Position = UDim2.new(0, 4, 1, -25), Size = UDim2.new(1, -8, 0, 20), TextXAlignment = Enum.TextXAlignment.Center,
 			})
 			local mark = ItemStyle.check(frame, UDim2.new(1, -7, 0, 7))

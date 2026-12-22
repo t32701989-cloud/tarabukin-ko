@@ -5,7 +5,7 @@ Cross-section, mirrored (studs, 1 block = 4 studs):
   1st wall up to the ledge, ledge 8 blocks (x 42..74), top at y 44
   2nd wall 9 blocks above the ledge, outer plateau 26 blocks (x 74..178), top at y 80
   grass caps 2 blocks thick, grass band 1 stud thick over every wall top, drips below it
-The spawn is at y = 0. A slope (farm.py) goes down to world 1 at y = -16, then every world is one step of 2 studs higher than the
+The spawn is at y = 0. It ends with a cliff (farm.py) over world 1 at y = -16, then every world is one step of 2 studs higher than the
 one before it, so that all worlds are seen from the edge of the spawn. The tops of the walls are level, only the floor changes.
 """
 import random

@@ -1,6 +1,8 @@
 -- Icons: vector-like icons built from Frames, so nothing has to be uploaded and they stay sharp at any size.
 -- Every icon is drawn on a 24 x 24 grid. Shapes: { x, y, w, h, r = corner radius, rot = degrees, c = color,
 -- line = outline thickness (the shape becomes a ring), t = transparency }. x, y is the CENTER of the shape.
+local ItemPictures = require(script.Parent.ItemPictures)
+
 local Icons = {}
 
 local WHITE = Color3.fromRGB(245, 247, 252)
@@ -12,6 +14,9 @@ local GOLD = Color3.fromRGB(255, 204, 82)
 local GOLD_D = Color3.fromRGB(222, 152, 40)
 local GREEN = Color3.fromRGB(104, 218, 138)
 local GREEN_D = Color3.fromRGB(46, 146, 86)
+local GREEN_DD, GREEN_L = Color3.fromRGB(20, 98, 56), Color3.fromRGB(176, 244, 178)
+local BLUE, BLUE_D, BLUE_L = Color3.fromRGB(64, 148, 255), Color3.fromRGB(24, 82, 206), Color3.fromRGB(166, 212, 255)
+local YELLOW, PALE = Color3.fromRGB(255, 224, 72), Color3.fromRGB(255, 240, 176)
 local RED = Color3.fromRGB(255, 122, 104)
 local RED_D = Color3.fromRGB(206, 74, 66)
 local AMBER = Color3.fromRGB(255, 176, 84)
@@ -101,13 +106,19 @@ local SHAPES = {
 		{ 12, 12, 15.4, 15.4, r = 7.7 },
 		{ 12, 12, 6.6, 6.6, r = 3.3, c = INK },
 	},
-	dumbbell = turned(-32, {
-		{ 12, 12, 14, 2.8, r = 0.8, c = STEEL },
-		{ 2.4, 12, 2.6, 6, r = 1.2, c = RED_D },
-		{ 21.6, 12, 2.6, 6, r = 1.2, c = RED_D },
-		{ 5.6, 12, 4.2, 13, r = 1.7, c = RED },
-		{ 18.4, 12, 4.2, 13, r = 1.7, c = RED },
+	dumbbell = turned(-32, {                                     -- a steel bar with blue plates
+		{ 12, 12.2, 23, 3.4, r = 1.4, c = STEEL_D }, { 12, 11.7, 23, 2.2, r = 1.1, c = STEEL },
+		{ 2.9, 12, 3, 9.4, r = 1.3, c = BLUE_D }, { 21.1, 12, 3, 9.4, r = 1.3, c = BLUE_D },
+		{ 6.3, 12, 4.6, 15.4, r = 1.8, c = BLUE_D }, { 17.7, 12, 4.6, 15.4, r = 1.8, c = BLUE_D },
+		{ 6.1, 11.6, 3.7, 13.8, r = 1.5, c = BLUE }, { 17.5, 11.6, 3.7, 13.8, r = 1.5, c = BLUE },
+		{ 5.3, 11, 1, 10, r = 0.5, c = BLUE_L }, { 16.7, 11, 1, 10, r = 0.5, c = BLUE_L }, { 2.5, 11.4, 0.8, 6, r = 0.4, c = BLUE },
+		{ 12, 11.3, 5.4, 0.8, r = 0.4, c = WHITE },
 	}),
+	bolt = {                                                     -- fast running
+		{ 11, 7.3, 6.4, 13.4, r = 0.8, rot = 34, c = GOLD_D }, { 13, 16.7, 6.4, 13.4, r = 0.8, rot = 34, c = GOLD_D }, { 12, 12, 13.6, 4.4, r = 0.8, rot = -4, c = GOLD_D },
+		{ 11, 6.9, 5, 12.4, r = 0.5, rot = 34, c = YELLOW }, { 13, 16.3, 5, 12.4, r = 0.5, rot = 34, c = YELLOW }, { 12, 11.7, 12.2, 3.2, r = 0.6, rot = -4, c = YELLOW },
+		{ 10.6, 6, 1.3, 8, r = 0.6, rot = 34, c = WHITE },
+	},
 	coins = {                                                    -- three coins for bigger rewards
 		{ 12, 7.2, 10.6, 10.6, r = 5.3, c = GOLD_D }, { 12, 6.6, 9, 9, r = 4.5, c = GOLD }, { 12, 6.6, 3.24, 3.24, r = 0.5, rot = 45, c = GOLD_D },
 		{ 6.4, 16.2, 11.2, 11.2, r = 5.6, c = GOLD_D }, { 6.4, 15.6, 9.6, 9.6, r = 4.8, c = GOLD }, { 6.4, 15.6, 3.46, 3.46, r = 0.5, rot = 45, c = GOLD_D },
@@ -119,12 +130,13 @@ local SHAPES = {
 		{ 12, 11.4, 13.4, 13.4, r = 6.7, line = 1.6, c = GOLD_D },
 		{ 12, 11.4, 5, 5, r = 1, rot = 45, c = GOLD_D },
 	},
-	cash = turned(-10, {
-		{ 13.4, 9.4, 20, 11.6, r = 2.4, c = GREEN_D },
-		{ 11, 13, 20.4, 12.4, r = 2.4, c = GREEN },
-		{ 11, 13, 6.4, 6.4, r = 3.2, c = GREEN_D },
-		{ 4.4, 13, 2, 2, r = 1, c = GREEN_D },
-		{ 17.6, 13, 2, 2, r = 1, c = GREEN_D },
+	cash = turned(-9, {                                          -- a pile of notes with a gold band
+		{ 12, 18.4, 21.4, 7.6, r = 1.8, c = GREEN_DD }, { 12, 17.6, 20.4, 6, r = 1.4, c = GREEN_D },
+		{ 12, 14.8, 21.4, 7.6, r = 1.8, c = GREEN_DD }, { 12, 14, 20.4, 6, r = 1.4, c = GREEN_D },
+		{ 12, 9.8, 21.4, 11, r = 1.8, c = GREEN_DD }, { 12, 9.4, 20.2, 9.8, r = 1.4, c = GREEN },
+		{ 12, 9.4, 17.6, 7.4, r = 1, line = 0.8, c = GREEN_L }, { 5.6, 9.4, 2.6, 2.6, r = 1.3, c = GREEN_L }, { 18.4, 9.4, 2.6, 2.6, r = 1.3, c = GREEN_L },
+		{ 12, 12.9, 6, 16.6, r = 0.6, c = GOLD_D }, { 11.7, 12.7, 4.9, 16, r = 0.4, c = GOLD }, { 10.6, 12.5, 1, 15, r = 0.5, c = PALE },
+		{ 12, 9.4, 4.6, 4.6, r = 2.3, c = GOLD_D }, { 12, 9.4, 3.1, 3.1, r = 1.5, c = PALE },
 	}),
 	close = {
 		{ 12, 12, 18, 3, r = 1.5, rot = 45 },
@@ -228,6 +240,10 @@ local SHAPES = {
 		{ 12, 5.4, 3.6, 8, r = 0.4, c = GOLD_D },
 	}),
 }
+
+for name, shapes in pairs(ItemPictures) do
+	SHAPES[name] = shapes
+end
 
 -- one shape; grow makes it bigger on every side (in grid units), for the outline
 local function draw(s, name, k, color, grow, zIndex, holder)

@@ -7,16 +7,18 @@ fs.mkdirSync(out, { recursive: true });
 const cache = {};
 const font = w => ['cyrillic', 'latin'].map((s, i) => `@font-face{font-family:G;font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(`${fonts}/montserrat-${s}-${w}-normal.woff2`).toString('base64')}) format('woff2');${i ? '' : 'unicode-range:U+0400-04FF;'}}`).join('');
 const italic = ['cyrillic', 'latin'].map((s, i) => `@font-face{font-family:G;font-style:italic;font-weight:900;src:url(data:font/woff2;base64,${fs.readFileSync(`${fonts}/montserrat-${s}-900-italic.woff2`).toString('base64')}) format('woff2');${i ? '' : 'unicode-range:U+0400-04FF;'}}`).join('');
-const BACK = { pc_shop: 'farm', pc_play: 'w1', pc_: 'w1', weapons: 'w1', phone: 'w5', tablet: 'w5', fullhd: 'w10', window: 'w10' };
+// what is behind the interface: the first rule that fits the name of the picture
+const BACK = [[/_shop_ropes|_shop$|shopempty/, 'shops'], [/_shop/, 'baits'], [/aim_perfect|_fly/, 'fly'], [/aim/, 'aim'], [/_wait/, 'wait'], [/_reel/, 'reel'], [/_edge|caught|worlddone|_done|_quest/, 'edge'], [/_pad|_train|_level/, 'gym'], [/pets|index/, 'pens'], [/^(fullhd|window|tablet)/, 'spawn'], [/./, 'spawn2']];
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] });
   const view = await require('./view3d.js').open(b, path.resolve(fonts, '../../..'));
   let bad = 0;
-  await Promise.all(fs.readdirSync(dumps).filter(f => f.endsWith('.json') && new RegExp('^(' + (process.env.ONLY || '') + ')').test(f)).sort().map(async f => {
+  const queue = fs.readdirSync(dumps).filter(f => f.endsWith('.json') && new RegExp('^(' + (process.env.ONLY || '') + ')').test(f)).sort();
+  const draw = async f => {
     const name = f.slice(0, -5), d = JSON.parse(fs.readFileSync(path.join(dumps, f)));
     const page = await b.newPage({ viewport: { width: d.w, height: d.h }, deviceScaleFactor: 2 });
-    const key = Object.keys(BACK).find(k => name.startsWith(k));
-    const bg = fs.existsSync(`${backs}/${BACK[key]}.png`) ? `background:url(data:image/png;base64,${fs.readFileSync(`${backs}/${BACK[key]}.png`).toString('base64')}) center/cover` : 'background:#8bc';
+    const back = BACK.find(([rule]) => rule.test(name))[1];
+    const bg = fs.existsSync(`${backs}/${back}.png`) ? `background:url(data:image/png;base64,${fs.readFileSync(`${backs}/${back}.png`).toString('base64')}) center/cover` : 'background:#8bc';
     const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     let html = '';
     for (const i of d.items) {
@@ -73,7 +75,8 @@ const BACK = { pc_shop: 'farm', pc_play: 'w1', pc_: 'w1', weapons: 'w1', phone: 
     if (d.touch) for (const i of d.items) if (/Button$|Switch$|Slider$|Option\d$/.test(i.n) && !/Details\.Slots|PlusFace/.test(i.n) && Math.min(i.w, i.h) < 38) console.log(`${name}: small touch target ${i.n} ${i.w.toFixed(0)}x${i.h.toFixed(0)}`);
     await page.screenshot({ path: path.join(out, name + '.png') });
     await page.close();
-  }));
+  };
+  await Promise.all([1, 2, 3, 4, 5, 6].map(async () => { while (queue.length) await draw(queue.shift()); }));       // six pages at once: more do not fit into the memory
   await b.close();
   console.log('overlaps and edges:', bad);
 })();

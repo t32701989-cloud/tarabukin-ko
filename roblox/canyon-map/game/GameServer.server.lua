@@ -1,7 +1,9 @@
--- GameServer: wild pets, catching with a rope and a bait, weapons, pull-up bars, pens and their income.
+-- GameServer: wild pets, catching with a rope and a bait, pull-up bars, pens and their income.
+-- Players stay on the spawn: a rope is thrown from the strip on its edge (Config.Edge) into any open world, the quality of the throw
+-- (Aim) chooses the glade. While the rope is out the player stands still and looks through the camera of PlayClient.
 -- The server moves everything as plain numbers: a wild pet is one invisible part with attributes, every client draws
 -- the model itself (PlayClient). Clients only send wishes through the RemoteEvent Play:
---   "cast", position, quality of the throw (Aim)   "tap"   "cancel"   "hit", position   "bar", number   "rep"   "off"   "home"   "go"   "shop"   "gym"
+--   "cast", world, quality of the throw (Aim)   "tap"   "cancel"   "bar", number   "rep"   "off"   "home"   "go"   "shop"   "gym"
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -48,10 +50,6 @@ local function rootOf(player)
 	return root and humanoid and humanoid.Health > 0 and root or nil
 end
 
-local function goodPosition(p)
-	return typeof(p) == "Vector3" and p.X == p.X and p.Y == p.Y and p.Z == p.Z and p.Magnitude < 1e5
-end
-
 local function between(range)
 	return random:NextNumber(range[1], range[2])
 end
@@ -71,14 +69,16 @@ end
 
 -- ------------------------------------------------------------------ wild pets
 
-local function roll(world)
-	local total = 0
-	for _, rarity in ipairs(Config.Rarity) do
-		total = total + rarity.chance
+-- a random pet of this world; on a far glade better ones are met more often
+local function roll(world, glade)
+	local chances, total = {}, 0
+	for i, rarity in ipairs(Config.Rarity) do
+		chances[i] = rarity.chance * (i > 1 and Config.Glades.rare[glade] or 1)
+		total = total + chances[i]
 	end
 	local n = random:NextNumber(0, total)
-	for i, rarity in ipairs(Config.Rarity) do
-		n = n - rarity.chance
+	for i, chance in ipairs(chances) do
+		n = n - chance
 		if n <= 0 then
 			local same = {}
 			for _, pet in ipairs(Config.petsOfWorld[world]) do
@@ -115,21 +115,15 @@ local function setState(w, state)
 	end
 end
 
-local function setEnergy(w, value)
-	w.energy = value
-	w.part:SetAttribute("Energy", value)
-end
-
 local function addWild(world, glade)
-	local pet = roll(world.id)
+	local pet = roll(world.id, glade)
 	local position = spotIn(world, glade)
 	local part = invisible(pet.name, position)
 	local w = {
 		part = part, pet = pet, world = world, glade = glade, position = position, goal = nil, waitUntil = os.clock() + random:NextNumber(0, 4),
-		energy = 1, hitAt = 0, dieAt = os.clock() + between(Config.PetLife), line = nil,
+		dieAt = os.clock() + between(Config.PetLife), line = nil,
 	}
 	part:SetAttribute("Pet", pet.index)
-	setEnergy(w, 1)
 	setState(w, "roam")
 	part.Parent = wildFolder
 	table.insert(wild, w)
@@ -179,15 +173,6 @@ local function stepWild(w, now)
 	if w.state == "hooked" or w.line then
 		return                                       -- moved by the rope
 	end
-	if w.energy < 1 and now - w.hitAt > Config.RestTime then
-		setEnergy(w, 1)
-	end
-	if w.state == "stun" then
-		if now >= w.waitUntil then
-			release(w)
-		end
-		return
-	end
 	if now >= w.dieAt then
 		removeWild(w, 1)
 	elseif w.goal then
@@ -213,7 +198,11 @@ local function endLine(line, message, ...)
 	if line.pet then
 		scare(line.pet, line.position)
 	end
+	line.player.ReplicationFocus = nil
 	line.part:Destroy()
+	if line.root.Parent then
+		line.root.Anchored = false
+	end
 	if message then
 		Play:FireClient(line.player, message, ...)
 	end
@@ -239,11 +228,10 @@ local function hook(line, w)
 	line.pet, w.line = w, line
 	setState(w, "hooked")
 	local now = os.clock()
-	local root = rootOf(line.player)
 	line.state = "reel"
-	line.length = flat(w.position - root.Position).Magnitude
-	line.start = line.length
-	line.max = line.rope.length + CATCH.spare
+	line.length = CATCH.start
+	line.from = w.position                           -- the pet is dragged from here to the spawn
+	line.way = flat(line.root.Position - w.position).Unit
 	line.jerkAt = now + between(CATCH.calm)
 	line.jerkEnd = 0
 	line.endAt = now + CATCH.time
@@ -253,9 +241,9 @@ local function hook(line, w)
 	showTug(line, false, "good")
 	local p = line.part
 	p:SetAttribute("Pet", w.pet.index)
-	p:SetAttribute("Max", line.max)
+	p:SetAttribute("Max", CATCH.max)
 	p:SetAttribute("Length", line.length)
-	p:SetAttribute("Start", line.start)
+	p:SetAttribute("Start", CATCH.start)
 	p:SetAttribute("State", "reel")
 	local link = Instance.new("ObjectValue")         -- clients draw the rope to this pet
 	link.Name = "PetPart"
@@ -309,16 +297,16 @@ end
 local function ratioOf(line)
 	local w = line.pet
 	local pull = Data.stat(line.player, "Strength") + line.rope.power
-	return pull / (w.pet.power * w.energy), pull
+	return pull / w.pet.power, pull
 end
 
-local function stepReel(line, root, now)
+local function stepReel(line, now)
 	local w = line.pet
 	local ratio, pull = ratioOf(line)
 	if ratio < CATCH.weak then                       -- far too strong: the rope breaks after a short jerk
 		line.breakAt = line.breakAt or now + 1.2
 		if now >= line.breakAt then
-			endLine(line, "tooStrong", w.pet.index, pull, w.pet.power * w.energy)
+			endLine(line, "tooStrong", w.pet.index, pull, w.pet.power)
 			return
 		end
 	end
@@ -336,16 +324,14 @@ local function stepReel(line, root, now)
 		endLine(line, "snapped")
 		return
 	end
-	-- the pet hangs on the rope: it is always at this distance from the player, but not inside the walls
-	local d = flat(w.position - root.Position)
-	d = d.Magnitude > 0.1 and d.Unit or Vector3.new(0, 0, 1)
-	local at = root.Position + d * math.max(line.length, 4)
+	-- the scale decides how far the pet is dragged; it does not leave its world on the ground and does not go into the walls
+	local at = line.from + line.way * (CATCH.start - line.length)
 	w.position = Vector3.new(math.clamp(at.X, -39, 39), w.world.floorY, math.clamp(at.Z, w.world.startZ + 2, w.world.endZ - 2))
-	w.part.CFrame = CFrame.lookAt(w.position, w.position + ((jerk or closer < 0) and d or -d))
+	w.part.CFrame = CFrame.lookAt(w.position, w.position + ((jerk or closer < 0) and -line.way or line.way))
 	local p = line.part
 	p:SetAttribute("Length", line.length)
 	p:SetAttribute("Pull", pull)
-	p:SetAttribute("Need", w.pet.power * w.energy)
+	p:SetAttribute("Need", w.pet.power)
 	showTug(line, jerk, mood)
 	if line.length <= CATCH.near then
 		local pet, player = w.pet, line.player
@@ -363,18 +349,16 @@ local function stepReel(line, root, now)
 			release(w)
 			Play:FireClient(player, "penFull")
 		end
-	elseif line.length > line.max or now >= line.endAt then
+	elseif line.length >= CATCH.max or now >= line.endAt then
 		endLine(line, "escaped", w.pet.index)
 	end
 end
 
 local function stepLine(line, now)
-	local root = rootOf(line.player)
-	local far = root and flat(root.Position - (line.pet and line.pet.position or line.position)).Magnitude
-	if not root or far > line.rope.length + CATCH.spare + 25 then
+	if rootOf(line.player) ~= line.root then
 		endLine(line, "escaped", line.pet and line.pet.pet.index)
 	elseif line.state == "reel" then
-		stepReel(line, root, now)
+		stepReel(line, now)
 	else
 		stepWaiting(line, now)
 	end
@@ -383,7 +367,7 @@ end
 -- ------------------------------------------------------------------ wishes of the players
 
 local wishes = {}
-local waits = { cast = 0.5, tap = CATCH.tapWait, cancel = 0.2, hit = 0, bar = 0.4, rep = Config.RepWait, off = 0.2, home = 2, go = 2, shop = 2, gym = 2 }
+local waits = { cast = 0.5, tap = CATCH.tapWait, cancel = 0.2, bar = 0.4, rep = Config.RepWait, off = 0.2, home = 2, go = 2, shop = 2, gym = 2 }
 
 -- the last world this player may enter
 local function openWorld(player)
@@ -394,27 +378,15 @@ local function heldTool(player)
 	return player.Character and player.Character:FindFirstChildOfClass("Tool")
 end
 
-function wishes.cast(player, state, root, target, quality)
+function wishes.cast(player, state, root, id, quality)
 	local rope = Config.find(player:GetAttribute("Rope"))
 	local bait = Config.find(player:GetAttribute("Bait"))
 	local tool = heldTool(player)
-	if lines[player] or state.training or not (rope and bait and tool and tool.Name == rope.name) or not goodPosition(target) then
+	local world = type(id) == "number" and MapConfig.Worlds[id]
+	if lines[player] or state.training or not (rope and bait and world and tool and tool.Name == rope.name) then
 		return
 	end
-	if #Data.pets(player) >= Config.PenPlaces then
-		Play:FireClient(player, "penFull")
-		return
-	end
-	local d = flat(target - root.Position)
-	if d.Magnitude < 1 then
-		d = flat(root.CFrame.LookVector) * 12
-	end
-	if d.Magnitude > rope.length then
-		d = d.Unit * rope.length
-	end
-	local at = root.Position + d
-	local world = MapConfig.worldAt(at)
-	if not world or not MapConfig.worldAt(root.Position) then
+	if not Config.atEdge(root.Position) then
 		Play:FireClient(player, "notHere")
 		return
 	end
@@ -422,20 +394,33 @@ function wishes.cast(player, state, root, target, quality)
 		Play:FireClient(player, "locked", world.id)
 		return
 	end
-	local position = Vector3.new(math.clamp(at.X, -38, 38), world.floorY, at.Z)
-	local now = os.clock()
+	if #Data.pets(player) >= Config.PenPlaces then
+		Play:FireClient(player, "penFull")
+		return
+	end
+	quality = Aim.clean(quality)
+	local glade, along = Aim.landing(quality)
+	local position = centerOf(world, glade) + Vector3.new(root.Position.X / Config.Edge.half * 12, 0, along)
+	local now, flight = os.clock(), Aim.flight(world.id)
 	local part = invisible("Line", position)
 	part:SetAttribute("Owner", player.UserId)
 	part:SetAttribute("Rope", rope.name)
 	part:SetAttribute("Bait", bait.name)
+	part:SetAttribute("World", world.id)
+	part:SetAttribute("Glade", glade)
+	part:SetAttribute("Flight", flight)
 	part:SetAttribute("Guests", 0)
-	quality = Aim.clean(quality)
 	part:SetAttribute("Luck", Aim.luck(quality))
+	part:SetAttribute("Quality", quality)
 	part:SetAttribute("State", "wait")
 	part.Parent = lineFolder
+	player.ReplicationFocus = part                   -- with StreamingEnabled the client gets this far world too
+	-- the player stands still and looks into the canyon
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(0, 0, 1))
+	root.Anchored = true
 	lines[player] = {
-		player = player, rope = rope, bait = bait, world = world, position = position, part = part, state = "wait", guests = {}, count = 0,
-		taps = 0, landAt = now + 0.5, endAt = now + CATCH.waitBite, luck = Aim.luck(quality), reach = bait.power * (1 + Config.Aim.reach * quality),
+		player = player, root = root, rope = rope, bait = bait, world = world, position = position, part = part, state = "wait", guests = {}, count = 0,
+		taps = 0, landAt = now + flight, endAt = now + flight + CATCH.waitBite, luck = Aim.luck(quality), reach = bait.power * (1 + Config.Aim.reach * quality),
 	}
 end
 
@@ -450,46 +435,6 @@ function wishes.cancel(player)
 	if lines[player] then
 		endLine(lines[player])
 	end
-end
-
--- one shot of the weapon in the hands: the pets in front lose a part of their power for a while
-function wishes.hit(player, state, root, target)
-	local tool = heldTool(player)
-	local weapon = tool and Config.weapons[tool.Name]
-	local now = os.clock()
-	if not weapon or state.training or now < (state.hitAt or 0) or not goodPosition(target) then
-		return
-	end
-	state.hitAt = now + weapon.wait * 0.9
-	local aim = flat(target - root.Position)
-	aim = aim.Magnitude > 0.1 and aim.Unit or flat(root.CFrame.LookVector)
-	local found = {}
-	for _, w in ipairs(wild) do
-		local d = flat(w.position - root.Position)
-		local along = d:Dot(aim)
-		local side = (d - aim * along).Magnitude
-		local good = along > 0 and along <= weapon.range and side <= (weapon.spread or 4)
-		if good and (not w.line or w.line.player == player) then
-			table.insert(found, { w = w, score = along + side * 2 })
-		end
-	end
-	table.sort(found, function(a, b)
-		return a.score < b.score
-	end)
-	local parts = {}
-	for i = 1, math.min(#found, weapon.targets or 1) do
-		local w = found[i].w
-		local loss = weapon.share or math.clamp(weapon.power / w.pet.power, 0.01, 0.35)
-		setEnergy(w, math.max(Config.MinEnergy, w.energy - loss))
-		w.hitAt = now
-		if not w.line then
-			w.goal = nil
-			w.waitUntil = now + 1.6
-			setState(w, "stun")
-		end
-		table.insert(parts, w.part)
-	end
-	Play:FireAllClients("hit", player, weapon.name, root.Position + aim * weapon.range, parts)
 end
 
 local function stopTraining(player, state)
@@ -521,6 +466,7 @@ function wishes.bar(player, state, root, index)
 		Data.add(player, "Money", -bar.price)
 		Data.addBar(player, index)
 		Play:FireClient(player, "barBought", index)
+		return
 	end
 	local others = 0
 	for _, other in pairs(states) do
@@ -575,24 +521,18 @@ function wishes.home(player, state, root)
 	player.Character:PivotTo(CFrame.lookAt(at, look) + Vector3.new(0, 4, 0))
 end
 
--- to the entrance of the world with the quest
-function wishes.go(player, state)
-	if state.training then
-		return
-	end
-	if lines[player] then
-		endLine(lines[player])
-	end
-	local world = MapConfig.Worlds[openWorld(player)]
-	local at = Vector3.new(0, world.floorY + 4, world.startZ + 10)
-	player.Character:PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, 1)))
-end
-
 local function bring(player, at, look)
 	if lines[player] then
 		endLine(lines[player])
 	end
 	player.Character:PivotTo(CFrame.lookAt(at, look))
+end
+
+-- to the edge of the spawn, where ropes are thrown
+function wishes.go(player, state)
+	if not state.training then
+		bring(player, Config.Edge.spot, Config.Edge.spot + Vector3.new(0, 0, 1))
+	end
 end
 
 -- to the stalls
@@ -610,26 +550,16 @@ function wishes.gym(player, state)
 	local model = gym:FindFirstChild("Bar" .. (Config.bestBar(player:GetAttribute("Bars")) or 1))
 	local spot = model and model:FindFirstChild("Spot")
 	if spot then
-		local at = Vector3.new(spot.Position.X, 4, spot.Position.Z - 8)
+		local at = Vector3.new(spot.Position.X, 4, spot.Position.Z - Config.BarPad.ahead - Config.BarPad.radius - 3)
 		bring(player, at, at + Vector3.new(0, 0, 1))
 	end
 end
 
--- the barrier is opened by every client for itself, so the server looks too: nobody walks into a closed world
+-- there is an invisible wall on the edge; whoever still comes into the worlds is brought back
 local function guard(player, root)
-	if not Data.get(player) then
-		return
-	end
-	local open = openWorld(player)
-	local closed = MapConfig.Worlds[open + 1]
-	if closed and root.Position.Z > closed.startZ + 4 then
-		if lines[player] then
-			endLine(lines[player])
-		end
-		local world = MapConfig.Worlds[open]
-		local at = Vector3.new(math.clamp(root.Position.X, -30, 30), world.floorY + 4, world.endZ - 14)
-		player.Character:PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, 1)))
-		Play:FireClient(player, "locked", open + 1)
+	if Data.get(player) and root.Position.Z > Config.Edge.z1 + 2 then
+		bring(player, Config.Edge.spot, Config.Edge.spot + Vector3.new(0, 0, 1))
+		Play:FireClient(player, "notHere")
 	end
 end
 
@@ -731,13 +661,14 @@ end
 
 local function step()
 	local now = os.clock()
-	local busy = {}                                  -- worlds with players nearby; other worlds sleep
+	local busy = { true, true }                      -- worlds that somebody sees: the first two from the edge, others with a rope in them
+	for _, line in pairs(lines) do
+		busy[line.world.id] = true
+	end
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root = rootOf(player)
 		if root then
 			guard(player, root)
-			local id = math.floor(root.Position.Z / MapConfig.WORLD_LEN) + 1
-			busy[id - 1], busy[id], busy[id + 1] = true, true, true
 		end
 	end
 	for _, w in ipairs(table.clone(wild)) do

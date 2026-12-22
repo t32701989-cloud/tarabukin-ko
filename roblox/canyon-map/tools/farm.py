@@ -1,19 +1,20 @@
-"""The spawn area in front of world 1 (z < 0): an open snowy lawn between high walls with six pens, pull-up bars and five glowing shops.
+"""The spawn area in front of world 1 (z < 0): an open snowy lawn between high walls with six pens, pull-up bars and three glowing shops.
 
 Players appear at z = -168 and look toward +Z: pens on both sides, the shops and the red line ahead, then the canyon.
 Looking toward +Z, the player's left hand is +X and the right hand is -X.
 
   z -308..-120  pens, x = 56..150 on both sides, entrances open to the middle
   z -108..-90   six pull-up bars (folder Gym), three on each side of the way to the canyon
-  z  -99..-14   shops of weapons, ropes and baits and leader boards on the left, two selling stalls on the right
-  z -118        stand "update in 00:00:00" (folder UpdateStand), on the right of the way
+  z -113        a round yellow pad in front of every bar: who stands on it buys the bar; the sign with the price is behind the bar
+  z -133        stand "update in 00:00:00" (folder UpdateStand), on the right of the way
+  z  -84..-30   shops of ropes and baits and leader boards on the left, the selling stall on the right
   z  -34        red line: the end of the safe zone
-  z  -32..-24   the edge: yellow and orange tiles; from here all worlds are seen
-  z  -24..0     slope down to world 1, whose floor is 16 studs lower
-  z  -12        sign over the entrance; world 1 starts at z = 0
+  z  -13        sign over the edge
+  z  -12..0     the edge: yellow and orange tiles; the ropes are thrown from here into all worlds (Config.Edge)
+  z    0        cliff, 16 studs down to world 1, and an invisible wall: nobody walks into the worlds
 Everything lies in CanyonMap/00_FarmSpawn, so ApplyTextures works here too (textures of worlds 1, 2 and 6).
 Falling snow is made on the client: game/WinterClient.client.lua.
-The stalls are Shops/WeaponShop, RopeShop, BaitShop, SellWeapons, SellPets; the shop scripts look for the part Zone in each of them.
+The stalls are Shops/RopeShop, BaitShop, SellPets; the shop scripts look for the part Zone in each of them.
 """
 import math
 import random
@@ -29,8 +30,7 @@ from terrain import (BASE_BOTTOM, BLOCK, EDGE_X, FIRST_FLOOR, GRASS, LEDGE_TOP, 
 from themes import WORLDS
 
 G = 0.0                       # the lawn; the floor of world 1 is lower, see FIRST_FLOOR
-SLOPE_Z = -24                 # the slope goes from here down to z = 0
-EDGE_ROWS = 2                 # rows of tiles in front of it
+EDGE_ROWS = 3                 # rows of tiles at the cliff, which is at z = 0
 RIM_X = 166                   # the lawn ends at the walls
 RIM_Z = -308
 SOUTH = -320
@@ -111,14 +111,16 @@ def lying(x, y, z):
 
 
 GYM_Z = -99
-# name, text under it (price and strength for one pull-up), color; the numbers are in game/Config.lua (Config.Bars), the models in spawn_models.py
+PAD_Z = GYM_Z - 14             # pads where the bars are bought, also in game/Config.lua (Config.BarPad)
+PAD_R = 4.4
+# name, price and strength for one pull-up, color; the numbers are in game/Config.lua (Config.Bars), the models in spawn_models.py
 BARS = (
-    ("Деревянный турник", "$50 · +2 силы", (112, 201, 92)),
-    ("Железный турник", "$1.2K · +10 силы", (240, 92, 80)),
-    ("Ледяной турник", "$25K · +70 силы", (60, 130, 230)),
-    ("Лавовый турник", "$250K · +500 силы", (255, 176, 60)),
-    ("Кристальный турник", "$2.5M · +3.5K силы", (255, 130, 230)),
-    ("Драконий турник", "$25M · +25K силы", (255, 204, 72)),
+    ("Деревянный турник", "$50", "+2 силы", (112, 201, 92)),
+    ("Железный турник", "$1.2K", "+10 силы", (240, 92, 80)),
+    ("Ледяной турник", "$25K", "+70 силы", (60, 130, 230)),
+    ("Лавовый турник", "$250K", "+500 силы", (255, 176, 60)),
+    ("Кристальный турник", "$2.5M", "+3.5K силы", (255, 130, 230)),
+    ("Драконий турник", "$25M", "+25K силы", (255, 204, 72)),
 )
 
 
@@ -161,12 +163,12 @@ class Farm:
 
     # ------------------------------------------------------------ ground and walls
     def build_ground(self):
-        for name, x0, x1, z0, z1 in (("Lawn", -RIM_X, RIM_X, RIM_Z, SLOPE_Z), ("LawnL", PATH_HALF, RIM_X, SLOPE_Z, -8), ("LawnR", -RIM_X, -PATH_HALF, SLOPE_Z, -8)):
+        for name, x0, x1, z0, z1 in (("Lawn", -RIM_X, RIM_X, RIM_Z, -8), ("LawnEdge", -PATH_HALF, PATH_HALF, -8, 0)):
             p = box(self.ground, name, x0, x1, G - 8, G, z0, z1, SNOW[0])
             self.tex.put(p, "Top", "w06_grasstop")
-        for x0, x1, z0, z1 in ((-EDGE_X, EDGE_X, SOUTH, SLOPE_Z), (PATH_HALF, EDGE_X, SLOPE_Z, -8), (-EDGE_X, -PATH_HALF, SLOPE_Z, -8)):
+        for x0, x1, z0, z1 in ((-EDGE_X, EDGE_X, SOUTH, -8), (-PATH_HALF, PATH_HALF, -8, 0)):
             box(self.ground, "Bedrock", x0, x1, BASE_BOTTOM, G - 8, z0, z1, DIRT[1])
-        self.build_slope()
+        self.build_edge()
         cap = WALL_TOP - GRASS
         for name, x0, x1, z0, z1, faces in (("WallL", RIM_X, EDGE_X, SOUTH, -8, ("Left", "Right", "Front")), ("WallR", -EDGE_X, -RIM_X, SOUTH, -8, ("Left", "Right", "Front")),
                                             ("WallS", -RIM_X, RIM_X, SOUTH, RIM_Z, ("Front", "Back"))):
@@ -180,27 +182,26 @@ class Farm:
             self.fringe("z", s * RIM_X, s, RIM_Z, -8)
         self.fringe("x", RIM_Z, -1, -RIM_X, RIM_X)
 
-    def build_slope(self):
-        """the edge of the lawn with tiles and the way down into the canyon, as wide as the canyon"""
-        z1 = SLOPE_Z - EDGE_ROWS * BLOCK
-        box(self.ground, "Edge", -PATH_HALF + 0.05, PATH_HALF - 0.05, G, G + 0.14, z1 + 0.05, SLOPE_Z - 0.05, (255, 214, 48), collide=False).props["studs"] = {"Top": "Studs"}
+    def build_edge(self):
+        """the cliff with tiles on its edge; ropes are thrown from here"""
+        z0 = -EDGE_ROWS * BLOCK
+        box(self.ground, "Edge", -PATH_HALF + 0.05, PATH_HALF - 0.05, G, G + 0.14, z0 + 0.05, -0.05, (255, 214, 48), collide=False).props["studs"] = {"Top": "Studs"}
         for r in range(EDGE_ROWS):
             for i in range(21):
                 if (i + r) % 2 == 0:
-                    x, z = -PATH_HALF + i * BLOCK, z1 + r * BLOCK
+                    x, z = -PATH_HALF + i * BLOCK, z0 + r * BLOCK
                     box(self.ground, "EdgeTile", x, x + BLOCK, G, G + 0.18, z, z + BLOCK, (255, 160, 28), collide=False).props["studs"] = {"Top": "Studs"}
-        line = box(self.ground, "EdgeLine", -PATH_HALF, PATH_HALF, G, G + 0.26, SLOPE_Z - 0.8, SLOPE_Z + 0.05, (255, 255, 255), collide=False)
-        line.props["material"] = "Neon"
-        drop, run, n = G - FIRST_FLOOR, -SLOPE_Z, 8
-        angle, length = math.atan2(drop, run), math.hypot(drop, run) / n
-        for i in range(n):                                        # planks of grass, the middle of their upper side lies on the slope
-            k = (i + 0.5) / n
-            p = part(self.ground, "Slope", (PATH_HALF * 2, 4, length), T(0, G - drop * k, SLOPE_Z + run * k) * RX(angle) * T(0, -2, 0), GRASS1[i % 2])
-            self.tex.put(p, "Top", "w01_grasstop")
-        for s in (-1, 1):                                         # earth under the lawn on both sides
-            a, b = sorted((s * (PATH_HALF - 0.4), s * PATH_HALF))
-            q = box(self.ground, "SlopeSide", a, b, FIRST_FLOOR, G - 1.6, SLOPE_Z, -8, DIRT[0], collide=False)
-            self.tex.put(q, inner_face(s), "w01_dirt")
+        for z in (z0 - 0.4, -0.83):
+            box(self.ground, "EdgeLine", 0.025 - PATH_HALF, PATH_HALF - 0.025, G, G + 0.26, z, z + 0.8, (255, 255, 255), collide=False).props["material"] = "Neon"
+        face = box(self.ground, "CliffFace", 0.05 - PATH_HALF, PATH_HALF - 0.05, FIRST_FLOOR, G - 4, 0, 0.4, DIRT[0], collide=False)
+        self.tex.put(face, "Back", "w01_dirt")
+        band = box(self.ground, "SnowBand", -PATH_HALF, PATH_HALF, G - 4, G, 0, 1, SNOW[0], collide=False)
+        self.tex.put(band, "Back", "w06_grassside")
+        self.tex.put(band, "Top", "w06_grasstop")
+        add_drips(self.ground, self.tex, "w06_grassside", self.rng, "x", 0, -1, -PATH_HALF, PATH_HALF, G - 4, SNOW[0])
+        self.solid(self.ground, -PATH_HALF, PATH_HALF, G, G + 80, -0.6, 0.4, "EdgeWall")
+        text = part(self.ground, "EdgeText", (62, 7, 0.3), lying(0, G + 0.2, z0 - 6), (112, 206, 72), collide=False, transparency=1.0)
+        write(text, "БРОСАЙ ТРОС ОТСЮДА", (255, 226, 72), (110, 66, 10))
 
     def fringe(self, axis, face, out, a0, a1):
         """1-stud band of snow and its drips over a wall"""
@@ -306,8 +307,8 @@ class Farm:
         self.taken.append((x - RING - 2, x + RING + 2, z - RING - 2, z + RING + 2))
 
     @staticmethod
-    def weapon(m, w, x, y, z, k, rot):
-        """a real weapon model as goods or emblem"""
+    def goods(m, w, x, y, z, k, rot):
+        """a real model of gear.py as goods or emblem"""
         from rbx import CF
         k *= m.k
         base = T(x * m.k, y * m.k, z * m.k) * rot
@@ -327,21 +328,11 @@ class Farm:
 
     def build_shops(self):
         import gear
-        import weapons
-        guns = weapons.shop()
         ropes, baits = gear.ropes(), gear.baits()
-        side = RY(-PI / 2)                                       # flat side of a weapon to the player
+        side = RY(-PI / 2)                                       # flat side of a model to the player
 
-        def goods(m):
-            return lambda w, x, y, z, k, rot: self.weapon(m, w, x, y, z, k, rot)
-
-        def gun_emblem(m):
-            self.weapon(m, guns[7], 0, -1.9, 0, 2.2, RZ(0.25) * side)
-
-        def coin_emblem(m):
-            self.coin(m, 0, 0.6, 0, 3.6, thick=1.0)
-            for a in (0, PI / 4):
-                m.b((2.6, 2.6, 1.5 + a * 0.1), (0, 0.6, 0), (255, 240, 170) if a else (246, 176, 44), rot=RZ(a), plain=True)
+        def put(m):
+            return lambda w, x, y, z, k, rot: self.goods(m, w, x, y, z, k, rot)
 
         def paw(m, x, y, z, k, color):
             m.b((3.4 * k, 2.6 * k, 1.1 * k), (x, y - 0.9 * k, z), color, plain=True)
@@ -350,14 +341,11 @@ class Farm:
                 m.b((1.25 * k, 1.6 * k, 1.1 * k), (x + dx * k, y + dy * k, z), color, plain=True)
 
         RED = (240, 92, 96)
-        self.stall("WeaponShop", 64, -58, 0.22, BLUE, "МАГАЗИН ОРУЖИЯ", "Луки, бластеры и драконья пушка",
-                   lambda m: S.weapon_stall(m, goods(m), guns, BLUE), gun_emblem)
-        self.stall("RopeShop", 102, -68, 0.36, RED, "МАГАЗИН ТРОСОВ", "Чем крепче, тем легче ловить", lambda m: S.rope_stall(m, goods(m), ropes, RED),
-                   lambda m: self.weapon(m, ropes[9], 0, -1.9, 0, 2.3, side))
-        self.stall("BaitShop", 139, -84, 0.52, (176, 104, 240), "МАГАЗИН ПРИМАНОК", "Редкие питомцы любят вкусное", lambda m: S.bait_stall(m, goods(m), baits, (176, 104, 240)),
-                   lambda m: self.weapon(m, baits[7], 0, -2.2, 0, 2.5, side))
-        self.stall("SellWeapons", -64, -58, -0.22, GREEN, "ПРОДАТЬ ОРУЖИЕ", "Оружие в деньги", lambda m: S.money_stall(m, goods(m), guns, GREEN), coin_emblem)
-        self.stall("SellPets", -108, -68, -0.36, ORANGE, "ПРОДАТЬ ПИТОМЦЕВ", "Питомцы в деньги", lambda m: S.pet_stall(m, paw, ORANGE),
+        self.stall("RopeShop", 74, -62, 0.26, RED, "МАГАЗИН ТРОСОВ", "Чем крепче, тем легче ловить", lambda m: S.rope_stall(m, put(m), ropes, RED),
+                   lambda m: self.goods(m, ropes[9], 0, -1.9, 0, 2.3, side))
+        self.stall("BaitShop", 120, -76, 0.44, (176, 104, 240), "МАГАЗИН ПРИМАНОК", "Редкие питомцы любят вкусное", lambda m: S.bait_stall(m, put(m), baits, (176, 104, 240)),
+                   lambda m: self.goods(m, baits[7], 0, -2.2, 0, 2.5, side))
+        self.stall("SellPets", -74, -62, -0.26, ORANGE, "ПРОДАТЬ ПИТОМЦЕВ", "Питомцы в деньги", lambda m: S.pet_stall(m, paw, ORANGE),
                    lambda m: paw(m, 0, 0.6, 0, 1.35, (255, 214, 158)))
 
     # ------------------------------------------------------------ pull-up bars
@@ -371,7 +359,7 @@ class Farm:
                 S.rack(M(self.gym, "Rack", T(s * x, G + 0.1, GYM_Z + 5.4)))
                 self.solid(self.gym, s * x - 1.9, s * x + 1.9, G, G + 3, GYM_Z + 4.6, GYM_Z + 6.2)
             self.taken.append((a - 2, b + 2, GYM_Z - 9, GYM_Z + 9))
-        for i, (name, sub, trim) in enumerate(BARS):
+        for i, (name, price, gain, trim) in enumerate(BARS):
             s = 1 if i < 3 else -1
             x, z = s * (20 + (i % 3) * 15.5), GYM_Z
             node = self.gym.model("Bar%d" % (i + 1))
@@ -384,7 +372,37 @@ class Farm:
             spot.props["collide"] = False
             spot.add(Node("ProximityPrompt", "Train", raw='<string name="ActionText">Тренироваться</string><string name="ObjectText">%s</string>'
                           '<float name="MaxActivationDistance">9</float><bool name="RequiresLineOfSight">false</bool><float name="HoldDuration">0</float>' % escape(name)))
-            floating(spot, name.split()[0].upper(), lt(trim, 0.35), sub, w=12.5, h=4.4, up=(7.9, 8.4, 11.2, 10.0, 12.2, 12.0)[i])
+            self.build_pad(node, x, z, name, price, gain, trim, i)
+
+    def build_pad(self, node, x, z, name, price, gain, trim, i):
+        """a round pad: who stands on it buys the bar; behind the bar a sign with the price. The client changes the texts and shows the mark"""
+        pad, purple, yellow = node.model("Pad"), (150, 72, 232), (255, 206, 40)
+        disc(pad, "Glow", x, G, PAD_Z, PAD_R + 1.0, 0.12, lt(purple, 0.35), 0.45)
+        disc(pad, "Rim", x, G, PAD_Z, PAD_R + 0.45, 0.34, purple, neon=False)
+        disc(pad, "RimTop", x, G, PAD_Z, PAD_R, 0.42, lt(purple, 0.3), neon=False)
+        disc(pad, "Plate", x, G, PAD_Z, PAD_R - 0.35, 0.52, yellow, neon=False).props["studs"] = {"Right": "Studs"}
+        self.taken.append((x - 6, x + 6, PAD_Z - 6, PAD_Z + 6))
+        m = M(node, "Sign", T(x, G, z + 8.6))
+        navy = (24, 32, 78)
+        m.b((3.0, 0.8, 3.0), (0, 0.4, 0), F.STONE_D)
+        for y in range(6):                                        # post with stripes
+            m.b((1.1, 2.4, 1.1), (0, 2.0 + y * 2.4, 0), yellow if y % 2 else navy, plain=True)
+        m.b((13.4, 7.4, 0.8), (0, 18.2, 0), yellow, plain=True)
+        m.b((12.0, 8.4, 0.84), (0, 18.2, 0.0), yellow, plain=True)
+        m.b((12.4, 6.4, 1.2), (0, 18.2, 0), navy, plain=True)
+        both = ("Front", "Back")
+        write(m.b((11.8, 1.9, 1.5), (0, 20.2, 0), navy, name="Name", plain=True), "%s · %s" % (name.split()[0].upper(), gain.upper()), (120, 255, 90), (8, 40, 12), both)
+        write(m.b((11.8, 3.7, 1.5), (0, 17.2, 0), navy, name="Price", plain=True), price, (255, 255, 255), (10, 12, 30), both)
+        for sx in (-1, 1):
+            m.b((1.2, 1.2, 1.2), (sx * 6.4, 22.2, 0), trim, rot=RZ(PI / 4), neon=True)
+        mark = self.solid(node, x - 0.5, x + 0.5, G + 24, G + 25, z + 8.1, z + 9.1, "Mark")      # "!": enough money for this bar
+        mark.props["collide"] = False
+        gui = Node("BillboardGui", "Alert", raw='<UDim2 name="Size"><XS>5</XS><XO>0</XO><YS>7</YS><YO>0</YO></UDim2><float name="LightInfluence">0</float><bool name="Enabled">false</bool>'
+                   '<float name="MaxDistance">400</float><Vector3 name="StudsOffsetWorldSpace"><X>0</X><Y>3</Y><Z>0</Z></Vector3>')
+        gui.add(text_label("!", (255, 48, 48), (0, 0, 0), stroke=6))
+        mark.add(gui)
+        if i == 0:
+            mark.props["float"] = ("!", (255, 48, 48), (0, 0, 0), 5, 10.5, "", 3)
 
     # ------------------------------------------------------------ leader boards, red line, sign over the entrance
     def build_boards(self):
@@ -414,7 +432,7 @@ class Farm:
 
     def build_update(self):
         """stand with the time until the next update; ShopServer writes the texts from Config.Update"""
-        x, z, yaw = -31, -120, 0.2
+        x, z, yaw = -38, -133, -0.7
         node = self.root.folder("UpdateStand")
         m = M(node, "Stand", T(x, G, z) * RY(yaw))
         blue, dark, gold = (52, 92, 214), (24, 34, 84), (255, 206, 72)
@@ -454,7 +472,7 @@ class Farm:
             cx = x + s * 9.4 * math.cos(yaw)
             cz = z - s * 9.4 * math.sin(yaw) + 0.4
             self.solid(node, cx - 1.2, cx + 1.2, G, G + 18, cz - 1.2, cz + 1.2)
-        self.taken.append((x - 13, x + 13, z - 5, z + 5))
+        self.taken.append((x - 11, x + 11, z - 9, z + 9))
 
     def build_line(self):
         a = 92
@@ -480,7 +498,7 @@ class Farm:
             for y in (29.5, 40.5):
                 m.b((1.4, 1.4, 3), (x, y, 0), (255, 206, 72), plain=True)
         write(m.b((49, 7, 3), (0, 37.4, 0), SOIL, name="Title", plain=True), "СОЛНЕЧНЫЙ ЛУГ", (255, 226, 92))
-        write(m.b((49, 3.8, 3), (0, 31, 0), SOIL, name="Sub", plain=True), "МИР 1 · ВХОД В КАНЬОН", (255, 255, 255))
+        write(m.b((49, 3.8, 3), (0, 31, 0), SOIL, name="Sub", plain=True), "МИР 1 · БРОСАЙ ТРОС С КРАЯ", (255, 255, 255))
         for i in range(12):
             m.b((4.7, 1.5 + 0.5 * (i % 3), 3), (-25.8 + i * 4.7, 44.1, 0), W.SNOW, plain=True, name="Snow")
         for i in range(17):
@@ -515,7 +533,7 @@ class Farm:
         for s in (-1, 1):
             m = self.put("IceCrystals", W.ice_crystals, s * 158, -20, 0.3 * s, 1.2, size=(12, 12), solid=(6, 8, 6))
             glow(m, (130, 214, 255), 22)
-            for z in (-118, -180, -237):                          # lamps along the middle of the lawn
+            for z in (-123, -180, -237):                          # lamps along the middle of the lawn
                 m = self.put("Lamp", W.lamp, s * 50, z, 0, 1.0, size=(5, 5), solid=(2.6, 12, 2.6))
                 glow(m, F.GLOW, 26)
             for z in (-208, -266, -296):

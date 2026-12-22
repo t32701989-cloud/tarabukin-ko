@@ -1,4 +1,4 @@
--- RobuxWindow: the shop for Robux: x2 money, x2 catch, weapons and packs of money (Config.Robux).
+-- RobuxWindow: the shop for Robux: x2 money, x2 catch, ropes and packs of money (Config.Robux).
 -- ONLY A PICTURE for now: a button shows a message, no purchase is opened, nothing is charged and nothing is given. For real
 -- purchases every row needs a game pass or a developer product from the page of the game, MarketplaceService and
 -- ProcessReceipt on the server.
@@ -13,7 +13,6 @@ local Icons = require(Gui:WaitForChild("Icons"))
 local NumberFormat = require(Gui:WaitForChild("NumberFormat"))
 local ItemIcon = require(Gui:WaitForChild("Components"):WaitForChild("ItemIcon"))
 local ItemStyle = require(Gui.Components:WaitForChild("ItemStyle"))
-local StatModel = require(Gui.Components:WaitForChild("StatModel"))
 local Layout = require(Gui:WaitForChild("Controllers"):WaitForChild("Layout"))
 
 local T, P = Config.Text, Look.Paint
@@ -22,7 +21,7 @@ local CELL_W, CELL_H, GAP = 128, 178, 9
 local YELLOW, GREEN = Color3.fromRGB(255, 222, 60), Color3.fromRGB(140, 255, 60)
 local PAINT = {
 	pass = { Color3.fromRGB(255, 214, 84), Color3.fromRGB(236, 128, 24) },
-	weapon = { Color3.fromRGB(110, 176, 255), Color3.fromRGB(44, 88, 206) },
+	rope = { Color3.fromRGB(110, 176, 255), Color3.fromRGB(44, 88, 206) },
 	money = { Color3.fromRGB(116, 222, 110), Color3.fromRGB(30, 138, 66) },
 }
 
@@ -49,30 +48,24 @@ function RobuxWindow.create(gui)
 		local _, face = Kit.plate("Frame", grid, { Name = "Offer" .. i, LayoutOrder = i }, { paint = PAINT[offer.kind], radius = 8 })
 		local name = offer.name or "$" .. short(offer.money)
 		ItemStyle.text(face, {
-			Name = "What", Text = name, TextSize = offer.kind == "weapon" and 13 or 21, TextColor3 = offer.kind == "money" and GREEN or offer.kind == "pass" and YELLOW or Color3.new(1, 1, 1),
+			Name = "What", Text = name, TextSize = offer.kind == "rope" and 13 or 21, TextColor3 = offer.kind == "money" and GREEN or offer.kind == "pass" and YELLOW or Color3.new(1, 1, 1),
 			TextWrapped = true, Position = UDim2.fromOffset(3, 5), Size = UDim2.new(1, -6, 0, 32), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 3,
 		}, 2.5)
 		local box = Kit.make("Frame", {
 			Name = "Picture", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 38), Size = UDim2.fromOffset(66, 66), ZIndex = 2,
 		}, face)
 		local note = offer.note
-		if offer.kind == "weapon" then
+		if offer.kind == "rope" then
 			local tool = Shop.Items:FindFirstChild(offer.name)
 			if tool then
 				ItemIcon(tool, 66, box)
 			end
-			note = string.format(T.robuxWeapon, short(Config.weapons[offer.name].power))
-		elseif offer.kind == "money" then                         -- more money: a bigger picture
-			pack = pack + 1
-			local size = 40 + pack * 5
-			local cash = Kit.make("Frame", { Name = "Cash", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size, size) }, box)
-			StatModel("cash", size, cash)
-			note = T.robuxMoney
-		elseif offer.icon == "cash" then
-			StatModel("cash", 66, box)
-		else
-			local icon = Icons.new(offer.icon, 60, box, nil, 3)
+			note = string.format(T.robuxRope, short(Config.find(offer.name).power))
+		else                                                    -- more money: a bigger picture
+			pack = pack + (offer.kind == "money" and 1 or 0)
+			local icon = Icons.new(offer.icon or "cash", offer.kind == "money" and 34 + pack * 5 or 60, box, nil, 3)
 			icon.AnchorPoint, icon.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+			note = note or T.robuxMoney
 		end
 		ItemStyle.text(face, {
 			Name = "Note", Text = note, TextSize = 13, Position = UDim2.fromOffset(3, 105), Size = UDim2.new(1, -6, 0, 18), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 3,

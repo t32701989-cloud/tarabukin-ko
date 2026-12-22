@@ -1,5 +1,5 @@
 -- DailyWindow: ten rewards for the time in the game on this day. A card shows after how many minutes it opens and what is
--- inside; the last one is a weapon. The server keeps the time and checks everything (PlayerData.takeDaily).
+-- inside. The server keeps the time and checks everything (PlayerData.takeDaily).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -11,17 +11,16 @@ local Look = require(Gui:WaitForChild("Config"))
 local Kit = require(Gui:WaitForChild("Kit"))
 local Icons = require(Gui:WaitForChild("Icons"))
 local NumberFormat = require(Gui:WaitForChild("NumberFormat"))
-local ItemIcon = require(Gui:WaitForChild("Components"):WaitForChild("ItemIcon"))
-local ItemStyle = require(Gui.Components:WaitForChild("ItemStyle"))
+local ItemStyle = require(Gui:WaitForChild("Components"):WaitForChild("ItemStyle"))
 local Layout = require(Gui:WaitForChild("Controllers"):WaitForChild("Layout"))
 
 local T, P = Config.Text, Look.Paint
 local short = NumberFormat.short
 local CELL_W, CELL_H, GAP = 122, 168, 9
-local GREEN, YELLOW = Color3.fromRGB(140, 255, 60), Color3.fromRGB(255, 222, 60)
+local GREEN = Color3.fromRGB(140, 255, 60)
 local READY = { Color3.fromRGB(255, 226, 96), Color3.fromRGB(240, 150, 30) }
 local CLOSED = { Color3.fromRGB(150, 112, 236), Color3.fromRGB(84, 52, 168) }
-local WEAPON = { Color3.fromRGB(255, 140, 214), Color3.fromRGB(190, 48, 150) }
+local LAST = { Color3.fromRGB(255, 140, 214), Color3.fromRGB(190, 48, 150) }
 local TAKEN = { Color3.fromRGB(120, 128, 150), Color3.fromRGB(74, 80, 100) }
 
 local DailyWindow = {}
@@ -57,10 +56,6 @@ function DailyWindow.create(gui, on)
 		CellSize = UDim2.fromOffset(CELL_W, CELL_H), CellPadding = UDim2.fromOffset(GAP, GAP), SortOrder = Enum.SortOrder.LayoutOrder,
 	}, grid)
 
-	local function weaponOf(reward)                          -- nil when the player already has it: then the card shows money
-		return reward.weapon and not Config.has(player:GetAttribute("Gear"), reward.weapon) and reward.weapon or nil
-	end
-
 	local waiting, update = false, nil
 	local function take(index)
 		if waiting then
@@ -91,7 +86,7 @@ function DailyWindow.create(gui, on)
 			Name = "Picture", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 27), Size = UDim2.fromOffset(62, 62), ZIndex = 2,
 		}, face)
 		c.amount = ItemStyle.text(face, {
-			Name = "Amount", Text = "", TextSize = 19, TextWrapped = true, Position = UDim2.fromOffset(3, 88), Size = UDim2.new(1, -6, 0, 30), TextXAlignment = Enum.TextXAlignment.Center,
+			Name = "Amount", Text = "", TextSize = 19, TextColor3 = GREEN, TextWrapped = true, Position = UDim2.fromOffset(3, 88), Size = UDim2.new(1, -6, 0, 30), TextXAlignment = Enum.TextXAlignment.Center,
 			ZIndex = 3,
 		}, 2.5)
 		c.button = Kit.button(face, {
@@ -102,24 +97,10 @@ function DailyWindow.create(gui, on)
 				end
 			end,
 		})
+		local icon = Icons.new(i <= 3 and "coin" or "coins", math.min(62, 36 + i * 3), c.box, nil, 3)      -- more money: a bigger picture
+		icon.AnchorPoint, icon.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
 		c.check = ItemStyle.check(face, UDim2.new(1, -5, 0, 5))
 		cards[i] = c
-	end
-
-	local function picture(c, i, weapon)                     -- drawn again only when it has changed
-		if c.weapon == (weapon or false) then
-			return
-		end
-		c.weapon = weapon or false
-		c.box:ClearAllChildren()
-		local tool = weapon and Shop.Items:FindFirstChild(weapon)
-		if tool then
-			ItemIcon(tool, 62, c.box)
-			return
-		end
-		local size = math.min(62, 36 + i * 3)                    -- more money: a bigger picture
-		local icon = Icons.new(i <= 3 and "coin" or "coins", size, c.box, nil, 3)
-		icon.AnchorPoint, icon.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
 	end
 
 	local lastReady = nil
@@ -141,18 +122,10 @@ function DailyWindow.create(gui, on)
 			end
 			if window.isOpen then
 				local c = cards[i]
-				local weapon = weaponOf(reward)
-				if state == "taken" and reward.weapon then
-					weapon = c.weapon == nil and reward.weapon or c.weapon or nil        -- what was inside stays on the card
-				end
-				picture(c, i, weapon)
-				c.amount.Text = weapon and string.gsub(weapon, "-", "-\n") or "$" .. short(Config.dailyMoney(i, world))
-				c.amount.TextSize = weapon and 13 or 19
-				c.amount.TextColor3 = weapon and YELLOW or GREEN
-				local paint = state .. tostring(weapon)
-				if c.paint ~= paint then
-					c.paint, c.state = paint, state
-					c.setPaint(state == "taken" and TAKEN or state == "ready" and READY or weapon and WEAPON or CLOSED)
+				c.amount.Text = "$" .. short(Config.dailyMoney(i, world))
+				if c.state ~= state then
+					c.state = state
+					c.setPaint(state == "taken" and TAKEN or state == "ready" and READY or i == #Config.Daily and LAST or CLOSED)
 					c.line.Transparency = state == "ready" and 0 or 1
 					c.check.Visible = state == "taken"
 					c.button.setColor(state == "ready" and P.Green or P.Gray)
@@ -174,7 +147,7 @@ function DailyWindow.create(gui, on)
 		lastReady = ready
 	end
 	window.onOpen = update
-	for _, name in ipairs({ "DailyFrom", "DailyTaken", "World", "Gear" }) do
+	for _, name in ipairs({ "DailyFrom", "DailyTaken", "World" }) do
 		player:GetAttributeChangedSignal(name):Connect(update)
 	end
 	task.spawn(function()

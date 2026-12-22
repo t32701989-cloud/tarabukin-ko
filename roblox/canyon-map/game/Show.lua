@@ -3,7 +3,6 @@
 --   gain(text)            "+2 силы" flies away from the player while he trains
 --   levelUp(level)        "НОВЫЙ УРОВЕНЬ!" with a white flash
 --   caught(pet, new)      card of a caught pet with turning rays
---   prize(tool, title, text)          a weapon was given: its picture and name
 --   worldDone(world, reward), allDone(reward)   banner with confetti
 --   worldTitle(world)     name of the world at its entrance
 -- Cards, banners and titles wait for each other.
@@ -209,36 +208,9 @@ function Show.create(playerGui)
 		end)
 	end
 
-	local confetti
-	function self.prize(tool, title, text)
-		queue(function()
-			local frame, scale = holder("Prize", "small")
-			frame.Size = UDim2.fromOffset(420, 330)
-			local turn = rays(frame, -35, GOLD, 360)
-			local picture = ItemIcon(tool, 200, frame)
-			picture.AnchorPoint = MIDDLE
-			local _, fade1 = letters(frame, "Title", title, 32, GOLD, -150)
-			local _, fade2 = letters(frame, "What", text, 40, CYAN, 82)
-			confetti()
-			local time = 3
-			run(time, function(_, age)
-				local out = math.clamp((age - time + 0.3) / 0.3, 0, 1)
-				scale(pop(age / 0.35) * (1 - out * 0.9))
-				frame.Position = UDim2.fromScale(0.5, (low and 0.585 or phone and 0.5 or 0.42) - out * 0.2)
-				picture.Position = UDim2.new(0.5, 0, 0.5, -35 - math.abs(math.sin(age * 5)) * 10 * (1 - out))
-				turn(age, out)
-				fade1(out)
-				fade2(out)
-			end, function()
-				frame:Destroy()
-				nextOne()
-			end)
-		end)
-	end
-
 	-- pieces of paper over the whole screen
 	local papers = {}
-	confetti = function()
+	local function confetti()
 		if #papers == 0 then
 			for i = 1, PAPERS do
 				papers[i] = Kit.make("Frame", { Name = "Paper", BackgroundColor3 = Fx.PARTY[(i - 1) % #Fx.PARTY + 1], AnchorPoint = MIDDLE, ZIndex = 0, Visible = false }, gui)

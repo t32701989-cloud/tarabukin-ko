@@ -5,7 +5,7 @@ local Players = game:GetService("Players")
 local Root = script.Parent.Parent
 local Config = require(Root.Config)
 local Kit = require(Root.Kit)
-local StatModel = require(Root.Components.StatModel)
+local Icons = require(Root.Icons)
 local NumberFormat = require(Root.NumberFormat)
 local Layout = require(Root.Controllers.Layout)
 local SettingsStore = require(Root.Controllers.SettingsStore)
@@ -31,7 +31,8 @@ local function row(parent, order, stat)
 	local iconBox = Kit.make("Frame", {
 		Name = "IconBox", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0), Size = UDim2.fromOffset(ICON, ICON),
 	}, frame)
-	StatModel(stat.icon, ICON, iconBox)
+	local picture = Icons.new(stat.icon, ICON - 8, iconBox, nil, 4)
+	picture.AnchorPoint, picture.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
 	local pop = Kit.make("UIScale", {}, iconBox)
 	local line = Kit.make("Frame", { Name = "Line", BackgroundTransparency = 1, Position = UDim2.fromOffset(92, 0), Size = UDim2.new(1, -92, 1, 0) }, frame)
 	Kit.list(line, true, 18, { VerticalAlignment = Enum.VerticalAlignment.Center })

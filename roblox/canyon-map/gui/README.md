@@ -4,8 +4,8 @@
 
 | Файл | Когда нужен |
 |---|---|
-| `CanyonGame.rbxlx` | Карта, интерфейс, магазины и оружие вместе. Просто открыть. Карта внутри та же самая: сборщик сверяет все её объектов и скриптов с `CanyonMap.rbxlx`. |
-| `GameGui.rbxmx` | Только интерфейс и оружие, если ты уже что-то менял в своём плейсе. |
+| `CanyonGame.rbxlx` | Карта, интерфейс, магазины и игра вместе. Просто открыть. Карта внутри та же самая: сборщик сверяет все её объектов и скриптов с `CanyonMap.rbxlx`. |
+| `GameGui.rbxmx` | Только интерфейс, если ты уже что-то менял в своём плейсе. |
 
 > ⚠️ Roblox Studio здесь недоступна, поэтому в Studio интерфейс **не проверялся**. Код запускался в имитации Roblox (`tests/`), а картинки в `screenshots/` нарисованы по её координатам. Это макеты, и числа на них тестовые.
 > Если в Output появятся ошибки, пришли их текст и скриншот.
@@ -16,10 +16,10 @@
 2. Включи **View → Command Bar**, вставь строку и нажми Enter:
 
 ```lua
-for _, name in {"Тестовый меч", "Тестовый нож", "Тестовый молот", "Деревянный меч", "Нож", "Молот"} do local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end local box = workspace:FindFirstChild("GameGui_Install") for _, place in box:GetChildren() do local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end if item:IsA("BaseScript") then item.Enabled = true end item.Parent = to end end box:Destroy() print("GameGui установлен")
+for _, name in {"Тестовый меч", "Тестовый нож", "Тестовый молот", "Деревянный меч", "Нож", "Молот", "Рогатка"} do local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end local box = workspace:FindFirstChild("GameGui_Install") for _, place in box:GetChildren() do local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end if item:IsA("BaseScript") then item.Enabled = true end item.Parent = to end end box:Destroy() print("GameGui установлен")
 ```
 
-Строка раскладывает всё по местам. При обновлении она заменяет прошлую версию интерфейса и рогатки, а ещё убирает меч, нож, молот и тестовые предметы прошлых версий. Другие скрипты и предметы не трогает. Если ты менял `GameGui.Config` или само оружие, сначала сохрани копию.
+Строка раскладывает всё по местам. При обновлении она заменяет прошлую версию интерфейса, а ещё убирает рогатку, меч, нож, молот и тестовые предметы прошлых версий. Другие скрипты и предметы не трогает. Если ты менял `GameGui.Config`, сначала сохрани копию.
 
 ## Что работает сразу
 
@@ -30,7 +30,6 @@ for _, name in {"Тестовый меч", "Тестовый нож", "Тест�
 | Чат | Обычная кнопка чата Roblox, своей больше нет |
 | Друзья | Кнопка в настройках и в меню: окно приглашения Roblox. Если приглашать нельзя, появляется сообщение |
 | Рюкзак (B) | Все `Tool` игрока: выбрать, взять в руки, убрать, назначить слот |
-| Оружие | Рогатка лежит в `StarterPack` и выдаётся при каждом появлении. Остальное продаётся в игре |
 | Панель предметов (1–5) | Те же предметы, пустые слоты не видны. Клик, тап, клавиши или L1/R1 на геймпаде |
 | Графика | Низкая показывает декор своего мира и соседних, Средняя – трёх миров в каждую сторону, Высокая – всё. Меняется только у самого игрока. Качество графики Roblox скрипт менять не может |
 | Видимость | Можно скрыть весь интерфейс, статистику или панель. Шестерёнка остаётся всегда |
@@ -43,7 +42,7 @@ for _, name in {"Тестовый меч", "Тестовый нож", "Тест�
 
 - **Монеты** начинаются с 0. Никто их пока не начисляет, и между заходами они не сохраняются.
 - **Силу и деньги** считает и сохраняет игра ([описание](../README.md)). Без её скриптов они тоже начинаются с 0 и не сохраняются.
-- **Удар и ловлю** тоже делают скрипты игры. Сам интерфейс только берёт, держит и переключает предметы.
+- **Бросок и ловлю** тоже делают скрипты игры. Сам интерфейс только берёт, держит и переключает предметы.
 - **Музыки и звуков в игре нет.** Ползунки уже управляют группами `SoundService.Music` и `SoundService.SFX`.
 
 ## Как подключить
@@ -56,7 +55,7 @@ player:SetAttribute("Coins", player:GetAttribute("Coins") + 10)   -- Strength, C
 
 Если в игре есть `leaderstats` с такими же именами, показываются они.
 
-**Оружие.** Любой обычный `Tool` в `StarterPack` или `Backpack` появится сам. Иконка снимается прямо с его модели, описание берётся из `ToolTip`, цвет карточки из `Color3Value` с именем `GuiColor` внутри `Tool`. Если задать `TextureId`, вместо модели покажется эта картинка. Модель должна быть приварена к `Handle`, клинок смотрит вверх (+Y), лезвие вперёд (−Z).
+**Предметы.** Любой обычный `Tool` в `StarterPack` или `Backpack` появится сам. У тросов и приманок игры иконки нарисованы кодом (`GameGui.ItemPictures`), поэтому у них ровные края. У остальных предметов иконка снимается прямо с модели, описание берётся из `ToolTip`, цвет карточки из `Color3Value` с именем `GuiColor` внутри `Tool`. Если задать `TextureId`, вместо модели покажется эта картинка. Модель должна быть приварена к `Handle`.
 
 **Звуки.** `Sound` с `music` в имени или зацикленный `Sound` в `SoundService` идёт в музыку, остальные в эффекты.
 
@@ -66,7 +65,7 @@ player:SetAttribute("Coins", player:GetAttribute("Coins") + 10)   -- Strength, C
 
 ## Быстрая проверка в Studio
 
-Нажми Play: рогатка сразу появится в панели, клавиша 1 берёт её в руки. Во время Play переключись на сервер (кнопка **Current: Client**) и выполни:
+Нажми Play: первый трос сразу появится в панели, клавиша 1 берёт его в руки. Во время Play переключись на сервер (кнопка **Current: Client**) и выполни:
 
 ```lua
 for _, p in game.Players:GetPlayers() do p:SetAttribute("Strength", 987) p:SetAttribute("Coins", 12345) p:SetAttribute("Money", 4500000) end
@@ -76,9 +75,9 @@ for _, p in game.Players:GetPlayers() do p:SetAttribute("Strength", 987) p:SetAt
 
 ## Устройство
 
-- `shared/` → `ReplicatedStorage.GameGui`: `Config`, `Kit` (кнопки, окна, анимации), `Icons` (рисуются кодом, загружать ничего не надо), `Components` (панели и окна), `Controllers` (данные и системы).
+- `shared/` → `ReplicatedStorage.GameGui`: `Config`, `Kit` (кнопки, окна, анимации), `Icons` и `ItemPictures` (рисуются кодом, загружать ничего не надо), `Components` (панели и окна), `Controllers` (данные и системы).
 - `client/` → `StarterPlayerScripts.GuiClient`, `server/` → `ServerScriptService.GuiServer`.
-- Модели оружия собирает `tools/gear.py` из обычных блоков и клиньев, без столкновений и теней, загружать ничего не нужно.
+- Модели тросов и приманок собирает `tools/gear.py` из обычных блоков и клиньев, без столкновений и теней, загружать ничего не нужно.
 - Сервер принимает от клиента только настройки интерфейса и проверяет каждое поле. Числа и предметы клиент только читает, брать предметы в руки умеет сам Roblox.
 
 Пересборка: `python3 tools/build_gui.py`. Тесты: `python3 gui/tests/run.py <luau> <api.lua>`, где `api.lua` делает `make_api.py` из пакета `@rbxts/types`.

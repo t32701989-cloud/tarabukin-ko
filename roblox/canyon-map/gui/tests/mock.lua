@@ -497,7 +497,7 @@ local shopStore = {                     -- like the real one: only plain data, a
 		return c
 	end,
 	SetAsync = function(_, k, v)
-		assert(k == "p1" and realType(v.money) == "number" and #v.knives <= 10 and #v.gear <= 20 and #v.pets <= 18)
+		assert(k == "p1" and realType(v.money) == "number" and v.knives == nil and #v.gear <= 20 and #v.pets <= 18)
 		local c = {}
 		for key, x in pairs(v) do
 			if realType(x) == "table" then
@@ -770,6 +770,11 @@ function M.key(name, processed)
 	sig(UIS, "InputBegan"):Fire(newInput(Enum.UserInputType.Keyboard, 0, 0, Enum.KeyCode[name]), processed or false)
 	M.step(0.4)
 end
+-- a key that is held down or let go
+function M.hold(name, down)
+	M.input.last = Enum.UserInputType.Keyboard
+	sig(UIS, down and "InputBegan" or "InputEnded"):Fire(newInput(Enum.UserInputType.Keyboard, 0, 0, Enum.KeyCode[name]), false)
+end
 function methods.path(o)
 	local s = data[o].p.Name
 	local p = data[o].parent
@@ -781,6 +786,7 @@ M.path = methods.path
 -- ---------------------------------------------------------------- the player
 local function humanoidFor(character)
 	local h = create("Humanoid", "Humanoid")
+	rawSet(h, "WalkSpeed", 16) rawSet(h, "MoveDirection", Vector3.zero) rawSet(h, "FloorMaterial", Enum.Material.Plastic)
 	data[h].methods = {
 		EquipTool = function(_, tool)
 			assert(typeof(tool) == "Instance" and tool:IsA("Tool"))

@@ -154,9 +154,16 @@ def main():
         near = [c for c in reach if math.hypot(c[0] - (x0 + x1) / 2, c[1] - (z0 + z1) / 2) < 8]
         if len(near) < 20:
             errs.append(bar.name + " is hard to reach")
-    if not inside(-40, 40, -4, 6):
-        errs.append("no way into world 1")
-    print("cells reached: %d, way into world 1: %s" % (len(reach), bool(inside(-40, 40, -4, 6))))
+        x = (x0 + x1) / 2                                          # the pad where it is bought
+        if len([c for c in reach if math.hypot(c[0] - x, c[1] - fm.PAD_Z) < fm.PAD_R]) < 10:
+            errs.append(bar.name + ": its pad is hard to reach")
+    edge = inside(-fm.PATH_HALF, fm.PATH_HALF, -fm.EDGE_ROWS * fm.BLOCK, 0)
+    if edge < fm.PATH_HALF * fm.EDGE_ROWS * fm.BLOCK * 2 / 4 * 0.78:
+        errs.append("the edge for throwing is not free: %d cells" % edge)
+    down = [c for c in reach if c[1] > 0 or reach[c] < fm.G - 1]
+    if down:
+        errs.append("a way into the worlds: %s" % down[:3])
+    print("cells reached: %d, on the edge: %d, in the worlds: %d" % (len(reach), edge, len(down)))
     # 2. the pens can be entered only through their gates: close them and walk again
     gate = [(tuple(sorted((s * (fm.PEN_X[0] - 2), s * (fm.PEN_X[0] + 2)))), (a + b) / 2) for a, b in fm.ROWS for s in (1, -1)]
     from rbx import T, Node, part

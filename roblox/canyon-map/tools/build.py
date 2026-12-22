@@ -61,7 +61,7 @@ MapConfig.EDGE_X = %g           -- outer plateau ends at the map edge
 MapConfig.LEDGE_TOP = %g
 MapConfig.PLATEAU_TOP = %g
 MapConfig.STRIP_LEN = %d
-MapConfig.FLOOR_STEP = %g         -- every next world is so much higher; a slope goes down from the spawn (y = 0) to world 1
+MapConfig.FLOOR_STEP = %g         -- every next world is so much higher; the spawn (y = 0) ends with a cliff over world 1
 -- players walk toward +Z; world 1 starts at z = 0
 
 MapConfig.Worlds = {

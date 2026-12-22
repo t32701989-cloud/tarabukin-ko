@@ -151,15 +151,15 @@ function PetMoves.step(view, goal, look, now, dt, state, far, happy)
 	end
 end
 
--- a caught pet: jumps out of the ground with a turn and flies to the player. k = 0..1
-function PetMoves.fly(view, from, to, k, now)
-	local rise = 1 - (1 - min(1, k / 0.55)) ^ 2
-	local go = max(0, (k - 0.6) / 0.4) ^ 2
-	local at = (from + Vector3.new(0, rise * 5, 0)):Lerp(to, go)
+-- a caught pet: jumps out of the ground with a turn and flies in an arc to the player. k = 0..1, height = of the arc
+function PetMoves.fly(view, from, to, k, now, height)
+	local rise = 1 - (1 - min(1, k / 0.3)) ^ 2
+	local go = smooth((k - 0.16) / 0.84)
+	local at = (from + Vector3.new(0, rise * 5, 0)):Lerp(to, go) + Vector3.new(0, 4 * height * go * (1 - go), 0)
 	view.position = at
 	view.joy = 1
 	view.hooked = 0
-	view.root.CFrame = CFrame.lookAt(at, at + view.look) * CFrame.Angles(0, smooth(k / 0.6) * pi * 4, 0)
+	view.root.CFrame = CFrame.lookAt(at, at + view.look) * CFrame.Angles(0, smooth(k / 0.45) * pi * 4, sin(k * pi) * 0.25)
 	limbsNow(view, now + view.seed)
 end
 

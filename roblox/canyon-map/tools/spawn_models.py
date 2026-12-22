@@ -1,7 +1,7 @@
-"""Stalls of the five shops and the six pull-up bars of the spawn area. Used by farm.py.
+"""Stalls of the three shops and the six pull-up bars of the spawn area. Used by farm.py.
 
 A stall: origin on the ground in the middle, the front with the counter looks to -Z, about 17 x 9 studs, 15 studs high.
-put(weapon, x, y, z, k, rot) places a real model of gear.py as goods.
+put(model, x, y, z, k, rot) places a real model of gear.py as goods.
 A bar: two posts at x = +-3.7, the crossbar at y = 8.7; the player hangs behind it (z < 0), so the space between the posts stays empty.
 """
 import json
@@ -18,7 +18,7 @@ GOLD, GOLD_D = (255, 206, 72), (214, 146, 40)
 STONE, STONE_D, STONE_L = (124, 132, 154), (86, 92, 114), (168, 176, 196)
 STEEL, STEEL_D = (166, 178, 204), (74, 82, 108)
 WHITE = (250, 250, 252)
-SIDE = RY(-PI / 2)                                   # turns the flat side of a weapon to the player
+SIDE = RY(-PI / 2)                                   # turns the flat side of a model to the player
 
 
 def cyl(m, length, d, pos, color, rot=None, neon=False, name="Block"):
@@ -103,97 +103,6 @@ def snow_caps(m, spots):
 
 
 # ---------------------------------------------------------------- shops
-def arrow(m, x, y, z, length, rot, feather, thick=0.34):
-    """an arrow with the head up; x, y, z is its middle"""
-    ux, uy = -math.sin(rot), math.cos(rot)
-    def at(d): return (x + ux * d, y + uy * d, z)
-    m.b((thick, length, thick), at(0), WOOD_L, rot=RZ(rot), plain=True)
-    m.b((thick * 2.5, thick * 2.5, thick * 1.2), at(length / 2), STEEL, rot=RZ(rot + PI / 4), plain=True)
-    for i in range(3):
-        m.b((thick * 3.0, thick * 0.8, thick * 0.7), at(-length / 2 + thick * (0.7 + i * 1.3)), feather if i % 2 == 0 else WHITE, rot=RZ(rot), plain=True)
-
-
-def weapon_stall(m, put, guns, color):
-    """armoury: stone pillars with fires, a tiled roof with a shield, racks with guns, a target and a forge"""
-    c, c2 = color, dk(color, 0.35)
-    deck(m, STONE, STONE_D)
-    for i in range(7):                                                 # planks of the floor
-        m.b((2.3, 0.16, 6.6), (-7.05 + i * 2.35, 1.0, 1.4), WOOD if i % 2 else dk(WOOD, 0.1), plain=True)
-    # counter: iron frame, three blue shields between golden nails
-    m.b((14.6, 3.1, 2.4), (0, 2.5, -2.2), WOOD_D)
-    m.b((15.2, 0.5, 3.0), (0, 1.15, -2.2), STEEL_D, plain=True)
-    for x in (-7.2, -2.45, 2.45, 7.2):
-        m.b((0.7, 3.0, 0.5), (x, 2.7, -3.5), STEEL_D, plain=True)
-        for y in (1.8, 3.6):
-            m.b((0.36, 0.36, 0.2), (x, y, -3.8), GOLD, rot=RZ(PI / 4), plain=True)
-    for x in (-4.8, 0, 4.8):
-        for k, col, z in ((1.0, GOLD, -3.45), (0.8, c, -3.55), (0.4, WHITE, -3.65)):
-            m.b((2.4 * k, 1.5 * k, 0.4), (x, 3.0, z), col, plain=True)
-            m.b((1.7 * k, 1.7 * k, 0.38), (x, 2.28 + 0.12 * (1 - k), z), col, rot=RZ(PI / 4), plain=True)
-    m.b((16.2, 0.55, 3.7), (0, 4.3, -2.3), STEEL_D, plain=True)
-    m.b((15.6, 0.4, 3.2), (0, 4.65, -2.3), WOOD_L, plain=True)
-    # stone pillars with a fire on each front one
-    for sx in (-1, 1):
-        for z, h in ((-3.3, 11.2), (4.7, 12.6)):
-            for i in range(5):
-                m.b((1.7 if i % 2 else 1.5, h / 5, 1.7 if i % 2 else 1.5), (sx * 8.0, 0.95 + h / 5 * (i + 0.5), z), STONE if i % 2 else STONE_L, plain=True)
-        m.b((2.1, 0.5, 2.1), (sx * 8.0, 11.0, -3.3), STEEL_D, plain=True)
-        m.b((0.4, 0.4, 1.0), (sx * 8.0, 6.0, -4.5), STEEL_D, plain=True)
-        m.b((1.1, 0.5, 1.1), (sx * 8.0, 6.3, -5.1), STEEL_D, plain=True)
-        for s, y, col in ((0.85, 6.9, (255, 104, 40)), (0.6, 7.45, (255, 170, 56)), (0.32, 7.95, (255, 236, 140))):
-            m.b((s, 0.7, s), (sx * 8.0, y, -5.1), col, rot=RY(PI / 4), neon=True)
-    # roof: rows of tiles going down to the front, a crenellated edge
-    slope = math.atan2(3.4, 10.4)
-    for j in range(5):
-        z, y = 5.2 - j * 2.35, 14.6 - j * 0.77
-        for i in range(8):
-            t = ((i + j) % 3) * 0.09
-            m.b((2.42, 0.6, 2.75), (-8.47 + i * 2.42, y + (i % 2) * 0.05, z), (lt(c, t) if j % 2 else dk(c, t + 0.06)), rot=RX(-slope), plain=True, name="Roof")
-    m.b((20.0, 0.7, 0.8), (0, 15.1, 6.5), GOLD_D, plain=True)
-    m.b((20.2, 0.9, 0.7), (0, 10.55, -5.75), STEEL_D, plain=True)
-    for i in range(9):
-        m.b((1.2, 0.9, 0.8), (-9.0 + i * 2.25, 11.4, -5.75), STONE if i % 2 else STONE_L, plain=True)
-    for i in range(10):
-        m.b((0.36, 0.36, 0.2), (-9.0 + i * 2.0, 10.55, -6.12), GOLD, rot=RZ(PI / 4), plain=True)
-    snow_caps(m, [(5.2, -5.4, 15.3, 5.0, 2.2), (4.0, 1.6, 15.3, 4.9, 1.9), (3.4, 7.4, 15.25, 5.0, 2.4)])
-    # big golden shield over the middle
-    for k, col, z in ((1.0, GOLD, -6.0), (0.82, c, -6.12), (0.62, c2, -6.24)):
-        m.b((4.6 * k, 2.6 * k, 0.7), (0, 12.6, z), col, plain=True)
-        m.b((3.26 * k, 3.26 * k, 0.66), (0, 11.3 + 0.3 * (1 - k), z), col, rot=RZ(PI / 4), plain=True)
-    for s in (-1, 1):                                                  # two crossed arrows on it
-        arrow(m, 0, 12.0, -6.72 - 0.2 * (s > 0), 3.2, s * 0.7, GOLD, 0.3)
-    # back wall with the goods on racks
-    shelves(m, dk(c, 0.62), WOOD, lt(c, 0.3))
-    bow, crossbow, snow, shotgun, flame, blaster, laser, dragon = guns
-    for i, w in enumerate((crossbow, snow, flame)):
-        put(w, -4.7 + i * 4.8, 6.0 if w is snow else 6.5, 3.0, 0.92 if w is snow else 1.0, SIDE)
-    put(laser, -3.4, 9.9, 3.2, 1.0, SIDE)
-    put(blaster, 3.4, 9.9, 3.2, 1.0, SIDE)
-    # the counter: a shotgun on a stand and a target with an arrow
-    for x in (0.6, 5.0):
-        m.b((0.4, 0.9, 1.2), (x, 5.25, -2.6), INK, plain=True)
-    put(shotgun, 2.9, 6.1, -2.7, 1.55, SIDE)
-    for s in (-1, 1):
-        m.b((0.4, 3.4, 0.4), (-5.0 + s * 1.0, 6.1, -2.2), WOOD_D, rot=RZ(s * 0.24), plain=True)
-    for k, col, z in ((3.3, WHITE, 0), (2.55, (226, 62, 58), -0.1), (1.75, WHITE, -0.2), (0.95, (226, 62, 58), -0.3)):
-        cyl(m, 0.4, k, (-5.0, 7.0, -2.7 + z), col, rot=RX(PI / 2))
-    m.b((0.2, 0.2, 1.7), (-4.8, 7.15, -3.9), WOOD_L, plain=True)
-    m.b((0.7, 0.16, 0.5), (-4.8, 7.15, -4.6), GOLD, plain=True)
-    m.b((0.16, 0.7, 0.5), (-4.8, 7.15, -4.6), GOLD, plain=True)
-    # forge with a chimney on the left side, a barrel with arrows on the right one
-    m.b((3.6, 4.6, 4.4), (-10.6, 2.3, 2.6), STONE_D)
-    m.b((3.0, 3.4, 3.6), (-10.6, 6.2, 2.8), STONE)
-    m.b((1.9, 5.4, 1.9), (-10.6, 10.4, 3.2), STONE_D, plain=True)
-    m.b((2.5, 0.6, 2.5), (-10.6, 13.2, 3.2), STONE_L, plain=True)
-    m.b((2.4, 1.9, 0.5), (-10.6, 2.9, 0.35), INK, plain=True)
-    for i, col in enumerate(((255, 96, 40), (255, 160, 52), (255, 226, 120))):
-        m.b((1.7 - i * 0.5, 1.3 - i * 0.3, 0.5), (-10.6, 2.65 - i * 0.12, 0.2 - i * 0.12), col, neon=True)
-    barrel(m, 10.7, -0.6)
-    for i, (dx, r) in enumerate(((-0.5, 0.22), (0.1, -0.12), (0.6, -0.3))):
-        arrow(m, 10.7 + dx, 4.0, -0.75 + i * 0.42, 3.4, r + PI, ((226, 62, 58), GOLD, (92, 200, 110))[i], 0.24)
-    lantern(m, 0, 8.6, -4.6, (150, 226, 255))
-
-
 def bait_stall(m, put, baits, color):
     """sweet shop: a round striped tent, sloping boxes of food, jars, candies on both sides"""
     c, pink, cream, mint = color, (255, 142, 196), (255, 244, 226), (120, 226, 190)
@@ -337,70 +246,6 @@ def rope_stall(m, put, ropes, color):
         m.b((0.8, 1.05, 0.7), (8.9 + 0.02 * (i % 2), 6.8 + math.cos(t) * 1.35, 0.8 + math.sin(t) * 1.35), c if i % 3 == 0 else WHITE, rot=RX(t + PI / 2), plain=True)
     lantern(m, 5.4, 8.0, -4.6)
     lantern(m, -5.4, 8.0, -4.6)
-
-
-def money_stall(m, put, guns, color):
-    """buying-up of weapons: a small bank with columns, a safe, scales and heaps of coins"""
-    c, MARBLE = color, (240, 240, 246)
-    deck(m, (214, 220, 232), (150, 160, 184))
-    m.b((15.0, 3.1, 2.4), (0, 2.5, -2.2), dk(c, 0.45))
-    for x in (-5, 0, 5):
-        m.b((3.8, 2.0, 0.4), (x, 2.5, -3.45), dk(c, 0.25), plain=True)
-        m.b((0.95, 0.95, 0.4), (x, 2.5, -3.65), GOLD, rot=RZ(PI / 4), plain=True)
-    m.b((16.4, 0.6, 3.8), (0, 4.35, -2.3), GOLD_D, plain=True)
-    m.b((15.9, 0.35, 3.3), (0, 4.72, -2.3), MARBLE, plain=True)
-    for sx in (-1, 1):
-        for z in (-3.4, 4.7):
-            m.b((1.9, 0.6, 1.9), (sx * 7.8, 1.2, z), MARBLE, plain=True)
-            cyl(m, 9.2, 1.3, (sx * 7.8, 6.0, z), MARBLE)
-            for a in (0, PI / 4):
-                m.b((1.36, 9.0, 0.5), (sx * 7.8, 6.0, z), (222, 226, 238), rot=RY(a + PI / 8), plain=True)
-            m.b((2.1, 0.7, 2.1), (sx * 7.8, 10.8, z), GOLD, plain=True)
-    # beam and a flat triangle roof with a coin
-    m.b((19.0, 1.2, 11.4), (0, 11.7, 0.6), MARBLE, plain=True)
-    m.b((19.4, 0.4, 11.8), (0, 12.4, 0.6), GOLD, plain=True)
-    for s in (-1, 1):
-        m.b((10.6, 0.8, 12.0), (s * 4.75, 14.5, 0.6), c, rot=RZ(-s * 0.40), plain=True, name="Roof")
-        for i in range(4):
-            m.b((0.5, 0.95, 12.1), (s * (1.4 + i * 2.35), 15.65 - (0.2 + i * 2.35) * 0.423, 0.6), lt(c, 0.28), rot=RZ(-s * 0.40), plain=True, name="Roof")
-    for i, w in enumerate((16.4, 11.6, 6.8, 2.4)):
-        m.b((w, 0.95, 0.8), (0, 13.05 + i * 0.95, -4.6), MARBLE if i % 2 else (226, 230, 242), plain=True)
-    m.b((1.4, 0.8, 12.4), (0, 16.65, 0.6), GOLD, plain=True)
-    for k, col, z in ((3.0, GOLD_D, -5.1), (2.4, GOLD, -5.25), (1.0, (255, 246, 190), -5.4)):
-        cyl(m, 0.5, k, (0, 14.0, z), col, rot=RX(PI / 2))
-    snow_caps(m, [(3.6, -7.2, 14.3, 2.6, 4.4), (3.2, 7.3, 14.25, 0.6, 5.0)])
-    # shelves: weapons, gold bars
-    shelves(m, dk(c, 0.62), (206, 214, 230), (180, 255, 200))
-    for i in range(3):
-        put(guns[(1, 5, 2)[i]], -4.8 + i * 4.8, 6.7, 3.1, 1.0, SIDE)
-    for x in (-4.6, 4.6):
-        for i, (dx, y) in enumerate(((-0.9, 0), (0.9, 0), (0, 0.62))):
-            m.b((1.6, 0.6, 1.0), (x + dx, 9.85 + y, 3.8), GOLD if i != 1 else (244, 186, 56), plain=True)
-    # counter: coins and scales
-    for x, h in ((-6.0, 3), (-4.3, 6), (-2.8, 2), (4.4, 5), (6.2, 3)):
-        for i in range(h):
-            cyl(m, 0.36, 1.5, (x + 0.06 * (i % 2), 5.08 + i * 0.36, -2.4), GOLD if i % 2 else GOLD_D)
-    m.b((2.0, 0.4, 1.4), (0.8, 5.1, -2.4), WOOD_D, plain=True)
-    m.b((0.4, 3.4, 0.4), (0.8, 6.8, -2.4), GOLD_D, plain=True)
-    m.b((4.6, 0.36, 0.36), (0.8, 8.4, -2.4), GOLD, rot=RZ(0.12), plain=True)
-    for sx, y in ((-1.3, 6.9), (2.9, 7.4)):
-        cyl(m, 0.3, 1.7, (sx, y - 0.3, -2.4), GOLD)
-        for d in (-0.6, 0.6):
-            m.b((0.1, 1.3, 0.1), (sx + d * 0.6, y + 0.4, -2.4), INK, rot=RZ(d * 0.5), plain=True)
-    # safe on the left, a chest on the right
-    m.b((3.8, 4.6, 3.6), (-11.0, 2.3, 1.0), STEEL_D)
-    m.b((3.1, 3.8, 0.5), (-11.0, 2.35, -1.0), STEEL, plain=True)
-    cyl(m, 0.5, 1.7, (-11.0, 2.5, -1.3), STEEL_D, rot=RX(PI / 2))
-    for i in range(3):
-        m.b((0.26, 2.3, 0.3), (-11.0, 2.5, -1.6), GOLD, rot=RZ(i * PI / 3), plain=True)
-    m.b((3.9, 1.8, 2.7), (11.0, 0.9, -1.0), WOOD)
-    m.b((3.6, 0.6, 2.4), (11.0, 2.0, -1.0), GOLD, plain=True)
-    for i in range(5):
-        m.b((0.8, 0.8, 0.3), (9.8 + i * 0.6, 2.45, -1.6 + (i % 2) * 0.9), GOLD if i % 2 else (255, 236, 140), rot=RX(0.6) * RZ(i), plain=True)
-    m.b((3.9, 1.9, 0.9), (11.0, 3.2, 0.6), WOOD_D, rot=RX(0.3), plain=True)
-    for x in (9.5, 12.5):
-        m.b((0.4, 2.0, 2.9), (x, 0.95, -1.0), GOLD_D, plain=True)
-    lantern(m, 0, 8.8, -4.0, (190, 255, 200))
 
 
 def pet_stall(m, paw, color):

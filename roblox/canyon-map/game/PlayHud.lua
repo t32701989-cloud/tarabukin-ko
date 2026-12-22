@@ -1,6 +1,8 @@
 -- PlayHud: one panel for the game itself. It shows what happens now:
---   base   the quest of the last open world and the way there  train  the pull-up bar (its round button is in PullUp)
---   world  the quest and a hint how to throw                   wait   the bait is thrown
+--   base   the quest of the last open world and a button to the edge of the spawn
+--   train  the pull-up bar (its round button is in PullUp)
+--   edge   the quest, the chosen world with two arrows and the button for the throw
+--   wait   the rope flies or lies in a world
 --   aim    the scale before the throw (Aim): stop the arrow in the green middle
 --   reel   a pet is on the rope: the scale of the rope (Tug) with an arrow that has to stay in the green zone, under it how
 --          far the pet is, and the big button
@@ -19,6 +21,7 @@ local Layout = require(Gui:WaitForChild("Controllers"):WaitForChild("Layout"))
 local SettingsStore = require(Gui.Controllers:WaitForChild("SettingsStore"))
 
 local Aim = require(script.Parent:WaitForChild("Aim"))
+local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
 
 local T = Config.Text
 local C, P = Look.Colors, Look.Paint
@@ -33,7 +36,7 @@ end
 
 local PlayHud = {}
 
--- on: pull(), cancel(), leave(), home(), go(), throw(), stopAim()
+-- on: pull(), cancel(), leave(), home(), go(), aim(), choose(step), throw(), stopAim()
 function PlayHud.create(gui, on)
 	local holder = Kit.make("Frame", { Name = "Play", BackgroundTransparency = 1 }, gui)
 	local panel = Kit.make("Frame", { Name = "Panel", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, holder)
@@ -70,7 +73,7 @@ function PlayHud.create(gui, on)
 	Kit.corner(Kit.make("Frame", { Name = "Face", BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ZIndex = 5 }, arrow), 2)
 	-- the scale before a throw: the better place, the greener
 	local aimBar = Kit.box(panel, { Name = "Aim", BackgroundColor3 = Color3.fromRGB(226, 52, 48), BackgroundTransparency = 0, Position = UDim2.fromOffset(4, 34), Size = UDim2.new(1, -8, 0, 34) }, 4, 7)
-	for i, z in ipairs({ { "Weak", 0.37, P.Orange }, { "Fine", 0.2, P.Yellow }, { "Perfect", Config.Aim.perfect, P.Green } }) do
+	for i, z in ipairs({ { "Weak", 0.35, P.Orange }, { "Fine", 0.2, P.Yellow }, { "Perfect", Config.Aim.perfect, P.Green } }) do
 		local part = Kit.make("Frame", {
 			Name = z[1], BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromScale(z[2] * 2, 1), ZIndex = i,
 		}, aimBar)
@@ -87,6 +90,18 @@ function PlayHud.create(gui, on)
 	Kit.gradient(wayFill, Kit.paint(P.Yellow))
 	local walker = Icons.new("paw", 26, way, nil, 3)
 	walker.Name, walker.AnchorPoint, walker.ZIndex = "Pet", Vector2.new(0.5, 0.5), 3
+	-- the chosen world between two arrows
+	local picker = Kit.make("Frame", { Name = "Picker", BackgroundTransparency = 1, Position = UDim2.fromOffset(2, 54), Size = UDim2.new(1, -4, 0, 44) }, panel)
+	local sides = {}
+	for step, name in pairs({ [-1] = "left", [1] = "right" }) do
+		sides[step] = Kit.button(picker, {
+			name = name == "left" and "Previous" or "Next", icon = name, iconSize = 26, iconInk = 3, paint = P.Blue,
+			holder = { AnchorPoint = Vector2.new(step == 1 and 1 or 0, 0), Position = UDim2.fromScale(step == 1 and 1 or 0, 0), Size = UDim2.fromOffset(50, 44) },
+			onClick = function() on.choose(step) end,
+		})
+	end
+	local sign = Kit.box(picker, { Name = "World", BackgroundTransparency = 0.2, Position = UDim2.fromOffset(56, 2), Size = UDim2.new(1, -112, 1, -4) }, 3, 7)
+	local worldText = ItemStyle.text(sign, { Name = "WorldName", Text = "", TextSize = 19, Position = UDim2.fromOffset(4, 0), Size = UDim2.new(1, -8, 1, 0), TextXAlignment = Enum.TextXAlignment.Center }, 2.5)
 	local action = nil                                     -- what the big button does now
 	local big = Kit.button(panel, {
 		name = "Big", text = "", textSize = 21, textInk = 3, paint = P.Green, holder = {},
@@ -112,7 +127,7 @@ function PlayHud.create(gui, on)
 	local mode, bigStop = nil, nil
 
 	-- which rows are seen; the height follows them. kind: "bar" title, value, bar, note, two buttons
-	-- "quest" the same bar with a number in it and one button at the side; "text" a title, a note and one button; "tug" the scale of the rope, "aim" the scale of the throw
+	-- "quest" the same bar with a number in it and one button at the side; "text" a title, a note and one button; "tug" the scale of the rope, "aim" the scale of the throw, "pick" the quest and the world
 	local function rows(name, kind, bigAction, bigText, leaveAction, leaveText)
 		action, smallAction = bigAction, leaveAction
 		small.label.Text = leaveText
@@ -121,12 +136,14 @@ function PlayHud.create(gui, on)
 		end
 		mode = name
 		holder:SetAttribute("Mode", name)
-		small.setColor(name == "base" and P.Green or name == "world" and P.Orange or P.Red)
+		small.setColor(name == "base" and P.Green or name == "edge" and P.Orange or P.Red)
 		local slim = width < 300
-		local text, quest, aims = kind == "text", kind == "quest", kind == "aim"
+		local text, pick, aims = kind == "text", kind == "pick", kind == "aim"
+		local quest = kind == "quest" or pick
 		local scales = kind == "tug" or aims
 		track.Visible = not text and not scales
 		tug.Visible, way.Visible, aimBar.Visible = kind == "tug", kind == "tug", aims
+		picker.Visible, note.Visible = pick, not pick
 		value.Visible = scales
 		count.Visible = quest
 		big.holder.Visible = bigAction ~= nil
@@ -134,7 +151,7 @@ function PlayHud.create(gui, on)
 		local wide = width >= 400
 		local button = wide and 122 or quest and 88 or 112
 		local side = not slim and bigAction == nil and button + 12 or 0      -- place of the button at the side
-		local from = (scales or quest and not wide) and 4 or 50                          -- a phone has no place for the icon
+		local from = (scales or pick or quest and not wide) and 4 or 50                          -- a phone has no place for the icon
 		icon.Visible = from == 50
 		dumbbell.Visible, paw.Visible = name == "train", name ~= "train"
 		title.TextSize = 17
@@ -150,7 +167,7 @@ function PlayHud.create(gui, on)
 		note.Size = UDim2.new(1, -from - 4 - side, 0, text and not bigAction and 34 or 18)
 		local height
 		if bigAction then
-			local top, w = aims and 102 or 118, slim and #leaveText < 16 and 78 or 112
+			local top, w = (aims or pick) and 102 or 118, slim and #leaveText < 16 and 78 or 112
 			big.holder.Position = UDim2.fromOffset(2, top)
 			big.holder.Size = UDim2.new(1, -12 - w, 0, 50)
 			small.holder.Position = UDim2.new(1, -2, 0, top)
@@ -222,7 +239,7 @@ function PlayHud.create(gui, on)
 		walker.Rotation = math.sin(now * (shown.jerk and 30 or 9)) * 14
 	end
 
-	-- s: { place = "base" | "world", here (number of the world), world, quest, training, strength, rope (is it in the hands), line = attributes of the thrown rope or nil }
+	-- s: { place = "base" | "edge", world, quest, training, strength, goal = the chosen world, line = attributes of the thrown rope or nil }
 	function self.show(s)
 		if s.line and s.line.state == "reel" then
 			local pet = Config.Pets[s.line.pet]
@@ -257,11 +274,12 @@ function PlayHud.create(gui, on)
 			rows("aim", "aim", on.throw, T.aimThrow, s.line and on.cancel or on.stopAim, s.line and T.cancel or T.aimCancel)
 			local quality = Aim.quality(s.aim.place or Aim.at(s.now - s.aim.from))
 			big.label.Text = s.aim.place and T.aimDone or T.aimThrow
-			title.Text = T.aimTitle
+			title.Text = string.format(T.aimTitle, s.aim.world)
 			title.TextColor3 = YELLOW
 			value.Text = string.format(T.aimLuck, Aim.luck(quality))
 			if s.aim.place then
-				note.Text, note.TextColor3 = Aim.word(quality)
+				local word, color, where = Aim.word(quality)
+				note.Text, note.TextColor3 = word .. "  " .. where, color
 			else
 				note.Text, note.TextColor3 = T.aimHint, C.Text
 			end
@@ -270,9 +288,10 @@ function PlayHud.create(gui, on)
 		note.TextColor3 = C.Text
 		if s.line then
 			rows("wait", "text", nil, nil, on.cancel, T.cancel)
-			title.Text = s.line.luck > 1 and string.format(T.aimLuck, s.line.luck) or s.line.bait
 			title.TextColor3 = YELLOW
-			note.Text = s.line.guests > 0 and string.format(T.running, s.line.guests) or s.line.waited > 6 and T.nobody or T.waiting
+			local rest = s.line.waited - s.line.flight            -- seconds on the ground
+			title.Text = rest < 0 and string.format(T.throwFlying, s.line.world) or T.glades[s.line.glade]
+			note.Text = rest < 0 and Aim.word(s.line.quality) or s.line.guests > 0 and string.format(T.running, s.line.guests) or rest > 6 and T.nobody or T.waiting
 			return
 		end
 		if s.training then
@@ -285,12 +304,14 @@ function PlayHud.create(gui, on)
 		end
 		local quest = Config.Quests[s.world]
 		questRow(s.world, s.quest)
-		if s.place == "world" then
-			rows("world", "quest", nil, nil, on.home, T.home)
-			fit(note, quest and s.here ~= s.world and string.format(T.questGo, s.world) or s.rope and T.hintThrow or T.hintCast, noteSpace, 13)
+		if s.place == "edge" then
+			rows("edge", "pick", on.aim, T.throwNow, on.home, T.home)
+			fit(worldText, string.format(T.throwWorld, s.goal, MapConfig.Worlds[s.goal].name), (width - 120) , 19)
+			local many = s.world > 1                             -- there is something to choose
+			sides[-1].setColor(many and P.Blue or P.Gray)
+			sides[1].setColor(many and P.Blue or P.Gray)
 		else
-			local last = math.min(s.world, #Config.Quests)
-			rows("base", "quest", nil, nil, on.go, string.format(T.goWorld, last))
+			rows("base", "quest", nil, nil, on.go, T.goWorld)
 			fit(note, quest and string.format(T.questOf, s.world) or T.allDoneHint, noteSpace, 13)
 		end
 	end

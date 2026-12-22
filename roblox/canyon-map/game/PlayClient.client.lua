@@ -1,9 +1,10 @@
 -- PlayClient: draws the game for this player and sends wishes to the server.
 --   * wild pets and pets in the pens are models made here (PetModel); the server only moves invisible parts
---   * the rope is a chain of thin parts between the hand and the bait or the pet
+--   * ropes, their flight and the camera that follows them are in Rope, fast running is in Sprint
 --   * barriers between the worlds and boards with pets are in ZoneView
 --   * animations: PetMoves (pets), PullUp (bars), Fx (small flying blocks), Show (big moments on the screen)
---   * a click with the rope shows the scale of the throw (Aim), the next one throws the bait; then clicks pull, clicks with a weapon shoot
+--   * on the edge of the spawn the player chooses a world; the button or a click with the rope shows the scale of the throw (Aim), the
+--     next one throws the rope into this world; then clicks pull
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,10 +16,10 @@ local Config = require(Shop:WaitForChild("Config"))
 local PetModel = require(Shop:WaitForChild("PetModel"))
 local PetMoves = require(Shop:WaitForChild("PetMoves"))
 local Aim = require(Shop:WaitForChild("Aim"))
+local Rope = require(Shop:WaitForChild("Rope"))
 local PullUp = require(Shop:WaitForChild("PullUp"))
 local Fx = require(Shop:WaitForChild("Fx"))
 local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
-local Items = Shop:WaitForChild("Items")
 local Play = Shop:WaitForChild("Play")
 local Gui = ReplicatedStorage:WaitForChild("GameGui")
 local Kit = require(Gui:WaitForChild("Kit"))
@@ -28,11 +29,9 @@ local NumberFormat = require(Gui:WaitForChild("NumberFormat"))
 local T = Config.Text
 local short = NumberFormat.short
 local player = Players.LocalPlayer
-local mouse = player:GetMouse()
 
 local SEE = 230                  -- studs from the camera where pets are drawn
 local FORGET = 270
-local LINKS = 12                 -- parts of one rope
 
 local gui = player:WaitForChild("PlayerGui")
 gui:WaitForChild("GameWindows"):WaitForChild("Toast")
@@ -57,18 +56,13 @@ local function make(class, props, parent)
 	return o
 end
 
-local function solid(props, parent)
-	props.Anchored, props.CanCollide, props.CanTouch, props.CanQuery, props.CastShadow = true, false, false, false, false
-	props.Material = props.Material or Enum.Material.SmoothPlastic
-	return make("Part", props, parent)
-end
-
 -- ------------------------------------------------------------------ names over pets
 
 local function tag(model, pet, text, height)
 	local root = model.PrimaryPart
 	local board = make("BillboardGui", {
 		Name = "Tag", Size = UDim2.fromScale(9, 2.6), StudsOffsetWorldSpace = Vector3.new(0, height + 1.7, 0), MaxDistance = 85, LightInfluence = 0,
+		DistanceLowerLimit = 26,                                -- a name does not grow any more when the camera is close
 		Adornee = root,
 	}, model)
 	local function line(name, value, color, y, h)
@@ -81,15 +75,7 @@ local function tag(model, pet, text, height)
 	end
 	line("PetName", pet.name, Config.Rarity[pet.rarity].color, 0, 0.46)
 	line("Info", text, Color3.new(1, 1, 1), 0.46, 0.36)
-	local track = make("Frame", {
-		Name = "Energy", BackgroundColor3 = Look.Item.Outline, BorderSizePixel = 0, Position = UDim2.fromScale(0.2, 0.86), Size = UDim2.fromScale(0.6, 0.14),
-		Visible = false,
-	}, board)
-	local fill = make("Frame", { Name = "Fill", BackgroundColor3 = Color3.fromRGB(255, 196, 60), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1) }, track)
-	return function(energy)
-		track.Visible = energy < 1
-		fill.Size = UDim2.fromScale(energy, 1)
-	end
+	return board
 end
 
 -- a drawn pet; PetMoves moves it
@@ -97,7 +83,7 @@ local function newView(pet, cf, text)
 	local model = PetModel.build(pet.index)
 	local view = PetMoves.new(model, pet, cf)
 	view.height = model:GetAttribute("Height") or 4
-	view.energy = tag(model, pet, text, view.height)
+	view.board = tag(model, pet, text, view.height)
 	view.root.CFrame = cf
 	model.Parent = drawn
 	return view
@@ -129,26 +115,20 @@ end
 -- ------------------------------------------------------------------ wild pets and pets in the pens
 
 local wildViews = {}             -- part of the server -> view
-local flying = {}                -- views of pets that have just been caught
+local rope = nil                 -- see Rope
 local fresh = setmetatable({}, { __mode = "k" })   -- pets that have come a moment ago
 wildFolder.ChildAdded:Connect(function(part)
 	fresh[part] = os.clock()
 end)
 
-local function chest(owner)
-	local root = owner and owner.Character and owner.Character:FindFirstChild("HumanoidRootPart")
-	return root and root.Position + Vector3.new(0, 1, 0)
-end
+local chest = Rope.chest
 
 -- the server has taken a wild pet away: it was caught or it has just left
 local function goodbye(view, eye)
 	local owner = view.owner
 	view.model.Tag:Destroy()
-	if view.state == "hooked" and chest(owner) and (view.position - eye).Magnitude < 160 then
-		local colors = rarityColors(view.pet)
-		Fx.ring(view.position + Vector3.new(0, 0.4, 0), colors, 7, 18)
-		Fx.burst(view.position + Vector3.new(0, 3, 0), colors, 8 + view.pet.rarity * 5, 14)
-		table.insert(flying, { view = view, owner = owner, from = view.position, age = 0 })
+	if view.state == "hooked" and chest(owner) then
+		rope.bring(view, owner)
 		return
 	end
 	if (view.position - eye).Magnitude < 120 then
@@ -157,35 +137,21 @@ local function goodbye(view, eye)
 	view.model:Destroy()
 end
 
-local function drawFlying(now, dt)
-	for i = #flying, 1, -1 do
-		local f = flying[i]
-		f.age = f.age + dt
-		local to = chest(f.owner) or f.from
-		PetMoves.fly(f.view, f.from, to, math.min(1, f.age / 1.15), now)
-		if f.age >= 1.15 then
-			Fx.burst(to, rarityColors(f.view.pet), 12, 12)
-			Fx.puff(to, 2)
-			f.view.model:Destroy()
-			table.remove(flying, i)
-		end
-	end
-end
-
-local function drawWild(eye, now, dt)
+-- eye: the camera, focus: where the own rope is flying to, so that the pets are ready when the camera comes
+local function drawWild(eye, focus, now, dt)
+	local new = 0
+	local mine = rope.hooked()
 	for _, part in ipairs(wildFolder:GetChildren()) do
 		local view = wildViews[part]
 		local d = (part.Position - eye).Magnitude
-		if not view and d < SEE then
+		if focus then
+			d = math.min(d, (part.Position - focus).Magnitude + 60)
+		end
+		if not view and d < SEE and new < 3 then
+			new = new + 1
 			local pet = Config.Pets[part:GetAttribute("Pet")]
 			if pet then
-				view = newView(pet, part.CFrame, string.format(T.weaponInfo, short(pet.power)))
-				view.energy(part:GetAttribute("Energy") or 1)
-				part:GetAttributeChangedSignal("Energy"):Connect(function()
-					if wildViews[part] == view then
-						view.energy(part:GetAttribute("Energy") or 1)
-					end
-				end)
+				view = newView(pet, part.CFrame, string.format(T.petInfo, short(pet.power)))
 				wildViews[part] = view
 				if now - startedAt > 3 and now - (fresh[part] or 0) < 1 then
 					PetMoves.act(view, "rise")
@@ -203,6 +169,7 @@ local function drawWild(eye, now, dt)
 				end
 				view.state = state
 			end
+			view.board.Enabled = not mine or mine == view
 			PetMoves.step(view, part.Position, part.CFrame.LookVector, now, dt, state, d)
 		end
 	end
@@ -210,7 +177,7 @@ local function drawWild(eye, now, dt)
 		if part.Parent ~= wildFolder then
 			wildViews[part] = nil
 			goodbye(view, eye)
-		elseif (part.Position - eye).Magnitude >= FORGET then
+		elseif (part.Position - eye).Magnitude >= FORGET and not (focus and (part.Position - focus).Magnitude < SEE) then
 			wildViews[part] = nil
 			view.model:Destroy()
 		end
@@ -362,110 +329,7 @@ end
 
 -- ------------------------------------------------------------------ ropes
 
-local lineViews = {}
-
-local function handOf(character)
-	local hand = character and (character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm") or character:FindFirstChild("HumanoidRootPart"))
-	return hand and hand.Position
-end
-
-local function baitModel(name, parent)
-	local tool = Items:FindFirstChild(name)
-	local handle = tool and tool:FindFirstChild("Handle")
-	local parts = {}
-	for _, child in ipairs(handle and tool:GetChildren() or {}) do
-		if child:IsA("BasePart") and child ~= handle then
-			local copy = child:Clone()
-			copy:ClearAllChildren()
-			copy.Anchored = true
-			copy.Parent = parent
-			table.insert(parts, { part = copy, offset = handle.CFrame:ToObjectSpace(child.CFrame) })
-		end
-	end
-	return parts
-end
-
-local function newLine(part)
-	local model = make("Model", { Name = "Rope" }, drawn)
-	local tool = Items:FindFirstChild(part:GetAttribute("Rope") or "")
-	local color = tool and tool:FindFirstChild("GuiColor") and tool.GuiColor.Value or Color3.fromRGB(214, 170, 110)
-	local view = { model = model, links = {}, colors = {}, heat = 0, born = os.clock(), bait = baitModel(part:GetAttribute("Bait") or "", model) }
-	for i = 1, LINKS do
-		view.colors[i] = i % 2 == 0 and color or color:Lerp(Color3.new(0, 0, 0), 0.2)
-		view.links[i] = solid({ Name = "Link", Size = Vector3.new(0.22, 0.22, 1), Color = view.colors[i] }, model)
-	end
-	return view
-end
-
-local function drawLines(now)
-	for _, part in ipairs(lineFolder:GetChildren()) do
-		local owner = Players:GetPlayerByUserId(part:GetAttribute("Owner") or 0)
-		local from = owner and handOf(owner.Character)
-		local view = lineViews[part]
-		if from and not view then
-			view = newLine(part)
-			lineViews[part] = view
-		end
-		if from and view then
-			local to, sag = part.Position + Vector3.new(0, 0.3, 0), 2.2
-			local age = now - view.born
-			local link = part:FindFirstChild("PetPart")
-			local petView = link and link.Value and wildViews[link.Value]
-			if petView then
-				petView.owner = owner
-			elseif age >= 0.45 and not view.landed then        -- the bait touches the ground
-				view.landed = true
-				Fx.ring(part.Position + Vector3.new(0, 0.3, 0), { Color3.fromRGB(255, 226, 110), Color3.new(1, 1, 1) }, 3.5, 12)
-				Fx.puff(part.Position, 1.6)
-			end
-			if petView then                                    -- tight rope to the mouth of the pet
-				to = petView.at and petView.at * Vector3.new(0, 1.7, -1.6) or petView.position
-				local tension, high = part:GetAttribute("Tension") or 0.5, part:GetAttribute("High") or 1
-				sag = 0.1 + 3 * math.max(0, 0.7 - tension)       -- a loose rope hangs, a tight one gets red
-				local heat = math.clamp((tension - high) * 6, 0, 1)
-				if view.heat ~= heat then
-					view.heat = heat
-					for i, piece in ipairs(view.links) do
-						piece.Color = view.colors[i]:Lerp(Color3.fromRGB(255, 40, 30), heat)
-					end
-				end
-			elseif age < 0.45 then                             -- the bait flies in an arc
-				local k = age / 0.45
-				to = from:Lerp(to, k) + Vector3.new(0, math.sin(k * math.pi) * 7, 0)
-				sag = 0.4
-			end
-			if not petView then
-				local cf = CFrame.new(to) * CFrame.Angles(0, now * 1.5, 0)
-				for _, b in ipairs(view.bait) do
-					b.part.CFrame = cf * b.offset
-				end
-			elseif #view.bait > 0 then
-				for _, b in ipairs(view.bait) do
-					b.part:Destroy()
-				end
-				view.bait = {}
-			end
-			local last = from
-			for i, piece in ipairs(view.links) do
-				local k = i / LINKS
-				local point = from:Lerp(to, k) - Vector3.new(0, math.sin(k * math.pi) * sag, 0)
-				point = Vector3.new(point.X, math.max(point.Y, part.Position.Y + 0.15), point.Z)       -- lies on the ground, not under it
-				local length = (point - last).Magnitude
-				if length > 0.01 then
-					piece.Size = Vector3.new(0.22, 0.22, length + 0.08)
-					piece.CFrame = CFrame.lookAt((last + point) / 2, point)
-				end
-				last = point
-			end
-		end
-	end
-	for part, view in pairs(lineViews) do
-		if part.Parent ~= lineFolder then
-			view.model:Destroy()
-			lineViews[part] = nil
-		end
-	end
-end
+rope = Rope.create({ models = drawn, lines = lineFolder, view = function(part) return wildViews[part] end })
 
 local function myLine()
 	for _, part in ipairs(lineFolder:GetChildren()) do
@@ -474,40 +338,6 @@ local function myLine()
 		end
 	end
 	return nil
-end
-
--- ------------------------------------------------------------------ hits
-
-local function drawHit(from, weapon, far, parts)
-	local character = from and from.Character
-	local hand = handOf(character)
-	if not hand then
-		return
-	end
-	local color = Color3.fromRGB(255, 224, 120)
-	local item = Items:FindFirstChild(weapon)
-	if item and item:FindFirstChild("GuiColor") then
-		color = item.GuiColor.Value
-	end
-	local ends = {}
-	for _, part in ipairs(parts) do
-		local position = part.Position + Vector3.new(0, 2, 0)
-		table.insert(ends, position)
-		Fx.burst(position, color, 7, 14)
-	end
-	if #ends == 0 then
-		ends[1] = Vector3.new(far.X, hand.Y, far.Z)
-	end
-	for _, to in ipairs(ends) do
-		local d = (to - hand).Magnitude
-		if d > 0.5 then
-			local ray = solid({
-				Name = "Shot", Size = Vector3.new(0.3, 0.3, d), Color = color, Material = Enum.Material.Neon, CFrame = CFrame.lookAt((hand + to) / 2, to),
-			}, drawn)
-			Kit.tween(ray, 0.18, { Transparency = 1 })
-			task.delay(0.2, ray.Destroy, ray)
-		end
-	end
 end
 
 -- the standard animation script of Roblox swings the hand when a StringValue "toolanim" appears in the Tool
@@ -552,40 +382,71 @@ end
 -- ------------------------------------------------------------------ clicks and buttons
 
 local bars, hud = nil, nil
-local aim = nil                                           -- { from, target, tool } while the arrow runs, then { place, quality, till } too
+local aim = nil                                           -- { from, world, tool } while the arrow runs, then { place, quality, till } too
+local goal = nil                                          -- the chosen world
+local function openWorld()
+	return math.clamp(player:GetAttribute("World") or 1, 1, #MapConfig.Worlds)
+end
+player:GetAttributeChangedSignal("World"):Connect(function()     -- a new world is open: it is chosen at once
+	goal = openWorld()
+end)
+local function choose(step)
+	if not (aim or myLine()) then
+		goal = ((goal or openWorld()) - 1 + step) % openWorld() + 1
+	end
+end
 local function stopAim()
 	aim = nil
 end
-local function throw(target)
+local function throw()
 	local now = os.clock()
 	if not aim or aim.place or now - aim.from < 0.25 then      -- a double click is not a throw
 		return
 	end
 	aim.place = Aim.at(now - aim.from)
-	aim.quality, aim.till = Aim.quality(aim.place), now + 0.8
+	aim.quality, aim.till = Aim.quality(aim.place), now + 1.2
 	swing(aim.tool)
-	Play:FireServer("cast", target or aim.target, aim.quality)
+	Play:FireServer("cast", aim.world, aim.quality)
 	if aim.quality >= 1 then
-		local hand = handOf(player.Character)
+		local hand = Rope.hand(player.Character)
 		if hand then
 			Fx.burst(hand + Vector3.new(0, 1, 0), { Color3.fromRGB(140, 255, 60), Color3.fromRGB(255, 226, 90) }, 14, 14)
 		end
 	end
 end
-local function startAim(tool, target)
+-- the rope in the hands; when it is in the backpack, it is taken out
+local function ropeTool()
+	local name, character = player:GetAttribute("Rope"), player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local tool = name and humanoid and character:FindFirstChild(name)
+	if not tool then
+		local backpack = player:FindFirstChildOfClass("Backpack")
+		tool = name and humanoid and backpack and backpack:FindFirstChild(name)
+		if tool then
+			humanoid:EquipTool(tool)
+		end
+	end
+	return tool
+end
+local function startAim()
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local pets = player:FindFirstChild("Pets")
-	if not (root and MapConfig.worldAt(root.Position)) then
+	if aim or myLine() or player:GetAttribute("Training") then
+		return
+	elseif not (root and Config.atEdge(root.Position)) then
 		Kit.toast(T.notHere)
 	elseif pets and #pets:GetChildren() >= Config.PenPlaces then
 		Kit.toast(T.penFull)
 	else
-		aim = { from = os.clock(), target = target, tool = tool }
-		show.quiet()
+		local tool = ropeTool()
+		if tool then
+			aim = { from = os.clock(), world = math.min(goal or openWorld(), openWorld()), tool = tool }
+			show.quiet()
+		end
 	end
 end
-local function checkAim(now, inWorld)                     -- the rope is not in the hands any more, or the bait is thrown
-	if aim and (aim.till and now > aim.till or not aim.till and (aim.tool.Parent ~= player.Character or not inWorld or myLine())) then
+local function checkAim(now, atEdge)                      -- the rope is not in the hands any more, or it is thrown
+	if aim and (aim.till and now > aim.till or not aim.till and (aim.tool.Parent ~= player.Character and now - aim.from > 0.5 or not atEdge or myLine())) then
 		aim = nil
 	end
 end
@@ -605,7 +466,9 @@ bars = PullUp.create({ hud = hudGui, models = drawn, show = show, pull = pull })
 hud = require(Shop:WaitForChild("PlayHud")).create(hudGui, {
 	pull = pull,
 	cancel = function() Play:FireServer("cancel") end,
-	throw = function() throw(nil) end,
+	throw = throw,
+	aim = startAim,
+	choose = choose,
 	stopAim = stopAim,
 	leave = function() Play:FireServer("off") end,
 	home = function() Play:FireServer("home") end,
@@ -629,13 +492,7 @@ dailyWindow = require(Shop:WaitForChild("DailyWindow")).create(windowsGui, {
 	button = side.setDaily,
 	ready = function() Kit.toast(T.dailyReady) end,
 	taken = function(info)
-		local tool = info.weapon and Items:FindFirstChild(info.weapon)
-		if tool then
-			dailyWindow.close()
-			show.prize(tool, T.dailyWeapon, info.weapon)
-		else
-			Kit.toast(string.format(T.dailySum, short(info.money or 0)))
-		end
+		Kit.toast(string.format(T.dailySum, short(info.money or 0)))
 	end,
 })
 local StatsPanel = require(Gui:WaitForChild("Components"):WaitForChild("StatsPanel"))
@@ -670,21 +527,17 @@ task.spawn(function()
 end)
 
 local function use(tool)
-	if player:GetAttribute("Training") then
+	local item = Config.find(tool.Name)
+	if player:GetAttribute("Training") or not (item and item.kind == "rope") then
 		return
 	end
-	local item = Config.find(tool.Name)
-	if item and item.kind == "rope" then
-		local line = myLine()
-		if aim and not line then
-			throw(mouse.Hit.Position)
-		elseif not line then
-			startAim(tool, mouse.Hit.Position)
-		elseif line:GetAttribute("State") == "reel" then
-			tug()
-		end
-	elseif Config.weapons[tool.Name] then
-		Play:FireServer("hit", mouse.Hit.Position)
+	local line = myLine()
+	if aim and not line then
+		throw()
+	elseif not line then
+		startAim()
+	elseif line:GetAttribute("State") == "reel" then
+		tug()
 	end
 end
 
@@ -719,7 +572,12 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	elseif input.KeyCode == Enum.KeyCode.E and myLine() then
 		tug()
 	elseif input.KeyCode == Enum.KeyCode.E and aim then
-		throw(mouse.Hit.Position)
+		throw()
+	elseif input.KeyCode == Enum.KeyCode.E then
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and Config.atEdge(root.Position) then
+			startAim()
+		end
 	end
 end)
 UserInputService.JumpRequest:Connect(function()
@@ -728,26 +586,68 @@ UserInputService.JumpRequest:Connect(function()
 	end
 end)
 
+-- a bar is bought by standing on its yellow pad; the sign behind it shows the price, "!" over it: there is enough money
+local pads = {}                                           -- { index, position, mark }
 for i = 1, #Config.Bars do
 	task.spawn(function()                                 -- a far bar may be not loaded yet
 		local bar = place:WaitForChild("Gym"):WaitForChild("Bar" .. i)
 		local spot = bar:WaitForChild("Spot")
-		local prompt, hint = spot:WaitForChild("Train"), spot:WaitForChild("Title"):WaitForChild("Hint")
-		local function price()                                -- a new bar: hold the key to buy it
-			local own, info = Config.has(player:GetAttribute("Bars"), i), Config.Bars[i]
+		local prompt, sign, alert = spot:WaitForChild("Train"), bar:WaitForChild("Sign"), bar:WaitForChild("Mark"):WaitForChild("Alert")
+		local plate, rim = bar:WaitForChild("Pad"):WaitForChild("Plate"), bar.Pad:WaitForChild("Rim")
+		local info = Config.Bars[i]
+		local function write(name, text, color)
+			for _, gui in ipairs(sign:WaitForChild(name):GetChildren()) do
+				local label = gui:FindFirstChildOfClass("TextLabel")
+				if label then
+					label.Text = text
+					label.TextColor3 = color or label.TextColor3
+				end
+			end
+		end
+		local function price()
+			local own = Config.has(player:GetAttribute("Bars"), i)
 			prompt.ActionText = own and T.barTrain or string.format(T.barBuy, short(info.price))
 			prompt.HoldDuration = own and 0 or 0.6
-			hint.Text = own and string.format(T.barOwned, short(info.gain)) or string.format(T.barPrice, short(info.price), short(info.gain))
+			write("Price", own and T.barMine or "$" .. short(info.price), own and Color3.fromRGB(140, 255, 60) or Color3.new(1, 1, 1))
+			plate.Color = own and Color3.fromRGB(96, 206, 92) or Color3.fromRGB(255, 206, 40)
+			rim.Color = own and Color3.fromRGB(36, 128, 62) or Color3.fromRGB(150, 72, 232)
+			alert.Enabled = not own and (player:GetAttribute("Money") or 0) >= info.price
 		end
 		price()
 		player:GetAttributeChangedSignal("Bars"):Connect(price)
+		player:GetAttributeChangedSignal("Money"):Connect(price)
 		prompt.Triggered:Connect(function()
 			Play:FireServer("bar", i)
 		end)
 		player:GetAttributeChangedSignal("Training"):Connect(function()
 			prompt.Enabled = player:GetAttribute("Training") == nil
 		end)
+		table.insert(pads, { index = i, position = plate.Position, alert = alert })
 	end)
+end
+
+local onPad = nil
+local function checkPads(root)                            -- one wish for every step on a pad
+	local now = nil
+	for _, pad in ipairs(root and not player:GetAttribute("Training") and pads or {}) do
+		local d = root.Position - pad.position
+		if d.X * d.X + d.Z * d.Z <= Config.BarPad.radius * Config.BarPad.radius and math.abs(d.Y) < 8 then
+			now = pad.alert.Enabled and pad.index or -pad.index   -- enough money now: once more
+		end
+	end
+	if now ~= onPad then
+		onPad = now
+		if now and not Config.has(player:GetAttribute("Bars"), math.abs(now)) then
+			Play:FireServer("bar", math.abs(now))
+		end
+	end
+end
+local function shakeMarks(now)
+	for _, pad in ipairs(pads) do
+		if pad.alert.Enabled then
+			pad.alert.StudsOffsetWorldSpace = Vector3.new(0, 3 + math.abs(math.sin(now * 3.2)) * 1.4, 0)
+		end
+	end
 end
 
 -- ------------------------------------------------------------------ messages of the server
@@ -778,7 +678,14 @@ local events = {
 			show.allDone(reward, party)
 		end
 	end,
-	hit = drawHit,
+	barBought = function(index)
+		Kit.toast(string.format(T.barBought, Config.Bars[index].name))
+		local me = chest(player)
+		if me then
+			Fx.confetti(me, 30, 9)
+			Fx.ring(me - Vector3.new(0, 3.4, 0), { Color3.fromRGB(255, 206, 40), Color3.fromRGB(176, 110, 255) }, 8, 20)
+		end
+	end,
 }
 local messages = {
 	locked = function(world) return string.format(T.locked, world) end,
@@ -788,8 +695,10 @@ local messages = {
 	noBite = function() return T.noBite end,
 	penFull = function() return T.penFull end,
 	notHere = function() return T.notHere end,
-	barMoney = function(index) return string.format(T.barMoney, Config.Bars[index].name, short(Config.Bars[index].price)) end,
-	barBought = function(index) return string.format(T.barBought, Config.Bars[index].name) end,
+	barMoney = function(index)
+		local bar = Config.Bars[index]
+		return string.format(T.barMoney, short(math.max(1, bar.price - (player:GetAttribute("Money") or 0))), bar.name)
+	end,
 }
 Play.OnClientEvent:Connect(function(name, ...)
 	if events[name] then
@@ -804,18 +713,20 @@ end)
 
 -- ------------------------------------------------------------------ every frame
 
--- the name of a world at its entrance
+-- the name of a world when the rope comes there
 local lastWorld, worldSince, titled = nil, 0, {}
 local function showWorld(here, now)
 	if here ~= lastWorld then
 		lastWorld, worldSince = here, now
 	end
 	local world = MapConfig.Worlds[here]
-	if world and now - worldSince > 0.4 and now - (titled[here] or -100) > 45 and here <= (player:GetAttribute("World") or 1) and not aim and not show.busy() then
-		show.worldTitle(world)
-	end
-	if world and now - worldSince > 0.4 then
-		titled[here] = now                                  -- not again while the player is here
+	if world and now - worldSince > 0.2 and here <= (player:GetAttribute("World") or 1) then
+		if now - (titled[here] or -1000) < 300 then
+			titled[here] = now                              -- not again while the player throws there
+		elseif not (aim or show.busy()) then
+			titled[here] = now
+			show.worldTitle(world)
+		end
 	end
 end
 
@@ -823,7 +734,6 @@ local waitedLine, waitedState, waitedFrom = nil, nil, 0
 local function showHud(now)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local tool = character and character:FindFirstChildOfClass("Tool")
 	local part = myLine()
 	local line = nil
 	local state = part and part:GetAttribute("State")
@@ -832,38 +742,50 @@ local function showHud(now)
 	end
 	if part then
 		line = {
-			state = state, pet = part:GetAttribute("Pet"), bait = part:GetAttribute("Bait"), guests = part:GetAttribute("Guests") or 0,
+			state = state, world = part:GetAttribute("World") or 1, glade = part:GetAttribute("Glade") or 1, flight = part:GetAttribute("Flight") or 0, pet = part:GetAttribute("Pet"), bait = part:GetAttribute("Bait"), guests = part:GetAttribute("Guests") or 0,
 			length = part:GetAttribute("Length") or 0, max = part:GetAttribute("Max") or 1, jerk = part:GetAttribute("Jerk") == true, waited = now - waitedFrom,
 			id = part, tension = part:GetAttribute("Tension") or Config.Tug.start, low = part:GetAttribute("Low") or 0.4, high = part:GetAttribute("High") or 0.7,
-			luck = part:GetAttribute("Luck") or 1, strain = part:GetAttribute("Strain") or 0, mood = part:GetAttribute("Mood") or "good",
+			quality = part:GetAttribute("Quality") or 0, strain = part:GetAttribute("Strain") or 0, mood = part:GetAttribute("Mood") or "good",
 		}
 	end
-	local here = root and math.floor(root.Position.Z / MapConfig.WORLD_LEN) + 1 or 0
-	showWorld(here, now)
-	checkAim(now, MapConfig.Worlds[here] ~= nil)
+	local atEdge = root ~= nil and Config.atEdge(root.Position)
+	-- in the middle of the flight comes the name of the world
+	showWorld(line and (state ~= "wait" or line.waited > line.flight * 0.35) and line.world or 0, now)
+	local view = line and line.world or rope.watching() and player:GetAttribute("ViewWorld") or nil
+	if view ~= player:GetAttribute("ViewWorld") then
+		player:SetAttribute("ViewWorld", view)               -- only on this client: see Graphics
+	end
+	checkAim(now, atEdge)
+	checkPads(root)
 	hud.show({
-		place = root and root.Position.Z > 0 and "world" or "base", here = here, strength = player:GetAttribute("Strength") or 0,
+		place = atEdge and "edge" or "base", goal = math.min(goal or openWorld(), openWorld()), strength = player:GetAttribute("Strength") or 0,
 		world = player:GetAttribute("World") or 1, quest = player:GetAttribute("Quest") or 0, training = player:GetAttribute("Training"),
-		rope = tool ~= nil and tool.Name == player:GetAttribute("Rope"), line = line, aim = aim, now = now,
+		line = line, aim = aim, now = now,
 	})
 end
 
+local sprint = require(Shop:WaitForChild("Sprint")).create(hudGui)
 local hudAt = 0
 local eye = Vector3.zero
 RunService.Stepped:Connect(function()                      -- after the animations, so that the arms stay on the bar
 	local now = os.clock()
 	bars.pose(now, eye)
 	drawPulling(now)
+	rope.pose()
 end)
 RunService.RenderStepped:Connect(function(dt)
 	local now = os.clock()
+	if player:GetAttribute("Training") or myLine() then
+		sprint.narrow()                                    -- before somebody else takes the camera
+	end
 	bars.frame(now, dt)
 	local camera = Workspace.CurrentCamera
 	eye = camera and camera.CFrame.Position or Vector3.zero
-	drawWild(eye, now, dt)
-	drawFlying(now, dt)
+	drawWild(eye, rope.focus(), now, dt)
 	drawPens(eye, now, dt)
-	drawLines(now)
+	rope.step(now, dt, aim ~= nil, aim ~= nil and aim.place ~= nil)
+	sprint.step(dt, now)
+	shakeMarks(now)
 	Fx.step(dt)
 	show.step(dt)
 	hud.step(dt, now)

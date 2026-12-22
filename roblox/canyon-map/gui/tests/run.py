@@ -41,9 +41,8 @@ for k, v in sources().items():
 import build_gui
 base += "INSTALL = function()\n%s\nend\n" % build_gui.INSTALL
 import gear
-import weapons
 base += "WEAPONS = {\n"
-for w in gear.guns() + gear.gifts() + gear.ropes() + gear.baits():
+for w in gear.ropes() + gear.baits():
     base += "[%s] = { tip = %s, accent = Color3.fromRGB(%d,%d,%d), grip = CFrame.new(), parts = {\n" % (
         json.dumps(w.name, ensure_ascii=False), json.dumps(w.tip, ensure_ascii=False), *w.accent)
     for q in w.parts:

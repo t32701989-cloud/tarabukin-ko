@@ -61,7 +61,7 @@ function IndexWindow.create(gui)
 				local tool = PetModel.tool(pet)
 				local c = ItemStyle.card(grid, {
 					tool = tool, size = 88, name = pet.name, nameSize = ItemStyle.fit(pet.name, CELL_W - 14, 13), nameHeight = 30,
-					info = string.format(T.weaponInfo, NumberFormat.short(pet.power)), props = { Name = "Pet" .. i, LayoutOrder = i },
+					info = string.format(T.petInfo, NumberFormat.short(pet.power)), props = { Name = "Pet" .. i, LayoutOrder = i },
 				})
 				tool:Destroy()
 				c.pet, c.paint = pet, ItemStyle.cardPaint(Config.Rarity[pet.rarity].color)

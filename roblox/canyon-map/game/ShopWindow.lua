@@ -1,4 +1,4 @@
--- ShopWindow: one window for all stalls: buying weapons, ropes and baits, selling weapons and pets. It uses the same windows, buttons and item pictures as the rest of the
+-- ShopWindow: one window for all stalls: buying ropes and baits, selling pets. It uses the same windows, buttons and item pictures as the rest of the
 -- interface (ReplicatedStorage.GameGui).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -76,9 +76,7 @@ function ShopWindow.create(gui)
 	end
 
 	local function info(item)
-		if item.kind == "weapon" then
-			return string.format(T.weaponInfo, NumberFormat.short(item.power))
-		elseif item.kind == "rope" then
+		if item.kind == "rope" then
 			return string.format(T.ropeInfo, NumberFormat.short(item.power))
 		end
 		return string.format(T.baitInfo, NumberFormat.short(item.power), tostring(item.luck))
@@ -125,14 +123,14 @@ function ShopWindow.create(gui)
 			end)
 			return list
 		end
-		for _, item in ipairs(Config.Goods[mode == "buy" and kind or "weapon"]) do
+		for _, item in ipairs(Config.Goods[kind]) do
 			local tool = Shop.Items:FindFirstChild(item.name)
 			local owned = has(item.name)
-			if tool and (mode == "buy" or owned) then
+			if tool then
 				local entry = { key = item.name, what = item.name, name = item.name, tool = tool, info = info(item), owned = owned, order = item.order }
-				entry.price = mode == "buy" and item.price or Config.sellPrice(item)
+				entry.price = item.price
 				entry.free = item.price == 0
-				if owned and item.kind ~= "weapon" then
+				if owned then
 					entry.chosen = player:GetAttribute(item.kind == "rope" and "Rope" or "Bait") == item.name
 				end
 				table.insert(list, entry)
@@ -212,11 +210,11 @@ function ShopWindow.create(gui)
 		for _, entry in ipairs(list) do
 			bought = bought + (entry.owned and 1 or 0)
 		end
-		counter.Text = mode == "buy" and bought .. " / " .. #list or mode == "sellPet" and #list .. " / " .. Config.PenPlaces or tostring(#list)
+		counter.Text = mode == "buy" and bought .. " / " .. #list or #list .. " / " .. Config.PenPlaces
 		empty.Visible = #list == 0
 		grid.Visible = #list > 0
-		emptyTitle.Text = mode == "sellPet" and T.noPets or T.noWeapons
-		emptyHint.Text = mode == "sellPet" and T.noPetsHint or T.noWeaponsHint
+		emptyTitle.Text = T.noPets
+		emptyHint.Text = T.noPetsHint
 		local columns = ItemStyle.columns(padding, grid.Size.X.Offset, CELL_W, GAP)
 		grid.CanvasSize = UDim2.fromOffset(0, math.ceil(#list / columns) * (CELL_H + GAP) - GAP + 10)
 	end

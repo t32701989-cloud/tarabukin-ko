@@ -1,7 +1,7 @@
-"""Bricks for weapons, ropes and baits: Roblox Tools built from ordinary Parts (nothing to upload). The models are in gear.py.
+"""Bricks for ropes and baits: Roblox Tools built from ordinary Parts (nothing to upload). The models are in gear.py.
 
 The space of a Handle: (0, 0, 0) is the middle of the fist, -Z is forward, +Y is up, the flat sides look to +X / -X.
-1 unit = 1 stud. All weapons shoot.
+1 unit = 1 stud.
 """
 import math
 
@@ -28,7 +28,7 @@ def turn(axis, degrees):
 I3 = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
 
 
-class Weapon:
+class Bricks:
     def __init__(self, name, tip, accent):
         self.name, self.tip, self.accent = name, tip, accent
         self.parts = []
@@ -95,32 +95,3 @@ class Weapon:
         if rim:
             self.box((x * 2 + thick, side * 1.45, side * 1.45), (0, y, z), rim, r, "Rim")
         self.box((x * 2 + thick + 0.06, side, side), (0, y, z), color, r, "Gem")
-
-
-def build():
-    """the starter weapon: it lies in StarterPack, every player gets it for free"""
-    import gear
-    return [gear.guns()[0]]
-
-
-def shop():
-    """weapons of the shop in the order of their price"""
-    import gear
-    return gear.guns()[1:]
-
-
-def gifts():
-    """weapons that are not sold: the last daily reward"""
-    import gear
-    return gear.gifts()
-
-
-if __name__ == "__main__":
-    import json
-    import sys
-    data = [{"name": w.name, "accent": w.accent, "parts": w.parts} for w in build()]
-    for w in build():
-        print(w.name, len(w.parts), "parts")
-    if len(sys.argv) > 1:
-        with open(sys.argv[1], "w") as f:
-            json.dump(data, f)

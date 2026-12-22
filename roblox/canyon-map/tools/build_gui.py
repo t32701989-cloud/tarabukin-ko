@@ -2,7 +2,7 @@
 
 python3 build_gui.py
   ../CanyonGame.rbxlx   copy of CanyonMap.rbxlx + the interface + the game; the map itself stays byte for byte the same
-  ../GameGui.rbxmx      only the interface and the weapons, for a place that was already edited in Studio (see INSTALL)
+  ../GameGui.rbxmx      only the interface, for a place that was already edited in Studio (see INSTALL)
   ../FarmSpawn.rbxmx    the spawn area + the game, for the same case (see INSTALL_SPAWN)
 """
 import os
@@ -14,17 +14,16 @@ import farm
 import gear
 import rbx
 import terrain
-import weapons
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GUI = os.path.join(ROOT, "gui")
 GAME = os.path.join(ROOT, "game")
-MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "DailyWindow", "RobuxWindow")
+MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow")
 
 # one line for the Command Bar after "Insert from File" of GameGui.rbxmx
 INSTALL = (
-    'for _, name in {"Тестовый меч", "Тестовый нож", "Тестовый молот", "Деревянный меч", "Нож", "Молот"} do '   # weapons of older versions
+    'for _, name in {"Тестовый меч", "Тестовый нож", "Тестовый молот", "Деревянный меч", "Нож", "Молот", "Рогатка"} do '   # weapons of older versions
     'local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end '
     'local box = workspace:FindFirstChild("GameGui_Install") '
     'for _, place in box:GetChildren() do '
@@ -57,7 +56,7 @@ INSTALL_SPAWN = (
     'local list = item:GetDescendants() table.insert(list, item) '
     'for _, p in list do if p:IsA("BasePart") then p.CFrame = p.CFrame - Vector3.new(0, y, 0) end end break end end end end end '
     'return head .. new end) end '
-    'for _, name in {"Деревянный меч", "Нож", "Молот"} do local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end '
+    'for _, name in {"Деревянный меч", "Нож", "Молот", "Рогатка"} do local old = game:GetService("StarterPack"):FindFirstChild(name) if old then old:Destroy() end end '
     'for _, place in box:GetChildren() do '
     'local to = place.Name == "StarterPlayerScripts" and game:GetService("StarterPlayer").StarterPlayerScripts or game:GetService(place.Name) '
     'for _, item in place:GetChildren() do local old = to:FindFirstChild(item.Name) if old then old:Destroy() end '
@@ -97,7 +96,7 @@ def shop_folder(x):
 
 
 def goods():
-    return weapons.shop() + weapons.gifts() + gear.ropes() + gear.baits()
+    return gear.ropes() + gear.baits()
 
 
 def shop_server(x, off=False):
@@ -132,7 +131,7 @@ def frame(name, cf):
     return '<CoordinateFrame name="%s">%s</CoordinateFrame>' % (name, rbx._cf(cf))
 
 
-def tool(x, weapon):
+def tool(x, model):
     """Tool with an invisible Handle; every visible part is welded to it"""
     flags = "".join('<bool name="%s">%s</bool>' % (k, v) for k, v in (
         ("Anchored", "false"), ("CanCollide", "false"), ("CanTouch", "false"), ("CanQuery", "false"), ("CastShadow", "false"), ("Massless", "true")))
@@ -144,7 +143,7 @@ def tool(x, weapon):
 
     out = part("Part", "Handle", (0.3, 0.9, 0.3), rbx.CF(), (120, 80, 50), '<float name="Transparency">1</float><token name="shape">1</token>')
     handle = "GUI%05d" % x.n
-    for p in weapon.parts:
+    for p in model.parts:
         cf = rbx.CF(p["pos"], p["rot"])
         x.n += 1
         ref = x.n                                         # the weld is written inside the part, so its number is taken first
@@ -153,13 +152,9 @@ def tool(x, weapon):
         shape = {"Block": '<token name="shape">1</token>', "Cylinder": '<token name="shape">2</token>', "Wedge": ""}[p["shape"]]
         out += part("WedgePart" if p["shape"] == "Wedge" else "Part", p["name"], p["size"], cf, p["color"], shape, weld)
         x.n = keep
-    out += x.item("Color3Value", "GuiColor", extra='<Color3 name="Value"><R>%.4f</R><G>%.4f</G><B>%.4f</B></Color3>' % tuple(c / 255 for c in weapon.accent))
-    return x.item("Tool", weapon.name, out, extra='<string name="ToolTip">%s</string><bool name="CanBeDropped">false</bool><bool name="RequiresHandle">true</bool>' % escape(weapon.tip)
+    out += x.item("Color3Value", "GuiColor", extra='<Color3 name="Value"><R>%.4f</R><G>%.4f</G><B>%.4f</B></Color3>' % tuple(c / 255 for c in model.accent))
+    return x.item("Tool", model.name, out, extra='<string name="ToolTip">%s</string><bool name="CanBeDropped">false</bool><bool name="RequiresHandle">true</bool>' % escape(model.tip)
                   + frame("Grip", rbx.CF()))
-
-
-def tools(x):
-    return "".join(tool(x, w) for w in weapons.build())
 
 
 def build_place(text):
@@ -169,9 +164,8 @@ def build_place(text):
         assert text.count(head) == 1, service
         text = text.replace(head, head + content)
     tail = (x.item("StarterPlayer", "StarterPlayer", x.item("StarterPlayerScripts", "StarterPlayerScripts", client(x) + shop_client(x)))
-            + x.item("StarterPack", "StarterPack", tools(x))
             + x.item("TextChatService", "TextChatService", extra='<token name="ChatVersion">1</token>'))
-    assert 'class="StarterPack"' not in text and 'class="StarterPlayer"' not in text and 'class="TextChatService"' not in text
+    assert 'class="StarterPlayer"' not in text and 'class="TextChatService"' not in text
     end = text.rindex("</roblox>")
     return text[:end] + tail + text[end:]
 
@@ -180,7 +174,7 @@ def build_model():
     x = Xml()
     box = x.item("Folder", "GameGui_Install", x.item("Folder", "ReplicatedStorage", game_gui(x))
                  + x.item("Folder", "ServerScriptService", server(x, off=True))
-                 + x.item("Folder", "StarterPlayerScripts", client(x, off=True)) + x.item("Folder", "StarterPack", tools(x)))
+                 + x.item("Folder", "StarterPlayerScripts", client(x, off=True)))
     return '<roblox xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="4">\n%s</roblox>\n' % box
 
 
@@ -190,7 +184,7 @@ def add_shop(path):
     with open(path, encoding="utf-8") as f:
         text = f.read()
     more = (x.item("Folder", "ReplicatedStorage", shop_folder(x)) + x.item("Folder", "ServerScriptService", shop_server(x, off=True))
-            + x.item("Folder", "StarterPlayerScripts", shop_client(x, off=True)) + x.item("Folder", "StarterPack", tools(x)))
+            + x.item("Folder", "StarterPlayerScripts", shop_client(x, off=True)))
     end = text.rindex("</Item>")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text[:end] + more + text[end:])
@@ -230,9 +224,8 @@ def main():
     added = [k for k in b if k not in a]
     ET.fromstring(build_model().encode())
     print("place: %d old instances unchanged, %d added" % (len(a), len(added)))
-    check_tools(ET.fromstring(new.encode()), weapons.build() + goods())
-    check_tools(ET.fromstring(build_model().encode()), weapons.build())
-    check_tools(ET.parse(spawn).getroot(), weapons.build() + goods())
+    check_tools(ET.fromstring(new.encode()), goods())
+    check_tools(ET.parse(spawn).getroot(), goods())
     with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
         assert INSTALL_SPAWN in f.read(), "README.md has an old line for the Command Bar:\n" + INSTALL_SPAWN
 
