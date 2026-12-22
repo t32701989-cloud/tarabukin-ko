@@ -3,6 +3,8 @@
 --   * ropes, their flight and the camera that follows them are in Rope, fast running is in Sprint
 --   * barriers between the worlds and boards with pets are in ZoneView
 --   * the wheel of fortune is in WheelWindow, the lesson for new players in Tutorial, the music in Music
+--   * the boss is in Boss, the pet beside every player and the titles in Company, fences, floors and fountains of the pens in Decor,
+--     short sounds in Sfx; exchange, rebirth and decorations have their own windows, they open from the window of the pets
 --   * animations: PetMoves (pets), PullUp (bars), Fx (small flying blocks), Show (big moments on the screen)
 --   * on the edge of the spawn the player chooses a world; the button or a click with the rope shows the scale of the throw (Aim), the
 --     next one throws the rope into this world; then clicks pull
@@ -20,6 +22,8 @@ local Aim = require(Shop:WaitForChild("Aim"))
 local Rope = require(Shop:WaitForChild("Rope"))
 local PullUp = require(Shop:WaitForChild("PullUp"))
 local Fx = require(Shop:WaitForChild("Fx"))
+local Sfx = require(Shop:WaitForChild("Sfx"))
+local Company = require(Shop:WaitForChild("Company"))
 local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
 local Play = Shop:WaitForChild("Play")
 local Gui = ReplicatedStorage:WaitForChild("GameGui")
@@ -47,6 +51,15 @@ drawn.Parent = Workspace
 Fx.start(drawn)
 local show = require(Shop:WaitForChild("Show")).create(gui)
 local startedAt = os.clock()
+Sfx.start()
+Kit.pressed = function() Sfx.play("click") end
+for name, sound in pairs({ levelUp = "level", worldDone = "world", allDone = "world", rebirth = "world" }) do      -- big moments are heard too
+	local first = show[name]
+	show[name] = function(...)
+		Sfx.play(sound)
+		first(...)
+	end
+end
 
 local function make(class, props, parent)
 	local o = Instance.new(class)
@@ -79,11 +92,15 @@ local function tag(model, pet, text, height)
 	return board
 end
 
--- a drawn pet; PetMoves moves it
-local function newView(pet, cf, text)
+-- a drawn pet; PetMoves moves it. most: a taller one is made so small
+local function newView(pet, cf, text, most)
 	local model = PetModel.build(pet.index)
+	if most and (model:GetAttribute("Height") or 0) > most then
+		model:Destroy()
+		model = PetModel.build(pet.index, most)
+	end
 	local view = PetMoves.new(model, pet, cf)
-	view.height = model:GetAttribute("Height") or 4
+	view.height, view.size = model:GetAttribute("Height") or 4, model:GetAttribute("Size")
 	view.board = tag(model, pet, text, view.height)
 	view.root.CFrame = cf
 	model.Parent = drawn
@@ -117,6 +134,7 @@ end
 
 local wildViews = {}             -- part of the server -> view
 local rope = nil                 -- see Rope
+local boss = nil                 -- see Boss
 local fresh = setmetatable({}, { __mode = "k" })   -- pets that have come a moment ago
 wildFolder.ChildAdded:Connect(function(part)
 	fresh[part] = os.clock()
@@ -144,11 +162,16 @@ local function drawWild(eye, focus, now, dt)
 	local mine = rope.hooked()
 	for _, part in ipairs(wildFolder:GetChildren()) do
 		local view = wildViews[part]
+		if view and part:GetAttribute("State") ~= "hooked" and boss.covers(part.Position) then      -- small ones hide from the giant
+			Fx.puff(view.position, 3)
+			view.model:Destroy()
+			wildViews[part], view = nil, nil
+		end
 		local d = (part.Position - eye).Magnitude
 		if focus then
 			d = math.min(d, (part.Position - focus).Magnitude + 60)
 		end
-		if not view and d < SEE and new < 3 then
+		if not view and d < SEE and new < 3 and not boss.covers(part.Position) then
 			new = new + 1
 			local pet = Config.Pets[part:GetAttribute("Pet")]
 			if pet then
@@ -187,17 +210,18 @@ end
 
 -- "+$12" that flies up from a pet in the pen every second
 local GAIN_COLOR = { Money = Color3.fromRGB(120, 255, 40), Strength = Color3.fromRGB(150, 196, 255) }
-local function gain(view)
+local function gain(view, owner)
 	local g = view.gain
 	if not g then
 		local board = make("BillboardGui", { Name = "Gain", Size = UDim2.fromScale(5, 1.5), MaxDistance = 85, LightInfluence = 0, Adornee = view.root }, view.model)
 		local label = make("TextLabel", {
-			Name = "Label", Text = (view.pet.gives == "Money" and "+$" or "+") .. short(view.pet.income), TextColor3 = GAIN_COLOR[view.pet.gives], Font = Look.Font.Heavy,
+			Name = "Label", Text = "", TextColor3 = GAIN_COLOR[view.pet.gives], Font = Look.Font.Heavy,
 			TextScaled = true, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
 		}, board)
 		g = { board = board, label = label, ink = make("UIStroke", { Color = Look.Colors.Ink, Thickness = 2 }, label) }
 		view.gain = g
 	end
+	g.label.Text = (view.pet.gives == "Money" and "+$" or "+") .. short(view.pet.income * Config.boost(owner, view.pet.gives, Workspace:GetServerTimeNow()))
 	local height = (view.model:GetAttribute("Height") or 4) * 0.6
 	local x = (math.random() - 0.5) * 3
 	g.board.StudsOffsetWorldSpace = Vector3.new(x, height, 0)
@@ -249,8 +273,12 @@ local function drawPens(eye, now, dt)
 	if eye.Z < 260 then
 		for _, owner in ipairs(Players:GetPlayers()) do
 			local pen, pets = owner:GetAttribute("Pen"), owner:FindFirstChild("Pets")
+			local away = Company.petOf(owner)                    -- it runs beside its owner now
+			if away and not penViews[away] then
+				known[away] = true
+			end
 			for _, object in ipairs(pen and pets and pets:GetChildren() or {}) do
-				local pet = Config.petByName[object.Name]
+				local pet = object ~= away and Config.petByName[object.Name]
 				local spot = pet and object:GetAttribute("Slot") and penPlace(pen, object:GetAttribute("Slot"))
 				if spot then
 					present[object] = true
@@ -273,7 +301,7 @@ local function drawPens(eye, now, dt)
 					if now >= (view.nextGain or 0) then
 						view.nextGain = now + 1
 						if view.shown and (view.position - eye).Magnitude < 85 then
-							gain(view)
+							gain(view, owner)
 						end
 						if happy and not view.act and math.random() < 0.16 then
 							PetMoves.act(view, "jump")
@@ -331,6 +359,12 @@ end
 -- ------------------------------------------------------------------ ropes
 
 rope = Rope.create({ models = drawn, lines = lineFolder, view = function(part) return wildViews[part] end })
+boss = require(Shop:WaitForChild("Boss")).create({
+	stage = stage, models = drawn, items = Shop:WaitForChild("Items"), make = make, font = Look.Font.Heavy, ink = Look.Item.Outline, toast = Kit.toast,
+	shout = function(title, text) show.shout(title, text) end,
+})
+local company = Company.create({ newView = newView, make = make, font = Look.Font.Heavy, ink = Look.Item.Outline })
+local decor = require(Shop:WaitForChild("Decor")).create({ pens = place:WaitForChild("Pens"), models = drawn })
 
 local function myLine()
 	for _, part in ipairs(lineFolder:GetChildren()) do
@@ -350,8 +384,17 @@ end
 local pulling = {}               -- player -> { character, waist, arm }
 local function drawPulling(now)
 	local still = {}
+	local list = {}                                         -- { player, jerk }: with a pet or with the boss on the rope
 	for _, part in ipairs(lineFolder:GetChildren()) do
-		local owner = part:GetAttribute("State") == "reel" and Players:GetPlayerByUserId(part:GetAttribute("Owner") or 0)
+		if part:GetAttribute("State") == "reel" then
+			table.insert(list, { Players:GetPlayerByUserId(part:GetAttribute("Owner") or 0), part:GetAttribute("Jerk") })
+		end
+	end
+	for _, owner in ipairs(boss.pullers()) do
+		table.insert(list, { owner, boss.jerk() })
+	end
+	for _, entry in ipairs(list) do
+		local owner = entry[1]
 		local character = owner and owner.Character
 		if character then
 			local p = pulling[owner]
@@ -360,7 +403,7 @@ local function drawPulling(now)
 				pulling[owner] = p
 			end
 			still[owner] = true
-			local jerk = part:GetAttribute("Jerk") and 1 or 0
+			local jerk = entry[2] and 1 or 0
 			local tug = math.max(0, math.sin(now * (jerk == 1 and 20 or 9)))
 			if p.waist then
 				p.waist.object.Transform = CFrame.Angles(jerk == 1 and -0.16 + tug * 0.08 or 0.12 + tug * 0.12, 0, 0)
@@ -407,6 +450,7 @@ local function throw()
 	aim.place = Aim.at(now - aim.from)
 	aim.quality, aim.till = Aim.quality(aim.place), now + 1.2
 	swing(aim.tool)
+	Sfx.play("throw")
 	Play:FireServer("cast", aim.world, aim.quality)
 	if aim.quality >= 1 then
 		local hand = Rope.hand(player.Character)
@@ -429,11 +473,26 @@ local function ropeTool()
 	end
 	return tool
 end
+-- the boss, when he is here and this player stands at the edge
+local function atBoss()
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	return root and Config.atEdge(root.Position) and not (myLine() or player:GetAttribute("Training")) and boss.info() or nil
+end
+local function tugBoss()
+	local b = atBoss()
+	if b and b.state == "fight" and not b.jerk then
+		ropeTool()
+		Sfx.play("pull", 1, 0.8 + math.random() * 0.25)
+		Play:FireServer("boss")
+	end
+end
 local function startAim()
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local pets = player:FindFirstChild("Pets")
 	if aim or myLine() or player:GetAttribute("Training") then
 		return
+	elseif atBoss() then
+		tugBoss()
 	elseif not (root and Config.atEdge(root.Position)) then
 		Kit.toast(T.notHere)
 	elseif pets and #pets:GetChildren() >= Config.PenPlaces then
@@ -447,12 +506,13 @@ local function startAim()
 	end
 end
 local function checkAim(now, atEdge)                      -- the rope is not in the hands any more, or it is thrown
-	if aim and (aim.till and now > aim.till or not aim.till and (aim.tool.Parent ~= player.Character and now - aim.from > 0.5 or not atEdge or myLine())) then
+	if aim and (not aim.till and atBoss() or aim.till and now > aim.till or not aim.till and (aim.tool.Parent ~= player.Character and now - aim.from > 0.5 or not atEdge or myLine())) then
 		aim = nil
 	end
 end
 local function tug()                                      -- one click while a pet is on the rope
 	hud.tap()
+	Sfx.play("pull", 1, 0.9 + math.random() * 0.25)
 	Play:FireServer("tap")
 end
 local function pull()
@@ -474,12 +534,40 @@ hud = require(Shop:WaitForChild("PlayHud")).create(hudGui, {
 	leave = function() Play:FireServer("off") end,
 	home = function() Play:FireServer("home") end,
 	go = function() Play:FireServer("go") end,
+	boss = tugBoss,
 })
 
 -- the big buttons, the windows behind them and texts next to the numbers
 local windowsGui = gui:WaitForChild("GameWindows")
 local indexWindow = require(Shop:WaitForChild("IndexWindow")).create(windowsGui)
-local petsWindow = require(Shop:WaitForChild("PetsWindow")).create(windowsGui)
+local tradeWindow = require(Shop:WaitForChild("TradeWindow")).create(windowsGui)
+local rebirthWindow = require(Shop:WaitForChild("RebirthWindow")).create(windowsGui)
+local decorWindow = require(Shop:WaitForChild("DecorWindow")).create(windowsGui, function(_, bought)
+	if bought then
+		Sfx.play("buy")
+	end
+end)
+local awayWindow = require(Shop:WaitForChild("AwayWindow")).create(windowsGui, function()
+	Sfx.play("money")
+end)
+local following = false
+local petsWindow = require(Shop:WaitForChild("PetsWindow")).create(windowsGui, {
+	trade = tradeWindow.open, decor = decorWindow.open, rebirth = rebirthWindow.open,
+	follow = function(object)
+		if following then
+			return
+		end
+		following = true
+		local ok, done, info = pcall(function()
+			return Shop.Action:InvokeServer("follow", object)
+		end)
+		following = false
+		if ok and done then
+			Sfx.play("click")
+			Kit.toast(string.format(info == "on" and T.followOn or T.followOff, object.Name))
+		end
+	end,
+})
 local dailyWindow, wheelWindow = nil, nil
 local robuxWindow = require(Shop:WaitForChild("RobuxWindow")).create(windowsGui)
 local side = require(Shop:WaitForChild("SideButtons")).start(hudGui, {
@@ -493,7 +581,9 @@ local side = require(Shop:WaitForChild("SideButtons")).start(hudGui, {
 wheelWindow = require(Shop:WaitForChild("WheelWindow")).create(windowsGui, {
 	button = side.setWheel,
 	ready = function() Kit.toast(T.wheelReady) end,
+	tick = function() Sfx.play("tick") end,
 	spun = function()
+		Sfx.play("rare")
 		local me = chest(player)
 		if me then
 			Fx.confetti(me, 24, 9)
@@ -504,6 +594,7 @@ dailyWindow = require(Shop:WaitForChild("DailyWindow")).create(windowsGui, {
 	button = side.setDaily,
 	ready = function() Kit.toast(T.dailyReady) end,
 	taken = function(info)
+		Sfx.play("money")
 		Kit.toast(string.format(T.dailySum, short(info.money or 0)))
 	end,
 })
@@ -557,6 +648,45 @@ showAlert()
 player:GetAttributeChangedSignal("Training"):Connect(function()
 	side.setTraining(player:GetAttribute("Training") ~= nil)
 end)
+-- sounds of things that are bought and sold
+for _, name in ipairs({ "Gear", "Bars" }) do
+	local before = player:GetAttribute(name)
+	player:GetAttributeChangedSignal(name):Connect(function()
+		local new = player:GetAttribute(name)
+		if before and new and #new > #before then
+			Sfx.play("buy")
+		end
+		before = new
+	end)
+end
+task.spawn(function()
+	player:WaitForChild("Pets").ChildRemoved:Connect(function()
+		if not tradeWindow.isOpen then
+			Sfx.play("money")
+		end
+	end)
+end)
+
+local rebirths = player:GetAttribute("Rebirths")
+player:GetAttributeChangedSignal("Rebirths"):Connect(function()
+	local before = rebirths
+	rebirths = player:GetAttribute("Rebirths")
+	if before and rebirths and rebirths > before then
+		show.rebirth(rebirths, party)
+	end
+end)
+rebirthWindow.onReady = side.setPets
+side.setPets((player:GetAttribute("World") or 1) > #Config.Quests)
+
+-- what the pets have earned in the meantime: shown when the progress is loaded and the first pictures are there
+task.spawn(function()
+	while player:GetAttribute("WheelNext") == nil do
+		task.wait(0.5)
+	end
+	task.wait(1.5)
+	awayWindow.greet()
+end)
+
 require(Shop:WaitForChild("Music")).start()
 local tutorial = require(Shop:WaitForChild("Tutorial")).create({
 	hud = hudGui, models = drawn, point = side.pointWheel,
@@ -580,7 +710,9 @@ local function use(tool)
 		return
 	end
 	local line = myLine()
-	if aim and not line then
+	if atBoss() then
+		return                                                -- InputBegan has seen this click already
+	elseif aim and not line then
 		throw()
 	elseif not line then
 		startAim()
@@ -617,6 +749,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	local press = input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
 	if training and (press or input.KeyCode == Enum.KeyCode.E) then
 		pull()
+	elseif press and atBoss() then
+		tugBoss()
 	elseif input.KeyCode == Enum.KeyCode.E and myLine() then
 		tug()
 	elseif input.KeyCode == Enum.KeyCode.E and aim then
@@ -715,6 +849,7 @@ end)
 local events = {
 	caught = function(index)
 		local pet = Config.Pets[index]
+		Sfx.play(pet.rarity == 4 and "legend" or pet.rarity > 1 and "rare" or "caught")
 		show.caught(pet, not kinds[pet.name])
 		kinds[pet.name] = true
 	end,
@@ -735,10 +870,38 @@ local events = {
 		end
 	end,
 }
+function events.friend(name)
+	Kit.toast(string.format(T.friendCame, name, Config.Friends.bonus * 100))
+	Sfx.play("bell")
+end
+function events.bossPrize(prize)
+	Sfx.play(prize.won and "legend" or "money")
+	show.boss(prize, prize.pet and Config.Pets[prize.pet], party)
+end
+function events.trade(state)
+	tradeWindow.state(state)
+end
+function events.tradeAsk(from)
+	Sfx.play("bell")
+	tradeWindow.asked(from)
+end
+function events.tradeEnd(why)
+	if why == "done" then
+		Sfx.play("rare")
+		company.party(player)
+	end
+	tradeWindow.finished(why)
+end
+function events.tradeRefused(from)
+	tradeWindow.refused(from)
+end
+function events.snapped()
+	Sfx.play("snap")
+	Kit.toast(T.snapped)
+end
 local messages = {
 	locked = function(world) return string.format(T.locked, world) end,
 	tooStrong = function(index, pullNow, need) return string.format(T.tooStrong, Config.Pets[index].name, short(need), short(pullNow)) end,
-	snapped = function() return T.snapped end,
 	escaped = function(index) return index and string.format(T.escaped, Config.Pets[index].name) or T.noBite end,
 	noBite = function() return T.noBite end,
 	penFull = function() return T.penFull end,
@@ -779,6 +942,7 @@ local function showWorld(here, now)
 end
 
 local waitedLine, waitedState, waitedFrom = nil, nil, 0
+local landed = nil                                        -- the line whose bait has been heard
 local function showHud(now)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -787,6 +951,14 @@ local function showHud(now)
 	local state = part and part:GetAttribute("State")
 	if part ~= waitedLine or state ~= waitedState then         -- the seconds of this state
 		waitedLine, waitedState, waitedFrom = part, state, now
+		if state == "reel" then
+			Sfx.play("bite")
+			Sfx.play("bell")
+		end
+	end
+	if part and state == "wait" and landed ~= part and now - waitedFrom >= (part:GetAttribute("Flight") or 0) then
+		landed = part
+		Sfx.play("land")
 	end
 	if part then
 		line = {
@@ -809,7 +981,7 @@ local function showHud(now)
 	hud.show({
 		place = atEdge and "edge" or "base", goal = math.min(goal or openWorld(), openWorld()), strength = player:GetAttribute("Strength") or 0,
 		world = player:GetAttribute("World") or 1, quest = player:GetAttribute("Quest") or 0, training = player:GetAttribute("Training"),
-		line = line, aim = aim, now = now,
+		line = line, aim = aim, now = now, boss = boss.info(),
 	})
 end
 
@@ -832,6 +1004,9 @@ RunService.RenderStepped:Connect(function(dt)
 	eye = camera and camera.CFrame.Position or Vector3.zero
 	drawWild(eye, rope.focus(), now, dt)
 	drawPens(eye, now, dt)
+	company.step(eye, now, dt)
+	decor.step(eye, now)
+	boss.step(eye, now, dt)
 	rope.step(now, dt, aim ~= nil, aim ~= nil and aim.place ~= nil)
 	sprint.step(dt, now)
 	shakeMarks(now)

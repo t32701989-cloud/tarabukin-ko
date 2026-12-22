@@ -233,6 +233,9 @@ function Kit.button(parent, o)
 	end
 	button.Activated:Connect(function()
 		if self.enabled and o.onClick then
+			if Kit.pressed then                      -- the game plays a sound here
+				Kit.pressed()
+			end
 			o.onClick()
 		end
 	end)

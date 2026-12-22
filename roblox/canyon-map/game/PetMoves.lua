@@ -1,13 +1,14 @@
 -- PetMoves: how pets move. PetModel gives every pet joints (legs, arms, wings, a tail, a head); here they are turned
 -- a little every frame. Nothing is uploaded: there are no Animation objects, so it works in any copy of the game.
 --   step(view, ...)  walking, flying, looking around, sniffing, pulling on the rope, being dizzy
---   act(view, name)  one short move: jump, joy, land, rise, start
+--   act(view, name)  one short move: jump, joy, land, rise, start, leap
+-- view.size: a giant pet is so many times bigger, see PetModel.build
 local PetMoves = {}
 
 local sin, cos, abs, min, max, pi = math.sin, math.cos, math.abs, math.min, math.max, math.pi
 local NEAR, FAR = 65, 130                -- studs: joints move every frame, every third frame, not at all
 
-local TIME = { jump = 0.62, joy = 2.6, land = 0.95, rise = 0.6, start = 0.4 }
+local TIME = { jump = 0.62, joy = 2.6, land = 0.95, rise = 0.6, start = 0.4, leap = 1.4 }
 
 function PetMoves.new(model, pet, cf)
 	local view = {
@@ -72,6 +73,9 @@ local function actNow(view, dt)
 		local height = view.height or 4
 		return k < 0.5 and (smooth(k * 2) * 1.35 - 1) * height or (0.35 * (1 - ((k - 0.5) * 2) ^ 2)) * height, 0, 0
 	end
+	if act.name == "leap" then           -- away into the sky
+		return k * k * 30, k * pi * 3, 0
+	end
 	return hop(k) * 1.4, 0, 0.25 * hop(k)
 end
 
@@ -107,7 +111,7 @@ local function limbsNow(view, t)
 		elseif kind == "sway" then       -- ribbons of a jellyfish
 			x, z = sin(t * 2.3 + side) * 0.13, cos(t * 1.9 + side) * 0.13
 		end
-		limb.weld.C0 = limb.rest * CFrame.new(0, up, 0) * CFrame.Angles(x, y, z)
+		limb.weld.C0 = limb.rest * CFrame.new(0, up * (view.size or 1), 0) * CFrame.Angles(x, y, z)
 	end
 end
 
@@ -142,7 +146,7 @@ function PetMoves.step(view, goal, look, now, dt, state, far, happy)
 	pitch = pitch + 0.13 * view.hooked + sin(t * 1.7) * 0.02 * (1 - m) - 0.06 * view.sniff
 	tilt = tilt + sin(t * 22) * 0.1 * view.hooked + sin(t * 6) * 0.15 * view.stun
 	local up, spin, lean = actNow(view, dt)
-	view.at = CFrame.lookAt(view.position, view.position + view.look) * CFrame.new(0, y + up, 0)
+	view.at = CFrame.lookAt(view.position, view.position + view.look) * CFrame.new(0, (y + up) * (view.size or 1), 0)
 	view.root.CFrame = view.at * CFrame.Angles(0, spin, 0) * CFrame.Angles(pitch + lean, 0, tilt)
 
 	view.frame = view.frame + 1

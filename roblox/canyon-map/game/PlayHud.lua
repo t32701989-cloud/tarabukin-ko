@@ -1,6 +1,7 @@
 -- PlayHud: one panel for the game itself. It shows what happens now:
 --   base   the quest of the last open world and a button to the edge of the spawn
 --   train  the pull-up bar (its round button is in PullUp)
+--   boss   the giant pet at the edge: his strength, the own share and the big button
 --   edge   the quest, the chosen world with two arrows and the button for the throw
 --   wait   the rope flies or lies in a world
 --   aim    the scale before the throw (Aim): stop the arrow in the green middle
@@ -36,7 +37,7 @@ end
 
 local PlayHud = {}
 
--- on: pull(), cancel(), leave(), home(), go(), aim(), choose(step), throw(), stopAim()
+-- on: pull(), cancel(), leave(), home(), go(), aim(), choose(step), throw(), stopAim(), boss()
 function PlayHud.create(gui, on)
 	local holder = Kit.make("Frame", { Name = "Play", BackgroundTransparency = 1 }, gui)
 	local panel = Kit.make("Frame", { Name = "Panel", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, holder)
@@ -127,7 +128,7 @@ function PlayHud.create(gui, on)
 	local mode, bigStop = nil, nil
 
 	-- which rows are seen; the height follows them. kind: "bar" title, value, bar, note, two buttons
-	-- "quest" the same bar with a number in it and one button at the side; "text" a title, a note and one button; "tug" the scale of the rope, "aim" the scale of the throw, "pick" the quest and the world
+	-- (the boss)   "quest" the same bar with a number in it and one button at the side; "text" a title, a note and one button; "tug" the scale of the rope, "aim" the scale of the throw, "pick" the quest and the world
 	local function rows(name, kind, bigAction, bigText, leaveAction, leaveText)
 		action, smallAction = bigAction, leaveAction
 		small.label.Text = leaveText
@@ -144,8 +145,8 @@ function PlayHud.create(gui, on)
 		track.Visible = not text and not scales
 		tug.Visible, way.Visible, aimBar.Visible = kind == "tug", kind == "tug", aims
 		picker.Visible, note.Visible = pick, not pick
-		value.Visible = scales
-		count.Visible = quest
+		value.Visible = scales or kind == "bar"
+		count.Visible = quest or kind == "bar"
 		big.holder.Visible = bigAction ~= nil
 		big.label.Text = bigText or ""
 		local wide = width >= 400
@@ -159,7 +160,7 @@ function PlayHud.create(gui, on)
 		note.TextXAlignment = scales and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
 		titleSpace, noteSpace = width - from - 4 - side, width - from - 4 - side
 		title.Position = UDim2.fromOffset(from, 4)
-		title.Size = scales and UDim2.new(0.7, -from, 0, 20) or UDim2.new(1, -from - 4 - side, 0, 20)
+		title.Size = (scales or kind == "bar") and UDim2.new(kind == "bar" and 0.8 or 0.7, -from, 0, 20) or UDim2.new(1, -from - 4 - side, 0, 20)
 		track.Position = UDim2.fromOffset(from, 28)
 		track.Size = UDim2.new(1, -from - 4 - side, 0, 18)
 		note.TextWrapped = text
@@ -167,7 +168,7 @@ function PlayHud.create(gui, on)
 		note.Size = UDim2.new(1, -from - 4 - side, 0, text and not bigAction and 34 or 18)
 		local height
 		if bigAction then
-			local top, w = (aims or pick) and 102 or 118, slim and #leaveText < 16 and 78 or 112
+			local top, w = (aims or pick) and 102 or kind == "bar" and 74 or 118, slim and #leaveText < 16 and 78 or 112
 			big.holder.Position = UDim2.fromOffset(2, top)
 			big.holder.Size = UDim2.new(1, -12 - w, 0, 50)
 			small.holder.Position = UDim2.new(1, -2, 0, top)
@@ -300,6 +301,34 @@ function PlayHud.create(gui, on)
 			title.Text = bar.name
 			title.TextColor3 = YELLOW
 			note.Text = string.format(T.barLevel, short(bar.gain), Config.level(s.strength))
+			return
+		end
+		if s.boss and s.place == "edge" then
+			local b = s.boss
+			local stop = b.jerk or b.state == "come"
+			rows("boss", "bar", on.boss, T.pull, on.home, T.home)
+			big.label.Text = b.state == "come" and T.bossWait or b.jerk and T.stop or T.pull
+			if bigStop ~= stop then
+				bigStop = stop
+				big.setColor(b.jerk and P.Red or stop and P.Gray or P.Green)
+			end
+			fit(title, string.format(T.bossTitle, b.name), width * 0.78 - 50, 17)
+			title.TextColor3 = RED
+			value.Text = b.left
+			count.Text = math.ceil(b.health * 100) .. "%"
+			progress(b.health, P.Red)
+			note.Text = b.state == "come" and T.bossComesHint or b.jerk and T.bossJerk or b.pulls and string.format(T.bossShare, b.share or 0) or T.bossJoin
+			note.TextColor3 = b.jerk and RED or b.pulls and GREEN or C.Text
+			return
+		end
+		bigStop = nil
+		if s.boss then                                       -- he is here, but the player is not
+			rows("base", "quest", nil, nil, on.go, T.goWorld)
+			fit(title, T.bossGo, titleSpace, 17)
+			title.TextColor3 = RED
+			count.Text = s.boss.left
+			progress(s.boss.health, P.Red)
+			fit(note, T.bossGoHint, noteSpace, 13)
 			return
 		end
 		local quest = Config.Quests[s.world]

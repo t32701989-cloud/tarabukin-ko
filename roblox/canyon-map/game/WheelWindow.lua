@@ -93,7 +93,7 @@ local function picture(prize, size, box)
 	end
 end
 
--- on: button(text, ready) for the button on the screen, ready() when the free spin has come, spun() when the wheel stands still
+-- on: button(text, ready) for the button on the screen, ready() when the free spin has come, spun() when the wheel stands still, tick() when a line passes the pointer
 function WheelWindow.create(gui, on)
 	local player = Players.LocalPlayer
 	local window = Kit.window(gui, "Wheel", T.wheelTitle, "wheel", P.Yellow)
@@ -350,7 +350,7 @@ function WheelWindow.create(gui, on)
 	end
 
 	-- every frame
-	local lit = nil
+	local lit, field, tickAt = nil, nil, 0
 	function window.step(now)
 		if spinning then
 			local k = math.clamp((now - spinning.start) / (Config.WheelTime - 0.2), 0, 1)
@@ -360,6 +360,11 @@ function WheelWindow.create(gui, on)
 				finish()
 			else
 				wheel.Rotation = angle % 360
+				local over = math.floor((angle + STEP / 2) / STEP)
+				if over ~= field and now >= tickAt then
+					field, tickAt = over, now + 0.06
+					on.tick()
+				end
 				-- the lines between the fields push the pointer aside, more when the wheel is slow
 				local near = ((angle + STEP / 2) % STEP) / STEP
 				local fast = math.clamp((angle - before) / STEP, 0, 1)

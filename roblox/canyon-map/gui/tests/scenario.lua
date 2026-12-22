@@ -496,7 +496,7 @@ local PLACES = { RopeShop = Vector3.new(74, 4, -62), BaitShop = Vector3.new(120,
 local Shop, Config, Data
 local function shopStart(w, h, touch, money, tools, z)
 	Shop = M.create("Folder", "Shop", ReplicatedStorage)
-	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow", "WheelWindow", "Music", "Tutorial" }) do module(Shop, name, SOURCES["shop/" .. name]) end
+	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow", "WheelWindow", "Music", "Tutorial", "Sfx", "Company", "Boss", "Decor", "DecorWindow", "RebirthWindow", "AwayWindow", "TradeWindow" }) do module(Shop, name, SOURCES["shop/" .. name]) end
 	Config = require(Shop.Config)
 	if TWEAK then TWEAK() end
 	local items = M.create("Folder", "Items", Shop)
@@ -544,7 +544,7 @@ local function shopStart(w, h, touch, money, tools, z)
 	end
 	local ServerScriptService = game:GetService("ServerScriptService")
 	Data = nil
-	SOURCE_OF[M.create("ModuleScript", "PlayerData", ServerScriptService)] = SOURCES["shop/PlayerData"]
+	for _, name in ipairs({ "PlayerData", "Trade", "BossFight" }) do SOURCE_OF[M.create("ModuleScript", name, ServerScriptService)] = SOURCES["shop/" .. name] end
 	task.spawn(SOURCES["shop/ShopServer"], nil)
 	task.spawn(SOURCES["shop/GameServer"], nil)
 	local camera = M.create("Camera", "Camera", workspace)
@@ -1627,6 +1627,203 @@ function SCENARIO.winter()
 		if t[2] then ok(cloud.CFrame.Position.Z + 65 <= 12.01 and cloud.CFrame.Position.Y == 49, "cloud above, not over the canyon") end
 	end
 end
+
+-- ---------------------------------------------------------------- more players, rebirth, decorations, the boss
+local function other(name, id, z, x)
+	local p = M.addPlayer(name, id, z)
+	M.rawSet(p.Character.HumanoidRootPart, "Position", Vector3.new(x or 6, 3, z or -168)) M.solve(p.Character)
+	M.step(0.8)
+	return p
+end
+local function told(p, name) for i = #M.told, 1, -1 do local t = M.told[i] if t[1] == p and t[2] == name then return t end end end
+local function givePets(p, list) for _, i in ipairs(list) do Data.addPet(p, Config.Pets[i]) end end
+local function played(name) local n = 0 for _, s in ipairs(game:GetService("SoundService"):GetChildren()) do if s.Name == "Fx" .. name then n += 1 end end return n end
+local function models(name) local n = 0 for _, m in ipairs(workspace.PlayModels:GetChildren()) do if m.Name == name then n += 1 end end return n end
+local function openPets() for _, n in ipairs({ "Rebirth", "Decor", "Trade", "Away" }) do if win(n).Visible then M.click(win(n).Panel.Header.Close.Button) M.step(0.4) end end if not win("Pets").Visible then M.click(hud().Right.Pets.Button) M.step(0.3) end return win("Pets").Panel.Body end
+local function inside(box, part, what) local a, b = M.box(box), M.box(part) ok(b.x >= a.x - 0.5 and b.y >= a.y - 0.5 and b.x + b.w <= a.x + a.w + 0.5 and b.y + b.h <= a.y + a.h + 0.5, what .. " inside: " .. part.Name) end
+
+function SCENARIO.new_rebirth()
+	shopStart(1280, 720, false, 5000, {})
+	givePets(M.player, { 1, 9 }) Data.caught(M.player, Config.Pets[2]) Data.setItem(M.player, "Морской канат", true) Data.addBar(M.player, 1) M.player:SetAttribute("Strength", 900) M.step(0.3)
+	local body = openPets() eq(body.Rebirth.Alert.Visible, false, "not yet") M.click(body.Rebirth.Button) M.step(0.4)
+	local b = win("Rebirth").Panel.Body
+	eq(win("Rebirth").Visible, true, "the window") eq(win("Pets").Visible, false, "instead of the pets") eq(text(b.Do.Button.Face.Label), "Сначала пройди все миры: 0 из 15", "too early") shot("pc_new_rebirth_early", "Перерождение: рано")
+	M.click(b.Do.Button) M.step(0.5) eq(M.player:GetAttribute("Rebirths"), 0, "nothing") local _, why = ask("rebirth") eq(why, "rebirthEarly", "the server says no")
+	M.player:SetAttribute("World", 16) M.step(0.4) eq(hud().Right.Pets.Alert.Visible, true, "the mark") eq(text(b.Do.Button.Face.Label), "ПЕРЕРОДИТЬСЯ", "now") eq(text(b.Gain.Now), "Сейчас x1", "now") eq(text(b.Gain.Then), "Станет x2", "then")
+	ok(string.find(text(b.Lose.List), "Тросы", 1, true) and not string.find(text(b.Keep.List), "Тросы", 1, true), "ropes are lost") shot("pc_new_rebirth", "Перерождение")
+	M.click(b.Do.Button) M.step(0.3) eq(M.player:GetAttribute("Rebirths"), 0, "one press is not enough") eq(text(b.Do.Button.Face.Label), "ТОЧНО? НАЖМИ ЕЩЁ РАЗ", "asks") shot("pc_new_rebirth_sure", "Точно?")
+	M.step(4.5) eq(text(b.Do.Button.Face.Label), "ПЕРЕРОДИТЬСЯ", "forgotten") M.click(b.Do.Button) M.step(0.2) M.click(b.Do.Button) M.step(0.5)
+	eq(M.player:GetAttribute("Rebirths"), 1, "reborn") eq(M.player:GetAttribute("World"), 1, "from the first world") ok(money() < 300, "money " .. money()) ok(strength() < 40, "strength " .. strength()) eq(M.player:GetAttribute("Bars"), "", "bars") eq(M.player:GetAttribute("Rope"), "Бечёвка", "rope") eq(owned("Морской канат"), 0, "no old rope")
+	eq(#M.player.Pets:GetChildren(), 2, "pets stay") ok(Config.inAlbum(M.player:GetAttribute("Album"), Config.Pets[2].name), "the index stays") eq(M.player:GetAttribute("Quest"), 0, "the quest is new") eq(win("Rebirth").Visible, false, "closed") M.step(0.5) shot("pc_new_reborn", "Перерождение!")
+	eq(text(big("WorldDone").Title), "ПЕРЕРОЖДЕНИЕ!", "banner") ok(M.player.Character.Head:FindFirstChild("Title") ~= nil, "the title") eq(text(M.player.Character.Head.Title.Label), "Следопыт  x2", "over the head")
+	M.step(5) local function pure() local m = 0 for _, o in ipairs(M.player.Pets:GetChildren()) do local p = Config.petByName[o.Name] if p.gives == "Money" then m += p.income end end return m end
+	local m = money() M.step(10) local got = money() - m ok(pure() > 0 and got >= pure() * 2 * 9 - 1 and got <= pure() * 2 * 11 + 1, "twice as much: " .. got .. " of " .. pure())
+	openPets() ok(string.find(text(win("Pets").Panel.Body.Banner.Income), "x2 ко всему", 1, true), "why so much: " .. text(win("Pets").Panel.Body.Banner.Income))
+	local _, again = ask("rebirth") eq(again, "rebirthEarly", "not twice")
+	M.leave() M.step(1) eq(M.shopSaved.rebirths, 1, "saved") local saved = M.shopSaved.life ok(type(saved) == "table", "life is saved")
+	M.join() M.spawnCharacter(-168, {}) M.step(1.5) eq(M.player:GetAttribute("Rebirths"), 1, "loaded") eq(M.player:GetAttribute("Life"), "|" .. table.concat(saved, "|"):gsub("^|", ""):gsub("|$", "") .. (#table.concat(saved, "") > 0 and "|" or ""), "life") M.leave() M.step(0.5)
+end
+
+function SCENARIO.new_away()
+	local income, pets = 0, {}
+	TWEAK = function() for _, i in ipairs({ 1, 9, 17, 2 }) do table.insert(pets, Config.Pets[i].name) end end
+	M.shopSaved = { money = 100, strength = 7, gear = {}, pets = pets, world = 3, quest = 0, album = {}, seen = M.serverTime - 3 * 3600 - 120, rebirths = 2, life = {}, follow = "auto", decor = { "Белый забор", "Нет такого" }, fence = "Белый забор", floor = "Золотой пол", fountain = 7 }
+	shopStart(1280, 720, false, nil, {}) M.step(2.2)
+	for _, n in ipairs(pets) do local p = Config.petByName[n] income += p.gives == "Money" and p.income or 0 end
+	eq(win("Away").Visible, true, "the window") local want = M.player:GetAttribute("AwayMoney") ok(math.abs(want - income * 10920 * 0.25 * 3) < income * 10, "sum " .. want .. " / " .. income) ok(money() >= 100 + want, "already there")
+	eq(text(win("Away").Panel.Body.Time), "Тебя не было 3 ч 2 мин", "how long") shot("pc_new_away", "Пока тебя не было")
+	for _, part in ipairs(win("Away").Panel.Body:GetChildren()) do if part:IsA("GuiObject") then inside(win("Away").Panel, part, "away") end end
+	M.click(win("Away").Panel.Body.Take.Button) M.step(0.4) eq(win("Away").Visible, false, "closed")
+	eq(M.player:GetAttribute("DecorFence"), "Белый забор", "fence") eq(M.player:GetAttribute("DecorFloor"), "Зелёная трава", "a floor that was not bought") eq(M.player:GetAttribute("DecorFountain"), "Без фонтана", "broken") eq(M.player:GetAttribute("Decor"), "Белый забор", "list")
+	M.leave() M.step(1) M.join() M.spawnCharacter(-168, {}) M.step(3) eq(M.player:GetAttribute("AwayMoney"), nil, "a short pause does not count") M.leave() M.step(1)
+	M.serverTime += 86400 * 5 M.join() M.spawnCharacter(-168, {}) M.step(1.5) ok(math.abs(M.player:GetAttribute("AwayMoney") - income * 8 * 3600 * 0.25 * 3) < 2, "not more than eight hours") M.leave() M.step(1)
+	for _, bad in ipairs({ { seen = "x", rebirths = "y", life = 5, decor = 5, follow = 3 }, { seen = 0 / 0, rebirths = -4 }, { seen = 1e18, rebirths = 1.5, pets = { "Щенок" } } }) do M.shopSaved = bad M.join() M.step(1) ok(M.player:GetAttribute("Rebirths") >= 0 and M.player:GetAttribute("Rebirths") % 1 == 0, "broken save") ok(money() == money() and money() < 1e6, "money " .. money()) M.leave() M.step(1) end
+end
+
+function SCENARIO.new_company()
+	shopStart(1280, 720, false, 0, {})
+	eq(M.player:GetAttribute("Follow"), nil, "nobody yet") givePets(M.player, { 1, 80, 3 }) M.step(1)
+	local best, first = Config.Pets[80].name, Config.Pets[1].name
+	local function slotOf(name) return M.player.Pets[name]:GetAttribute("Slot") end
+	eq(M.player:GetAttribute("Follow"), slotOf(best), "the best one") eq(models(best), 1, "drawn once") local at = M.get(workspace.PlayModels[best].Root, "CFrame").Position local me = M.player.Character.HumanoidRootPart.Position
+	ok((at - me).Magnitude < 12, "beside the player") M.step(6) shot("pc_new_follow_hud", "Питомец рядом")
+	moveTo(20, -100) M.step(0.3) local v = M.get(workspace.PlayModels[best].Root, "CFrame").Position moveTo(26, -80) for _ = 1, 12 do M.step(0.25) end v = M.get(workspace.PlayModels[best].Root, "CFrame").Position ok((v - Vector3.new(26, v.Y, -80)).Magnitude < 11, "runs after him " .. tostring((v - Vector3.new(26, v.Y, -80)).Magnitude))
+	local grid = openPets().Grid
+	local function card(name) for _, c in ipairs(grid:GetChildren()) do if c.Name == "Pet" and text(c.Face.ItemName) == name then return c end end end
+	eq(card(best).Face.Near.Visible, true, "the mark") shot("pc_new_pets", "Мои питомцы: кто рядом")
+	M.click(card(first)) M.step(0.5) eq(M.player:GetAttribute("Follow"), slotOf(first), "another one") eq(toast(), first .. " бежит за тобой", "message") eq(card(best).Face.Near.Visible, false, "not the old one")
+	M.click(card(first)) M.step(0.5) eq(M.player:GetAttribute("Follow"), nil, "goes home") eq(toast(), first .. " вернулся в загон", "message 2") M.step(0.6) givePets(M.player, { 100 }) M.step(0.2) eq(M.player:GetAttribute("Follow"), nil, "a new pet does not change it")
+	M.click(card(first)) M.step(0.5) M.player.Pets[first]:Destroy() M.step(0.3) eq(M.player:GetAttribute("Follow"), slotOf(Config.Pets[100].name), "sold: the best one comes")
+	-- another player: his pet and title are seen too
+	local anna = other("Аня", 2, -150, 10) givePets(anna, { 97 }) anna:SetAttribute("Rebirths", 7) M.step(1) eq(models(Config.Pets[97].name), 1, "her pet") eq(text(anna.Character.Head.Title.Label), "Легенда каньона  x8", "her title")
+	eq(M.ask(anna, "follow", M.player.Pets[best]), false, "not somebody else's pet") eq(M.ask(anna, "follow", "x"), false, "nonsense") eq(M.ask(anna, "follow", workspace), false, "nonsense 2")
+	M.removePlayer(anna) M.step(0.5) eq(models(Config.Pets[97].name), 0, "she has left") M.leave() M.step(1) eq(M.shopSaved.follow, "auto" == M.shopSaved.follow and "auto" or first, "saved choice")
+end
+
+function SCENARIO.new_friends()
+	M.friends["1-2"] = true
+	shopStart(1280, 720, false, 0, {}) givePets(M.player, { 1, 9 }) M.step(0.5)
+	eq(M.player:GetAttribute("Friends") or 0, 0, "alone") local anna = other("Аня", 2) eq(M.player:GetAttribute("Friends"), 1, "a friend") eq(anna:GetAttribute("Friends"), 1, "both") eq(toast(), "Друг Аня в игре! Доход +10%", "message") ok(told(anna, "friend") ~= nil, "she knows it too")
+	local boris = other("Борис", 3) eq(M.player:GetAttribute("Friends"), 1, "not a friend") eq(Config.boost(M.player, "Money", 0), 1.1, "more money") eq(Config.boost(M.player, "Strength", 0), 1, "not more strength") openPets() ok(string.find(text(win("Pets").Panel.Body.Banner.Income), "друзья +10%", 1, true), "in the window: " .. text(win("Pets").Panel.Body.Banner.Income))
+	M.removePlayer(anna) M.step(0.4) eq(M.player:GetAttribute("Friends"), 0, "she has left") M.friendsDown = true local again = other("Аня", 2) eq(M.player:GetAttribute("Friends"), 0, "Roblox does not answer") M.friendsDown = false M.step(185) eq(M.player:GetAttribute("Friends"), 1, "asked again later") M.removePlayer(boris) M.leave() M.step(0.5)
+end
+
+function SCENARIO.new_decor()
+	shopStart(1280, 720, false, 3000, {}, -168)
+	M.step(1) local pen = M.player:GetAttribute("Pen") if not pen then Shop.Play:FireServer("home") M.step(1) pen = M.player:GetAttribute("Pen") end ok(pen ~= nil, "has a pen")
+	local post = M.create("Part", "Post", map["00_FarmSpawn"].Pens["Pen" .. pen]) M.rawSet(post, "Color", Color3.fromRGB(1, 2, 3)) M.rawSet(post, "Material", Enum.Material.SmoothPlastic) local cap = M.create("Part", "PostCap", map["00_FarmSpawn"].Pens["Pen" .. pen]) M.rawSet(cap, "Color", Color3.fromRGB(1, 2, 3)) M.rawSet(cap, "Material", Enum.Material.SmoothPlastic) M.rawSet(cap, "Position", Vector3.new(60, 5, -150))
+	M.click(openPets().Decor.Button) M.step(0.4) local b = win("Decor").Panel.Body eq(win("Decor").Visible, true, "the window")
+	local function cards() local out = {} for _, c in ipairs(b.Grid:GetChildren()) do if c.Name == "Card" and c.Visible then table.insert(out, c) end end table.sort(out, function(x, y) return x.LayoutOrder < y.LayoutOrder end) return out end
+	local function button(i) return cards()[i].Face.Act.Button end
+	eq(#cards(), 6, "fences") eq(text(button(1).Face.Label), "Выбрано", "the first is chosen") eq(text(button(2).Face.Label), "Купить", "enough") eq(text(button(3).Face.Label), "Не хватает", "not enough") shot("pc_new_decor_fence", "Заборы")
+	M.click(button(3)) M.step(0.3) eq(money(), 3000, "not bought") M.click(button(2)) M.click(button(2)) M.step(0.9) eq(money(), 500, "paid once") eq(M.player:GetAttribute("DecorFence"), "Белый забор", "chosen") ok(post.Color ~= Color3.fromRGB(1, 2, 3) and post.Color.R > 0.8, "a white fence") ok(workspace.PlayModels:FindFirstChild("Pen" .. pen .. "fence") ~= nil, "ornaments")
+	M.click(button(1)) M.step(0.9) eq(M.player:GetAttribute("DecorFence"), "Деревянный забор", "back") eq(post.Color.R, 1 / 255, "the old colours") eq(#workspace.PlayModels["Pen" .. pen .. "fence"]:GetChildren(), 0, "no ornaments") eq(text(button(2).Face.Label), "Выбрать", "still own")
+	local tabs = {} for i = 1, 3 do tabs[i] = b.Tabs["Option" .. i].Button end
+	M.player:SetAttribute("Money", 1e9) eq(#tabs, 3, "tabs") M.click(tabs[2]) M.step(0.5) eq(#cards(), 6, "floors") shot("pc_new_decor_floor", "Полы") for i = 2, 6 do eq(ask("decor", Config.Decor.floor[i].name), true, "bought") M.step(0.7) ok(#workspace.PlayModels["Pen" .. pen .. "floor"]:GetChildren() >= 5, "floor " .. i) end
+	M.click(tabs[3]) M.step(0.5) eq(#cards(), 6, "fountains") shot("pc_new_decor_fountain", "Фонтаны") for i = 2, 6 do eq(ask("decor", Config.Decor.fountain[i].name), true, "bought") M.step(0.7) ok(#workspace.PlayModels["Pen" .. pen .. "fountain"]:GetChildren() > 15, "fountain " .. i) end M.click(button(1)) M.step(0.9) eq(#workspace.PlayModels["Pen" .. pen .. "fountain"]:GetChildren(), 0, "no fountain")
+	eq(ask("decor", "Нет такого"), false, "nonsense") eq(ask("decor", 5), false, "nonsense 2") ask("decor", "Золотой фонтан") M.step(0.5) local m = money() eq(ask("decor", "Золотой фонтан"), true, "again") eq(money() >= m, true, "free the second time")
+	M.leave() M.step(1) eq(M.shopSaved.fountain, "Золотой фонтан", "saved") eq(#M.shopSaved.decor, 11, "bought ones") eq(workspace.PlayModels:FindFirstChild("Pen" .. pen .. "fountain"), nil, "the pen is empty again")
+end
+
+local function tradeBody() return win("Trade").Panel.Body end
+local function ownCell(name) for _, c in ipairs(tradeBody().Deal.Mine:GetChildren()) do if c.Name == "Own" and text(c.Face.PetName) == name then return c end end end
+local function setup(w, h, touch)
+	shopStart(w or 1280, h or 720, touch or false, 0, {})
+	local anna = other("Аня", 2) givePets(M.player, { 1, 9, 17, 48 }) givePets(anna, { 80, 2 }) M.step(0.4)
+	return anna
+end
+function SCENARIO.new_trade()
+	shopStart(1280, 720, false, 0, {}) M.click(openPets().Trade.Button) M.step(0.4) eq(tradeBody().Lobby.Alone.Visible, true, "alone") shot("pc_new_trade_alone", "Обмен: никого нет") M.canInvite = true M.click(tradeBody().Lobby.Alone.Invite.Button) M.step(0.4) eq(M.invites, 1, "invites")
+	local anna = other("Аня", 2) givePets(M.player, { 1, 9, 17, 48 }) givePets(anna, { 80, 2 }) M.step(0.6) eq(tradeBody().Lobby.Alone.Visible, false, "somebody is here") eq(text(tradeBody().Lobby.List.Row.PlayerName), "Аня", "her name") shot("pc_new_trade_list", "Обмен: с кем")
+	M.click(tradeBody().Lobby.List.Row.Ask.Button) M.step(0.3) ok(told(anna, "tradeAsk") ~= nil, "she is asked") eq(text(tradeBody().Lobby.List.Row.Ask.Button.Face.Label), "Ждём ответа", "waits") local _, soon = ask("trade", { op = "ask", to = 2 }) eq(soon, "wait", "not too often")
+	eq(M.ask(anna, "trade", { op = "answer", to = 1, yes = false }), true, "no") M.step(0.4) eq(toast(), "Аня сейчас не хочет меняться", "refused") eq(M.ask(anna, "trade", { op = "answer", to = 1, yes = true }), false, "no question any more") M.step(8.2)
+	M.click(tradeBody().Lobby.List.Row.Ask.Button) M.step(0.3) eq(M.ask(anna, "trade", { op = "answer", to = 1, yes = true }), true, "yes") M.step(0.4) eq(tradeBody().Deal.Visible, true, "the exchange") eq(text(win("Trade").Panel.Header.Title), "Обмен: Аня", "with whom")
+	local a, b = Config.Pets[48].name, Config.Pets[80].name
+	ownCell(a) M.click(ownCell(a)) M.step(0.4) ok(tradeBody().Deal.You.Places:FindFirstChild("Pet1") ~= nil, "in the offer") ok(told(anna, "trade")[3].theirs ~= "", "she sees it") shot("pc_new_trade_gift", "Обмен: пока ничего взамен")
+	M.click(tradeBody().Deal.Ready.Button) M.step(0.3) eq(told(anna, "trade")[3].their, false, "not ready during the wait")
+	eq(M.ask(anna, "trade", { op = "pet", pet = anna.Pets[b] }), true, "she gives") M.step(3.4) eq(M.ask(anna, "trade", { op = "pet", pet = M.player.Pets[a] }), false, "not somebody else's pet")
+	shot("pc_new_trade_deal", "Обмен") M.click(tradeBody().Deal.Ready.Button) M.step(0.4) eq(told(anna, "trade")[3].their, true, "ready") eq(text(tradeBody().Deal.Status), "Готов только ты. Ждём ответа", "status")
+	local number = told(anna, "trade")[3].number
+	-- she changes the offer at the last moment: my "ready" is gone and the old number is refused
+	M.ask(anna, "trade", { op = "pet", pet = anna.Pets[b] }) M.step(0.3) eq(told(anna, "trade")[3].their, false, "my ready is taken away") eq(M.ask(anna, "trade", { op = "ready", on = true, number = number }), false, "the old exchange") M.ask(anna, "trade", { op = "pet", pet = anna.Pets[b] }) M.step(3.3)
+	number = told(anna, "trade")[3].number eq(M.ask(anna, "trade", { op = "ready", on = true, number = number }), true, "she is ready") M.step(0.3) M.click(tradeBody().Deal.Ready.Button) M.step(0.4) ok(string.find(text(tradeBody().Deal.Status), "Обмен через", 1, true), "countdown: " .. text(tradeBody().Deal.Status)) shot("pc_new_trade_soon", "Обмен через 3…") ok(M.player.Pets:FindFirstChild(a) ~= nil, "not yet")
+	M.click(tradeBody().Deal.Ready.Button) M.step(3.5) ok(M.player.Pets:FindFirstChild(a) ~= nil, "stopped in time") M.ask(anna, "trade", { op = "ready", on = true, number = number }) M.click(tradeBody().Deal.Ready.Button) M.step(3.6)
+	eq(M.player.Pets:FindFirstChild(a), nil, "given") ok(M.player.Pets:FindFirstChild(b) ~= nil, "received") ok(anna.Pets:FindFirstChild(a) ~= nil and anna.Pets:FindFirstChild(b) == nil, "both ways") eq(#M.player.Pets:GetChildren() + #anna.Pets:GetChildren(), 6, "nothing is doubled or lost") ok(Config.inAlbum(M.player:GetAttribute("Album"), b), "in the index")
+	M.step(0.5) ok(table.find(M.shopSaved.pets, b) ~= nil and table.find(M.savedOf.p2.pets, a) ~= nil and table.find(M.savedOf.p2.pets, b) == nil, "both are saved at once") eq(win("Trade").Visible, false, "closed") eq(toast(), "Обмен состоялся!", "message")
+	M.removePlayer(anna) M.leave() M.step(0.5)
+end
+function SCENARIO.new_trade_cheat()
+	local anna = setup() local boris = other("Борис", 3) givePets(boris, { 3 })
+	for _, what in ipairs({ 5, "x", {}, { op = 7 }, { op = "x" }, { op = "ask" }, { op = "ask", to = "2" }, { op = "ask", to = 1 }, { op = "ask", to = 99 }, { op = "answer", to = 2, yes = true }, { op = "pet", pet = M.player.Pets:GetChildren()[1] }, { op = "ready", on = true, number = 1 }, { op = "ask", to = 0 / 0 } }) do eq((ask("trade", what)), false, "refused " .. _) end
+	eq(M.ask(anna, "trade", { op = "ask", to = 1 }), true, "she asks") M.step(0.3) eq(M.playerGui.GameWindows.TradeAsk.Visible, true, "the question") shot("pc_new_trade_ask", "Тебя зовут меняться") M.click(M.playerGui.GameWindows.TradeAsk.Yes.Button) M.step(0.5) eq(win("Trade").Visible, true, "begins")
+	local _, busy = M.ask(boris, "trade", { op = "ask", to = 1 }) eq(busy, "tradeBusy", "busy")
+	-- limit, selling, full pen
+	givePets(M.player, { 2, 3, 4 }) M.step(0.3) local n = 0 for _, o in ipairs(M.player.Pets:GetChildren()) do local r, why = ask("trade", { op = "pet", pet = o }) n += r and 1 or 0 if not r then eq(why, "tradeLimit", "too many") end end eq(n, 6, "six at most") M.step(0.3) shot("pc_new_trade_six", "Обмен: шесть питомцев")
+	M.player.Pets:FindFirstChild(Config.Pets[1].name):Destroy() M.step(0.3) local _, slots = string.gsub(told(anna, "trade")[3].theirs, "%d+", "") eq(slots, 5, "a sold pet leaves the offer")
+	while #anna.Pets:GetChildren() < 18 do givePets(anna, { 5 }) end M.step(3.3) local _, full = M.ask(anna, "trade", { op = "ready", on = true, number = told(anna, "trade")[3].number }) eq(full, "tradeFull", "no place")
+	-- one leaves
+	M.removePlayer(anna) M.step(0.4) eq(win("Trade").Visible, false, "closed") eq(toast(), "Обмен отменён", "message") eq(#M.player.Pets:GetChildren(), 6, "all pets are here")
+	-- the cross
+	M.ask(boris, "trade", { op = "ask", to = 1 }) ask("trade", { op = "ask", to = 3 }) M.step(0.4) eq(win("Trade").Visible, true, "both asked each other") M.click(win("Trade").Panel.Header.Close.Button) M.step(0.5) ok(told(boris, "tradeEnd") ~= nil, "the cross ends it") eq(win("Trade").Visible, false, "closed 2")
+	-- nobody may save: nobody may exchange
+	M.step(9) M.ask(boris, "trade", { op = "ask", to = 1 }) M.step(0.3) M.step(23) eq(M.playerGui.GameWindows.TradeAsk.Visible, false, "the question goes away") eq((ask("trade", { op = "answer", to = 3, yes = true })), false, "too late")
+	M.leave() M.step(0.5)
+end
+function SCENARIO.new_trade_policy()
+	M.noTrade = true shopStart(1280, 720, false, 0, {}) other("Аня", 2) local _, why = ask("trade", { op = "ask", to = 2 }) eq(why, "tradeClosed", "not allowed in this country") M.leave() M.step(0.5)
+end
+function SCENARIO.new_trade_policyDown() M.policyDown = true shopStart(1280, 720, false, 0, {}) other("Аня", 2) local _, why = ask("trade", { op = "ask", to = 2 }) eq(why, "tradeClosed", "unknown: not allowed") M.leave() M.step(0.5) end
+function SCENARIO.new_trade_noStore() M.shopDown = true shopStart(1280, 720, false, 0, {}) M.step(8) M.player:SetAttribute("TradeOpen", true) local anna = other("Аня", 2) M.step(8) anna:SetAttribute("TradeOpen", true) local _, why = ask("trade", { op = "ask", to = 2 }) eq(why, "tradeNoSave", "no progress, no exchange") end
+
+local function toBoss(before) local now = serverNow() M.serverTime += Config.Boss.every - now % Config.Boss.every - before M.step(0.4) end
+local function part() return workspace.CanyonPlay:FindFirstChild("Boss") end
+function SCENARIO.new_boss()
+	shopStart(1280, 720, false, 0, {}, -6) local clock = workspace.PlayModels.BossClock.Clock
+	eq(part(), nil, "not yet") ok(string.find(text(clock.Time), ":", 1, true), "the clock " .. text(clock.Time)) eq(text(clock.Title), "БОСС ЧЕРЕЗ", "soon") takeRope()
+	local anna = other("Аня", 2, -6, 8)
+	toBoss(75) M.step(3) toBoss(58) M.step(0.6) eq(toast(), "Через минуту придёт босс! Беги к обрыву", "a minute before") toBoss(1) M.step(1.6) ok(part() ~= nil, "he comes") eq(part():GetAttribute("State"), "come", "first the message") M.step(0.4) eq(text(big("Shout").Title), "БОСС ИДЁТ!", "message") eq(mode(), "boss", "panel") eq(text(panel().Panel.Big.Button.Face.Label), "ГОТОВЬСЯ…", "wait") shot("pc_new_boss_come", "Босс идёт")
+	M.click(bigButton()) M.step(0.2) eq(M.player:GetAttribute("BossPull"), nil, "too early") M.step(8.6) eq(part():GetAttribute("State"), "fight", "fight") local boss = Config.Pets[part():GetAttribute("Pet")] eq(boss.rarity, 4, "a legendary one") eq(models(boss.name) >= 1, true, "the giant") M.step(1.2)
+	local model for _, m in ipairs(workspace.PlayModels:GetChildren()) do if m.Name == boss.name and (m:GetAttribute("Height") or 0) > 20 then model = m end end ok(model ~= nil, "big") local y = M.get(model.Root, "CFrame").Position.Y ok(math.abs(y - MapConfig.Worlds[1].floorY) < 12, "on the ground " .. y)
+	local calm = 0 while part():GetAttribute("Jerk") and calm < 40 do M.step(0.1) calm += 1 end
+	M.click(bigButton()) M.step(0.3) eq(M.player:GetAttribute("BossPull"), true, "on the rope") eq(M.wishes.boss, 1, "one click") ok(workspace.PlayModels:FindFirstChild("BossRope") ~= nil, "the rope is seen") eq(part():GetAttribute("Health") < 1, true, "pulls: " .. part():GetAttribute("Health")) shot("pc_new_boss_fight", "Босс: тянем")
+	-- the server does not count faster clicks
+	local h = part():GetAttribute("Health") for _ = 1, 60 do Shop.Play:FireServer("boss") end M.step(0.5) ok(h - part():GetAttribute("Health") < 0.02, "a clicker program does not help " .. h - part():GetAttribute("Health"))
+	for _ = 1, 200 do if part():GetAttribute("Jerk") then break end M.step(0.1) end eq(part():GetAttribute("Jerk"), true, "a jerk") M.step(0.35) eq(text(panel().Panel.Big.Button.Face.Label), text(bigButton().Face.Label), "button") eq(text(panel().Panel.Note), "РЫВОК! НЕ ЖМИ!", "do not") shot("pc_new_boss_jerk", "Босс: рывок") h = part():GetAttribute("Health") Shop.Play:FireServer("boss") M.step(0.3) eq(part():GetAttribute("Health"), h, "a click in the jerk is nothing")
+	-- both pull until the end; Anna does less
+	local m = money() local pets = #M.player.Pets:GetChildren() local i = 0
+	while part():GetAttribute("State") == "fight" and i < 1200 do i += 1 if not part():GetAttribute("Jerk") then Shop.Play:FireServer("boss") if i % 2 == 0 then M.wish(anna, "boss") end end M.step(0.1) end
+	eq(part():GetAttribute("State"), "won", "won after " .. i / 10 .. " s") M.step(0.6) ok(money() - m >= Config.Boss.reward, "money " .. money() - m) ok(told(anna, "bossPrize") ~= nil and told(anna, "bossPrize")[3].place == 2, "Anna is second") eq(text(big("WorldDone").Title), "БОСС ПОВЕРЖЕН!", "banner") shot("pc_new_boss_won", "Босс повержен")
+	M.step(9) eq(part(), nil, "gone") eq(mode(), "edge", "fishing again") eq(M.player:GetAttribute("BossPull"), nil, "clean") eq(workspace.PlayModels:FindFirstChild("BossRope"), nil, "no rope") M.step(3) ok(#wildParts() > 0, "wild pets") for _, x in ipairs(workspace.PlayModels:GetChildren()) do ok((x:GetAttribute("Height") or 0) < 20, "no giant any more") end
+	eq(#M.player.Pets:GetChildren() <= pets + 1, true, "one pet at most")
+	-- the next one: nobody pulls, he leaves
+	toBoss(1) M.step(1.5) ok(part() ~= nil, "the next one") moveTo(0, -168) M.step(0.5) eq(mode(), "base", "far away") eq(text(panel().Panel.Title), "Босс в каньоне!", "come") shot("pc_new_boss_far", "Босс: ты далеко") m = money() Shop.Play:FireServer("boss") M.step(0.3) eq(M.player:GetAttribute("BossPull"), nil, "only at the edge") M.step(140) eq(part(), nil, "he has left") eq(money(), m, "nothing for nothing")
+	M.leave() M.step(0.5)
+end
+function SCENARIO.new_boss_leave()          -- somebody leaves in the middle, another one pulls alone; the strong and the weak
+	shopStart(1280, 720, false, 0, {}, -6) local anna = other("Аня", 2, -6, 8) M.player:SetAttribute("Strength", 1e6) toBoss(1) M.step(12.5) eq(part():GetAttribute("State"), "fight", "fight") for i = 1, 40 do M.wish(anna, "boss") Shop.Play:FireServer("boss") M.step(0.1) end M.removePlayer(anna) M.step(0.4) local i = 0
+	while part():GetAttribute("State") == "fight" and i < 1200 do i += 1 if not part():GetAttribute("Jerk") then Shop.Play:FireServer("boss") end M.step(0.1) end eq(part():GetAttribute("State"), "won", "alone in " .. i / 10) M.leave() M.step(10) eq(part(), nil, "cleaned up")
+end
+
+function SCENARIO.new_sounds()
+	shopStart(1280, 720, false, 0, {}, -6) for name in pairs(Config.Sounds) do ok(played(name) >= 1, "ready: " .. name) end
+	local function count(name) local n = 0 for _, s in ipairs(game:GetService("SoundService"):GetChildren()) do if s.Name == "Fx" .. name and s.Playing then n += 1 end end return n end
+	takeRope() M.player:SetAttribute("Strength", 500) throwTo() M.step(0.3) ok(count("Throw") + count("throw") > 0, "the rope whistles") M.leave() M.step(0.3)
+end
+
+local function newTour(name, w, h)
+	local anna = setup(w, h, true) M.step(1) shot(name .. "_new_hud", "HUD") local b = openPets() for _, n in ipairs({ "Trade", "Decor", "Rebirth" }) do inside(win("Pets").Panel, b[n], name) end shot(name .. "_new_pets", "Мои питомцы")
+	M.click(b.Rebirth.Button) M.step(0.4) M.player:SetAttribute("World", 16) M.step(0.3) shot(name .. "_new_rebirth", "Перерождение") inside(win("Rebirth").Panel, win("Rebirth").Panel.Body.Do, name) M.player:SetAttribute("World", 1)
+	M.click(openPets().Decor.Button) M.step(0.4) shot(name .. "_new_decor", "Украшение загона")
+	M.click(openPets().Trade.Button) M.step(0.4) shot(name .. "_new_trade_list", "Обмен: с кем") M.click(win("Trade").Panel.Header.Close.Button) M.step(0.4)
+	M.ask(anna, "trade", { op = "ask", to = 1 }) M.step(0.3) shot(name .. "_new_trade_ask", "Тебя зовут меняться") M.click(M.playerGui.GameWindows.TradeAsk.Yes.Button) M.step(0.5) ask("trade", { op = "pet", pet = M.player.Pets:GetChildren()[4] }) M.ask(anna, "trade", { op = "pet", pet = anna.Pets:GetChildren()[1] }) M.step(0.4) shot(name .. "_new_trade", "Обмен")
+	for _, n in ipairs({ "You", "They", "Status", "Mine", "Ready", "Stop" }) do inside(win("Trade").Panel, tradeBody().Deal[n], name) end ok(M.box(tradeBody().Deal.Mine).h > 55, name .. ": place for own pets " .. M.box(tradeBody().Deal.Mine).h) M.click(tradeBody().Deal.Stop.Button) M.step(0.5)
+	M.player:SetAttribute("AwayMoney", 123456) M.player:SetAttribute("AwaySeconds", 30000)
+	moveTo(0, -6) toBoss(1) M.step(2) shot(name .. "_new_boss_come", "Босс идёт") M.step(11.5) eq(mode(), "boss", name .. ": boss") M.click(bigButton()) M.step(0.3) eq(M.player:GetAttribute("BossPull"), true, name .. ": by finger") shot(name .. "_new_boss", "Босс") M.leave() M.step(0.5)
+end
+function SCENARIO.new_phone_small() newTour("phone_small", 640, 360) end
+function SCENARIO.new_phone() newTour("phone", 844, 390) end
+function SCENARIO.new_upright() newTour("phone_upright", 390, 844) end
+function SCENARIO.new_tablet() newTour("tablet", 1024, 768) end
 
 M.deferred = DEFERRED
 SCENARIO[NAME]()

@@ -474,8 +474,17 @@ local function service(name, m)
 	data[s].methods = m
 	return s
 end
-local Players = service("Players", { GetPlayers = function() return M.player and M.player.Parent and { M.player } or {} end,
-	GetPlayerByUserId = function(_, id) return M.player and id == 1 and M.player or nil end })
+M.others = {}                                             -- more players: they only exist on the server, see M.addPlayer
+local Players = service("Players", { GetPlayers = function()
+		local list = M.player and M.player.Parent and { M.player } or {}
+		for _, p in ipairs(M.others) do table.insert(list, p) end
+		return list
+	end,
+	GetPlayerByUserId = function(_, id)
+		if M.player and id == 1 then return M.player end
+		for _, p in ipairs(M.others) do if data[p].p.UserId == id then return p end end
+		return nil
+	end })
 M.input = { last = Enum.UserInputType.None }
 local UIS = service("UserInputService", {
 	GetLastInputType = function() return M.input.last end,
@@ -493,7 +502,7 @@ service("SocialService", {
 })
 service("ContextActionService", { BindAction = function(_, _, fn) M.bumper = fn end })
 M.policy, M.prompts, M.policyDown = false, {}, false        -- are paid random prizes forbidden; which products were opened
-service("PolicyService", { GetPolicyInfoForPlayerAsync = function() task.wait(0.1) if M.policyDown then error("HTTP 500") end return { ArePaidRandomItemsRestricted = M.policy } end })
+service("PolicyService", { GetPolicyInfoForPlayerAsync = function() task.wait(0.1) if M.policyDown then error("HTTP 500") end return { ArePaidRandomItemsRestricted = M.policy, IsPaidItemTradingAllowed = not M.noTrade } end })
 M.market = service("MarketplaceService", {
 	PromptProductPurchase = function(_, p, product) assert(p == M.player and realType(product) == "number") table.insert(M.prompts, product) end,
 	GetProductInfo = function(_, product, kind) task.wait(0.2) assert(kind.Name == "Product") return { PriceInRobux = product == 111 and 25 or nil } end,
@@ -505,18 +514,19 @@ local store = {
 	SetAsync = function(_, k, v) task.wait(0.1) if M.storeDown then error("403 no access") end M.storeWrites += 1 M.saved[k] = table.clone(v) end,
 }
 M.shopWrites = 0
+M.savedOf = {}                                            -- the progress of the other players
 local shopStore = {                     -- like the real one: only plain data, a copy every time
 	GetAsync = function(_, k)
 		task.wait(M.shopDelay or 0.2)
 		if M.shopDown then error("403 no access") end
-		local d = M.shopSaved
+		local d = k == "p1" and M.shopSaved or M.savedOf[k]
 		local c = d and table.clone(d)
 		for key, v in pairs(c or {}) do if realType(v) == "table" then c[key] = table.clone(v) end end
 		return c
 	end,
 	SetAsync = function(_, k, v)
 		assert(realType(v.wheel.next) == "number" and v.wheel.spins >= 0 and #v.receipts <= 50 and v.boosts.Money >= 0 and v.boosts.Strength >= 0)
-		assert(k == "p1" and realType(v.money) == "number" and v.knives == nil and #v.gear <= 20 and #v.pets <= 18)
+		assert((k == "p1" or k == "p2" or k == "p3") and realType(v.money) == "number" and v.knives == nil and #v.gear <= 20 and #v.pets <= 18)
 		local c = {}
 		for key, x in pairs(v) do
 			if realType(x) == "table" then
@@ -532,6 +542,7 @@ local shopStore = {                     -- like the real one: only plain data, a
 		end
 		task.wait(0.1)
 		if M.shopDown then error("403 no access") end
+		if k ~= "p1" then M.savedOf[k] = c return end
 		M.shopWrites += 1
 		M.shopSaved = c
 	end,
@@ -665,7 +676,7 @@ local function arrange(o, box)
 				local gap = get(list, "Padding").Offset * s
 				if get(list, "FillDirection").Name == "Horizontal" then cx += cb.w + gap else cy += cb.h + gap end
 			end
-		elseif grid then
+		elseif grid and get(c, "Visible") then
 			local cell, gap = get(grid, "CellSize"), get(grid, "CellPadding")
 			local cw, ch, gx, gy = cell.X.Offset * s, cell.Y.Offset * s, gap.X.Offset * s, gap.Y.Offset * s
 			local columns = math.max(1, math.floor((w + gx) / (cw + gx) + 1e-6))
@@ -808,17 +819,17 @@ end
 M.path = methods.path
 
 -- ---------------------------------------------------------------- the player
-local function humanoidFor(character)
+local function humanoidFor(character, player)
 	local h = create("Humanoid", "Humanoid")
 	rawSet(h, "WalkSpeed", 16) rawSet(h, "MoveDirection", Vector3.zero) rawSet(h, "FloorMaterial", Enum.Material.Plastic)
 	data[h].methods = {
 		EquipTool = function(_, tool)
 			assert(typeof(tool) == "Instance" and tool:IsA("Tool"))
-			for _, t in ipairs(character:GetChildren()) do if t:IsA("Tool") and t ~= tool then setParent(t, M.player.Backpack) end end
+			for _, t in ipairs(character:GetChildren()) do if t:IsA("Tool") and t ~= tool then setParent(t, player.Backpack) end end
 			setParent(tool, character)
 		end,
 		UnequipTools = function()
-			for _, t in ipairs(character:GetChildren()) do if t:IsA("Tool") then setParent(t, M.player.Backpack) end end
+			for _, t in ipairs(character:GetChildren()) do if t:IsA("Tool") then setParent(t, player.Backpack) end end
 		end,
 	}
 	return h
@@ -854,8 +865,8 @@ function M.solve(model)
 		end
 	end
 end
-function M.spawnCharacter(z, tools)
-	local player = M.player
+function M.spawnCharacter(z, tools, player)
+	player = player or M.player
 	if player.Character then
 		local old = player.Character
 		rawSet(player, "Character", nil)
@@ -877,7 +888,7 @@ function M.spawnCharacter(z, tools)
 		if M.r6 then setParent(motor, j[4] == "RootJoint" and root or character.Torso) end
 	end
 	M.solve(character)
-	setParent(humanoidFor(character), character)
+	setParent(humanoidFor(character, player), character)
 	setParent(character, workspace)
 	rawSet(player, "Character", character)
 	sig(player, "CharacterAdded"):Fire(character)
@@ -920,6 +931,17 @@ fill = function(t, weapon)
 			setParent(part, t)
 		end
 end
+M.friends, M.friendsDown = {}, false                    -- "1-2" = true
+M.told = {}                                               -- messages for the other players: { player, name, ... }
+local function friendly(p)
+	data[p].methods = data[p].methods or {}
+	data[p].methods.IsFriendsWithAsync = function(_, id)
+		task.wait(0.05)
+		if M.friendsDown then error("HTTP 500") end
+		local a, b = math.min(id, data[p].p.UserId), math.max(id, data[p].p.UserId)
+		return M.friends[a .. "-" .. b] == true
+	end
+end
 function M.join()
 	local p = create("Player", "TestPlayer", Players)
 	rawSet(p, "UserId", 1)
@@ -927,9 +949,24 @@ function M.join()
 	M.player = p
 	M.mouse = { Hit = CFrame.new(0, 0, 0) }
 	data[p].methods = { GetMouse = function() return M.mouse end }
+	friendly(p)
 	rawSet(Players, "LocalPlayer", p)
 	M.playerGui = create("PlayerGui", "PlayerGui", p)
 	sig(Players, "PlayerAdded"):Fire(p)
+end
+function M.addPlayer(name, id, z)
+	local p = create("Player", name, Players)
+	rawSet(p, "UserId", id) rawSet(p, "DisplayName", name)
+	friendly(p)
+	table.insert(M.others, p)
+	M.spawnCharacter(z or -168, {}, p)
+	sig(Players, "PlayerAdded"):Fire(p)
+	return p
+end
+function M.removePlayer(p)
+	table.remove(M.others, table.find(M.others, p))
+	setParent(p, nil)
+	sig(Players, "PlayerRemoving"):Fire(p)
 end
 function M.leave()
 	local p = M.player
@@ -973,16 +1010,22 @@ function M.play(folder)
 			M.wishes[tostring(name)] = (M.wishes[tostring(name)] or 0) + 1
 			task.delay(0.05, function() sig(ev, "OnServerEvent"):Fire(M.player, name, what, more) end)
 		end,
-		FireClient = function(_, p, ...) assert(p == M.player) toClient(...) end,
+		FireClient = function(_, p, ...)
+			if p ~= M.player then assert(table.find(M.others, p)) table.insert(M.told, { p, ... }) return end
+			toClient(...)
+		end,
 		FireAllClients = function(_, ...) toClient(...) end,
 	}
+	-- what another player does: wishes and questions to the server
+	function M.wish(p, name, ...) sig(ev, "OnServerEvent"):Fire(p, name, ...) end
 	return ev
 end
 function M.action(folder)
 	local fn = create("RemoteFunction", "Action", folder)
+	function M.ask(p, a, b) return data[fn].invoke(p, copy(a), copy(b)) end
 	data[fn].methods = { InvokeServer = function(_, a, b)
 		task.wait(0.05)
-		local r = table.pack(data[fn].invoke(M.player, a, b))
+		local r = table.pack(data[fn].invoke(M.player, copy(a), copy(b)))
 		task.wait(0.05)
 		return unpack(r, 1, r.n)
 	end }

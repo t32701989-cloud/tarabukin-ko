@@ -4,6 +4,7 @@
 --   levelUp(level)        "НОВЫЙ УРОВЕНЬ!" with a white flash
 --   caught(pet, new)      card of a caught pet with turning rays
 --   worldDone(world, reward), allDone(reward)   banner with confetti
+--   rebirth(count), boss(prize, pet), shout(title, text)   the same banner for a rebirth and for the end of the boss, a short one
 --   worldTitle(world)     name of the world at its entrance
 -- Cards, banners and titles wait for each other.
 local Players = game:GetService("Players")
@@ -280,6 +281,40 @@ function Show.create(playerGui)
 	end
 	function self.allDone(reward, onStart)
 		banner(T.allDoneTitle, 48, { { T.allDone, CYAN, 34 }, { string.format(T.worldReward, short(reward)), GREEN, 34 } }, onStart)
+	end
+
+	function self.rebirth(count, onStart)
+		local name = Config.title(count)
+		banner(T.rebirthDone, 56, { { string.format(T.rebirthMulti, count + 1), GREEN, 34 }, { string.format(T.rebirthName, name.text), name.color, 34 } }, onStart)
+	end
+	-- prize: see BossFight; pet: the won pet or nil
+	function self.boss(prize, pet, onStart)
+		if prize.won then
+			local lines = { { string.format(T.bossMoney, short(prize.money)), GREEN, 34 }, { string.format(T.bossPlace, prize.place, prize.count, prize.share), CYAN, 28 } }
+			if pet then
+				table.insert(lines, 2, { string.format(T.bossPet, pet.name), Config.Rarity[pet.rarity].color, 32 })
+			end
+			banner(T.bossWon, 58, lines, onStart)
+		else
+			self.shout(T.bossLost, string.format(T.bossMoney, short(prize.money)))
+		end
+	end
+	function self.shout(text, hint)
+		queue(function()
+			local frame, scale = holder("Shout", "wide")
+			local _, fade1 = letters(frame, "Title", text, 58, Color3.fromRGB(255, 110, 84), -24, 6)
+			local _, fade2 = letters(frame, "Hint", hint, 30, WHITE, 30, 4)
+			run(2.6, function(_, age)
+				local out = math.clamp((age - 2.2) / 0.4, 0, 1)
+				scale(0.4 + 0.6 * pop(age / 0.3) + math.sin(age * 9) * 0.015)
+				frame.Position = UDim2.fromScale(0.5, phone and 0.62 or 0.3)
+				fade1(out)
+				fade2(out)
+			end, function()
+				frame:Destroy()
+				nextOne()
+			end)
+		end)
 	end
 
 	local title = nil

@@ -119,6 +119,9 @@ function SideButtons.start(gui, on)
 		TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3,
 	}, 3)
 
+	local petsAlert = mark(pets.holder)                      -- the player may start again
+	petsAlert.Position = UDim2.fromOffset(4, 4)
+
 	local small, phone, training = false, false, false
 	local function showWheel()                               -- on a phone the big button for training needs this place
 		wheel.holder.Visible = not (phone and training)
@@ -154,6 +157,9 @@ function SideButtons.start(gui, on)
 	return {
 		setAlert = function(shown)
 			alert.Visible = shown
+		end,
+		setPets = function(shown)
+			petsAlert.Visible = shown
 		end,
 		-- the time until the next daily reward, or that one is ready
 		setDaily = function(text, ready)

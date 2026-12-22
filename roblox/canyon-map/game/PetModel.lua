@@ -11,7 +11,7 @@ local MATERIAL = { P = Enum.Material.SmoothPlastic, N = Enum.Material.Neon, G = 
 -- the camera of ItemIcon looks at a weapon from the side; this grip turns a pet with its face to that camera
 local VIEW = CFrame.Angles(0, math.rad(116), 0) * CFrame.Angles(math.rad(-12), 0, 0) * CFrame.Angles(0, 0, math.rad(29))
 local FACE = CFrame.Angles(0, math.rad(152), 0) * CFrame.Angles(math.rad(-10), 0, 0)
-local GRIP = FACE * VIEW:Inverse()
+PetModel.GRIP = FACE * VIEW:Inverse()
 
 local function rootPart(name)
 	local root = Instance.new("Part")
@@ -24,7 +24,7 @@ local function rootPart(name)
 	return root
 end
 
-local function fill(parent, root, index, moving)
+local function fill(parent, root, index, moving, k)      -- k: so many times bigger
 	local height = 0
 	local joints = {}
 	for i, j in ipairs(moving and PetData[index].parts.joints or {}) do
@@ -33,7 +33,7 @@ local function fill(parent, root, index, moving)
 		joint.Massless = true
 		joint:SetAttribute("Kind", j[1])
 		joint:SetAttribute("Side", j[5])
-		local offset = CFrame.new(j[2], j[3], j[4])
+		local offset = CFrame.new(j[2] * k, j[3] * k, j[4] * k)
 		joint.CFrame = root.CFrame * offset
 		local weld = Instance.new("Weld")
 		weld.Part0 = root
@@ -50,7 +50,7 @@ local function fill(parent, root, index, moving)
 		elseif r[1] == "S" then
 			part.Shape = Enum.PartType.Ball
 		end
-		part.Size = Vector3.new(r[2], r[3], r[4])
+		part.Size = Vector3.new(r[2] * k, r[3] * k, r[4] * k)
 		part.Color = Color3.fromRGB(r[11], r[12], r[13])
 		part.Material = MATERIAL[r[14]]
 		part.Transparency = r[14] == "G" and 0.25 or 0
@@ -58,7 +58,7 @@ local function fill(parent, root, index, moving)
 		part.CanCollide = false
 		part.CanTouch = false
 		part.Massless = true
-		local offset = CFrame.new(r[5], r[6], r[7]) * CFrame.Angles(math.rad(r[8]), math.rad(r[9]), math.rad(r[10]))
+		local offset = CFrame.new(r[5] * k, r[6] * k, r[7] * k) * CFrame.Angles(math.rad(r[8]), math.rad(r[9]), math.rad(r[10]))
 		part.CFrame = root.CFrame * offset
 		local joint = joints[r[15]]
 		local weld = Instance.new("Weld")
@@ -67,14 +67,30 @@ local function fill(parent, root, index, moving)
 		weld.C0 = joint and joint.back * offset or offset
 		weld.Parent = part
 		part.Parent = parent
-		height = math.max(height, r[6] + r[3] / 2)
+		height = math.max(height, (r[6] + r[3] / 2) * k)
 	end
 	return height
 end
 
 local templates = {}
 
-function PetModel.build(index)
+-- tall: height of a giant in studs, nil = the usual size
+function PetModel.build(index, tall)
+	if tall then
+		local model = Instance.new("Model")
+		model.Name = PetData[index].name
+		local root = rootPart("Root")
+		root.Anchored = true
+		root.Parent = model
+		model.PrimaryPart = root
+		local top = 0
+		for _, r in ipairs(PetData[index].parts) do
+			top = math.max(top, r[6] + r[3] / 2)
+		end
+		model:SetAttribute("Size", tall / top)
+		model:SetAttribute("Height", fill(model, root, index, true, tall / top))
+		return model
+	end
 	local template = templates[index]
 	if not template then
 		template = Instance.new("Model")
@@ -83,7 +99,7 @@ function PetModel.build(index)
 		root.Anchored = true
 		root.Parent = template
 		template.PrimaryPart = root
-		template:SetAttribute("Height", fill(template, root, index, true))
+		template:SetAttribute("Height", fill(template, root, index, true, 1))
 		templates[index] = template
 	end
 	return template:Clone()
@@ -95,8 +111,8 @@ function PetModel.tool(pet)
 	tool.Name = pet.name
 	local handle = rootPart("Handle")
 	handle.Parent = tool
-	fill(tool, handle, pet.index)
-	tool.Grip = GRIP
+	fill(tool, handle, pet.index, false, 1)
+	tool.Grip = PetModel.GRIP
 	local color = Instance.new("Color3Value")
 	color.Name = "GuiColor"
 	color.Value = Config.Rarity[pet.rarity].color

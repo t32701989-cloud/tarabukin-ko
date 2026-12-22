@@ -1,4 +1,5 @@
--- ShopServer: buying, choosing and selling at the stalls, daily rewards, the wheel of fortune and its spins for Robux, the leader boards and the stand with the next update. The server owns the prices, the
+-- ShopServer: buying, choosing and selling at the stalls, daily rewards, the wheel of fortune and its spins for Robux, decorations of the
+-- pen, rebirth, exchange of pets (Trade), friends on the server, the leader boards and the stand with the next update. The server owns the prices, the
 -- money and the list of bought things; a client only says what it wants.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -8,8 +9,9 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Shop = ReplicatedStorage:WaitForChild("Shop")
 local Config = require(Shop:WaitForChild("Config"))
-local Action = Shop:WaitForChild("Action")
+local Action, Play = Shop:WaitForChild("Action"), Shop:WaitForChild("Play")
 local Data = require(ServerScriptService:WaitForChild("PlayerData"))
+local Trade = require(ServerScriptService:WaitForChild("Trade"))
 local NumberFormat = require(ReplicatedStorage:WaitForChild("GameGui"):WaitForChild("NumberFormat"))
 
 local BOARD_ROWS = 8
@@ -82,6 +84,20 @@ function actions.tutor(player, _, what)
 	return Data.endTutor(player, what == "done")
 end
 
+function actions.decor(player, _, name)
+	return Data.takeDecor(player, name)
+end
+
+function actions.follow(player, _, object)
+	return Data.follow(player, object)
+end
+
+function actions.rebirth(player)
+	return Data.rebirth(player)
+end
+
+actions.trade = Trade.act
+
 Action.OnServerInvoke = function(player, mode, what)
 	local action = type(mode) == "string" and actions[mode]
 	if not action then
@@ -115,7 +131,8 @@ MarketplaceService.ProcessReceipt = function(receipt)
 	return Enum.ProductPurchaseDecision.NotProcessedYet
 end
 
--- in some countries random prizes must not be sold: the attribute SpinShop allows the client to show the buttons
+-- in some countries random prizes must not be sold: the attribute SpinShop allows the client to show the buttons. The exchange of pets
+-- (TradeOpen) is closed where bought things must not be exchanged
 local function askPolicy(player)
 	for try = 1, 3 do
 		local ok, policy = pcall(function()
@@ -123,6 +140,7 @@ local function askPolicy(player)
 		end)
 		if ok then
 			player:SetAttribute("SpinShop", not policy.ArePaidRandomItemsRestricted)
+			Trade.allow(player, policy)
 			return
 		end
 		task.wait(try * 2)
@@ -132,6 +150,57 @@ Players.PlayerAdded:Connect(askPolicy)
 for _, player in ipairs(Players:GetPlayers()) do
 	task.spawn(askPolicy, player)
 end
+
+-- ------------------------------------------------------------------ friends on this server: more money for both
+
+local friends = {}               -- player -> { [other player] = true }
+
+local function countFriends(player)
+	local count = 0
+	for other in pairs(friends[player] or {}) do
+		count = count + (other.Parent and 1 or 0)
+	end
+	player:SetAttribute("Friends", count)
+end
+
+local function askFriends(player)
+	local mine = friends[player] or {}
+	friends[player] = mine
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player and not mine[other] then
+			local ok, yes = pcall(function()
+				return player:IsFriendsWithAsync(other.UserId)
+			end)
+			if ok and yes and player.Parent and other.Parent and not mine[other] then
+				friends[other] = friends[other] or {}
+				mine[other], friends[other][player] = true, true
+				countFriends(player)
+				countFriends(other)
+				Play:FireClient(player, "friend", other.DisplayName)
+				Play:FireClient(other, "friend", player.DisplayName)
+			end
+		end
+	end
+end
+Players.PlayerAdded:Connect(askFriends)
+Players.PlayerRemoving:Connect(function(player)
+	local list = friends[player]
+	friends[player] = nil
+	for other in pairs(list or {}) do
+		if friends[other] then
+			friends[other][player] = nil
+			countFriends(other)
+		end
+	end
+end)
+task.spawn(function()
+	while true do                                              -- somebody may become a friend during the game
+		for _, player in ipairs(Players:GetPlayers()) do
+			askFriends(player)
+		end
+		task.wait(180)
+	end
+end)
 
 -- ------------------------------------------------------------------ boards
 

@@ -195,6 +195,74 @@ Config.Spins = {
 	{ spins = 15, price = 199, product = 0 },
 }
 
+-- rebirth: after the last world a player may start again. Every rebirth makes all earned money and strength bigger for ever:
+-- x2 after the first one, x3 after the second... keep: what is NOT taken away; pets, the index, decorations and spins always stay
+Config.Rebirth = {
+	keep = { rope = false, bait = false, bars = false },
+	titles = {                   -- over the head; the last one stays for all next rebirths
+		{ text = "Следопыт", color = Color3.fromRGB(120, 230, 120) },
+		{ text = "Укротитель", color = Color3.fromRGB(96, 200, 255) },
+		{ text = "Мастер каньона", color = Color3.fromRGB(206, 130, 255) },
+		{ text = "Гроза драконов", color = Color3.fromRGB(255, 120, 90) },
+		{ text = "Легенда каньона", color = Color3.fromRGB(255, 210, 60) },
+	},
+}
+
+-- every friend on the same server: so much more money from pets
+Config.Friends = { bonus = 0.1, max = 5 }
+
+-- pets earn money while the player is away: share of their usual income, not longer than so many hours, seconds: after a shorter
+-- pause nothing is counted
+Config.Away = { share = 0.25, hours = 8, from = 5 * 60 }
+
+-- the boss: a giant pet comes to the edge every 30 minutes by the clock of Roblox, on all servers at the same time
+Config.Boss = {
+	every = 30 * 60, come = 10,  -- seconds between two bosses and from the message to the fight
+	time = 120,                  -- so long he stays
+	each = 210,                  -- clicks (of a player of level 1) that every player on the rope adds to his strength
+	level = 0.02,                -- a click is so much stronger for every level of the player
+	calm = { 5, 8 }, jerkTime = { 1.4, 2 },      -- seconds between jerks and of a jerk: then clicks do not count
+	tapWait = 0.09,
+	height = 48,                 -- studs
+	at = { 64, 50 },             -- studs from the start of world 1: where he comes and to where he is pulled
+	reward = 900,                -- money for the full share in world 1; grows with the worlds like the daily rewards
+	first = 1.5,                 -- the player with the biggest share gets so many times more
+	lost = 0.2,                  -- part of the money when he runs away
+	pet = 0.25,                  -- chance of an epic pet of the last open world for everybody with at least a half of the full share
+}
+
+-- pets are exchanged by two players on the same server
+Config.Trade = { places = 6, wait = 3, count = 3, ask = 20, again = 8 }        -- seconds: after every change, before the exchange, to answer, before the next question
+
+-- decorations of the own pen: bought once, one of every kind is chosen. Colours and shapes are in Decor
+Config.DecorKinds = { "fence", "floor", "fountain" }
+Config.Decor = {
+	fence = {
+		{ name = "Деревянный забор", price = 0 },
+		{ name = "Белый забор", price = 2500 },
+		{ name = "Кирпичный забор", price = 40000 },
+		{ name = "Ледяной забор", price = 600000 },
+		{ name = "Неоновый забор", price = 8000000 },
+		{ name = "Золотой забор", price = 100000000 },
+	},
+	floor = {
+		{ name = "Зелёная трава", price = 0 },
+		{ name = "Тёплый песок", price = 2000 },
+		{ name = "Дощатый пол", price = 30000 },
+		{ name = "Шахматный пол", price = 450000 },
+		{ name = "Звёздный пол", price = 6000000 },
+		{ name = "Золотой пол", price = 80000000 },
+	},
+	fountain = {
+		{ name = "Без фонтана", price = 0 },
+		{ name = "Каменный фонтан", price = 5000 },
+		{ name = "Цветочный фонтан", price = 60000 },
+		{ name = "Ледяной фонтан", price = 900000 },
+		{ name = "Лавовый фонтан", price = 12000000 },
+		{ name = "Золотой фонтан", price = 150000000 },
+	},
+}
+
 -- the tutorial for new players, see Tutorial: strength for the first throw and the money at the end
 Config.Tutor = { strength = 30, reward = 300 }
 
@@ -209,6 +277,28 @@ Config.Music = {
 		{ id = 9047876673, name = "Happy Adventure" },
 		{ id = 1845341094, name = "Chill Jazz" },
 	},
+}
+
+-- sounds: free ones of Roblox and of Pro Sound Effects and APM Music, whose libraries belong to every Roblox game. The slider
+-- "Эффекты" changes them all. speed: higher or lower; id = 0 switches a sound off
+Config.Sounds = {
+	click = { id = 15675059323, volume = 0.35 },                       -- every button
+	throw = { id = 12222200, volume = 0.7, speed = 0.8 },              -- the rope whistles
+	land = { id = 9117946658, volume = 0.45 },                         -- the bait falls
+	bite = { id = 9125703162, volume = 0.8 },                          -- a pet has bitten: a splash and a bell
+	bell = { id = 12221990, volume = 0.5 },
+	pull = { id = 12221976, volume = 0.25 },                           -- one click on the rope
+	snap = { id = 12222140, volume = 0.8 },                            -- the rope breaks
+	caught = { id = 9126073001, volume = 0.6 },
+	rare = { id = 9116394545, volume = 0.8 },                          -- a rare or an epic pet
+	legend = { id = 1844584698, volume = 0.8 },                        -- fanfare for a legendary pet
+	world = { id = 1845411858, volume = 0.8 },                         -- a world is done, rebirth
+	money = { id = 127645268874265, volume = 0.6 },                    -- coins ring
+	buy = { id = 9113728756, volume = 0.5 },                           -- a cash register
+	level = { id = 9126073318, volume = 0.5 },
+	tick = { id = 15675032796, volume = 0.3 },                         -- the wheel
+	roar = { id = 9113985604, volume = 0.9 },                          -- the boss
+	fall = { id = 3149249837, volume = 0.7, speed = 0.7 },
 }
 
 -- the stand on the spawn. date = nil shows 00:00:00. To start the clock write the time of the update in UTC (Moscow minus 3
@@ -267,7 +357,7 @@ Config.Text = {
 	questOf = "Задание мира %d",
 	questGo = "Задание — в мире %d",
 	allDone = "Все миры пройдены!",
-	allDoneHint = "Собери всех питомцев каньона",
+	allDoneHint = "Переродись: кнопка с лапой справа",
 	locked = "Мир %d закрыт. Сначала выполни задание",
 	lockedQuest = "%s  ·  %d из %d",
 	lockedFar = "Закрыто: сначала выполни задание мира %d",
@@ -402,6 +492,103 @@ Config.Text = {
 	tutorWheel = "Нажми на колесо и крути его бесплатно!",
 	tutorSkip = "Пропустить",
 	tutorDone = "Обучение пройдено! Награда: +$%s",
+	-- own pets: the pet that runs beside the player, multipliers
+	petsHint = "Нажми на питомца, и он побежит за тобой",
+	petsAll = "x%s ко всему",
+	petsFriends = "друзья +%d%%",
+	followTag = "Питомец: %s",
+	followOn = "%s бежит за тобой",
+	followOff = "%s вернулся в загон",
+	followMark = "РЯДОМ",
+	friendCame = "Друг %s в игре! Доход +%d%%",
+	-- while the player was away
+	awayTitle = "Пока тебя не было",
+	awayTime = "Тебя не было %s",
+	awayText = "Питомцы заработали",
+	awayHint = "Без тебя они дают %d%% дохода, не дольше %d ч",
+	awayTake = "ОТЛИЧНО!",
+	hoursText = "%d ч %d мин",
+	minutesText = "%d мин",
+	-- rebirth
+	rebirthButton = "Перерождение",
+	rebirthTitle = "Перерождение",
+	rebirthNow = "Сейчас x%d",
+	rebirthThen = "Станет x%d",
+	rebirthWhat = "к деньгам и силе навсегда",
+	rebirthName = "Титул: %s",
+	rebirthLose = "Сбросится",
+	rebirthKeep = "Останется",
+	rebirthLost = { money = "Деньги и сила", worlds = "Миры: снова с первого", rope = "Тросы", bait = "Приманки", bars = "Турники" },
+	rebirthKept = { pets = "Все питомцы", decor = "Украшения загона", index = "Индекс и прокруты", rope = "Тросы", bait = "Приманки", bars = "Турники" },
+	rebirthDo = "ПЕРЕРОДИТЬСЯ",
+	rebirthSure = "ТОЧНО? НАЖМИ ЕЩЁ РАЗ",
+	rebirthLater = "Сначала пройди все миры: %d из %d",
+	rebirthEarly = "Сначала пройди все миры",
+	rebirthBusy = "Сначала смотай трос и слезь с турника",
+	rebirthReady = "Можно переродиться!",
+	rebirthDone = "ПЕРЕРОЖДЕНИЕ!",
+	rebirthMulti = "x%d к деньгам и силе навсегда",
+	-- decorations of the pen
+	decorButton = "Украсить",
+	decorTitle = "Украшение загона",
+	decorTabs = { fence = "Заборы", floor = "Полы", fountain = "Фонтаны" },
+	decorNoPen = "У тебя нет загона на этом сервере",
+	-- exchange
+	tradeButton = "Обмен",
+	tradeTitle = "Обмен питомцами",
+	tradeWith = "Обмен: %s",
+	tradePets = "Питомцы: %d из %d",
+	tradePick = "С кем меняемся?",
+	tradeAsk = "Позвать",
+	tradeAsked = "Ждём ответа",
+	tradeNobody = "Ты пока один на сервере",
+	tradeNobodyHint = "Позови друзей: с ними можно меняться, и каждый друг даёт +%d%% дохода.",
+	tradeInvite = "Позвать друзей",
+	tradeOffer = "%s зовёт тебя меняться питомцами",
+	tradeYes = "Давай!",
+	tradeNo = "Нет",
+	tradeYou = "Ты отдаёшь",
+	tradeThey = "%s отдаёт",
+	tradeMine = "Твои питомцы: нажми, чтобы положить",
+	tradeReady = "ГОТОВ",
+	tradeWaitText = "Проверь: %d",
+	tradeUnready = "ПЕРЕДУМАТЬ",
+	tradeEmpty = "Положите питомцев",
+	tradeGift = "Осторожно! Тебе ничего не дают",
+	tradeOne = "Готов только ты. Ждём ответа",
+	tradeOther = "%s уже готов",
+	tradeCheck = "Проверь питомцев и нажми «Готов»",
+	tradeSoon = "Обмен через %d…",
+	tradeStop = "Отмена",
+	tradePet = "%s · %s · %s",
+	tradeDone = "Обмен состоялся!",
+	tradeOff = "Обмен отменён",
+	tradeRefused = "%s сейчас не хочет меняться",
+	tradeBusy = "Этот игрок сейчас занят",
+	tradeClosed = "Обмен недоступен в твоей стране",
+	tradeTheirs = "Этому игроку обмен недоступен",
+	tradeNoSave = "Прогресс не сохраняется, меняться нельзя",
+	tradeFull = "Не хватит места в загоне",
+	tradeLimit = "Больше %d питомцев за раз нельзя",
+	-- the boss
+	bossSoon = "БОСС ЧЕРЕЗ",
+	bossHere = "БОСС ЗДЕСЬ!",
+	bossMinute = "Через минуту придёт босс! Беги к обрыву",
+	bossComes = "БОСС ИДЁТ!",
+	bossComesHint = "Все к обрыву! Тянем его вместе",
+	bossTitle = "БОСС: %s",
+	bossJoin = "Жми «ТЯНИ!» вместе со всеми",
+	bossShare = "Твой вклад: %d%%",
+	bossJerk = "РЫВОК! НЕ ЖМИ!",
+	bossWait = "ГОТОВЬСЯ…",
+	bossGo = "Босс в каньоне!",
+	bossGoHint = "Беги к обрыву и тяни его вместе со всеми",
+	bossWon = "БОСС ПОВЕРЖЕН!",
+	bossLost = "БОСС УШЁЛ",
+	bossPlace = "Место %d из %d  ·  вклад %d%%",
+	bossMoney = "Награда: +$%s",
+	bossPet = "И питомец: %s!",
+	bossAgain = "Следующий через 30 минут",
 }
 
 -- the level is only a nice number for the strength: every next one needs a quarter more. It changes nothing in the game.
@@ -409,11 +596,25 @@ function Config.level(strength)
 	return strength < 10 and 1 or math.floor(math.log(strength / 10) / math.log(1.25) + 1e-6) + 2
 end
 
+-- the name over the head of a player with so many rebirths (nil: no rebirth yet)
+function Config.title(rebirths)
+	return rebirths and rebirths > 0 and Config.Rebirth.titles[math.min(rebirths, #Config.Rebirth.titles)] or nil
+end
+
 Config.byName = {}               -- name -> item; item.kind is rope or bait
 for kind, list in pairs(Config.Goods) do
 	for i, item in ipairs(list) do
 		item.kind, item.order = kind, i
 		Config.byName[item.name] = item
+	end
+end
+
+Config.decorByName = {}          -- name -> item; item.kind is fence, floor or fountain
+Config.DecorAttribute = { fence = "DecorFence", floor = "DecorFloor", fountain = "DecorFountain" }       -- of a player: the chosen ones
+for kind, list in pairs(Config.Decor) do
+	for i, item in ipairs(list) do
+		item.kind, item.order = kind, i
+		Config.decorByName[item.name] = item
 	end
 end
 
@@ -426,9 +627,14 @@ local function round(n)          -- two leading digits: 45, 97, 210, 1 900
 	return math.floor(n / step + 0.5) * step
 end
 
--- money of a daily reward for a player whose last open world is this one
+-- an amount of world 1 for a player whose last open world is this one
+function Config.worldMoney(amount, world)
+	return round(amount * 1.75 ^ (math.clamp(world, 1, #Config.Quests) - 1))
+end
+
+-- money of a daily reward
 function Config.dailyMoney(index, world)
-	return round(Config.Daily[index].money * 1.75 ^ (math.clamp(world, 1, #Config.Quests) - 1))
+	return Config.worldMoney(Config.Daily[index].money, world)
 end
 
 -- what a field of the wheel gives this player now: { kind = "money" | "strength" | "boost" | "pet" | "rope" | "bait", amount, name, rarity,
@@ -436,7 +642,7 @@ end
 function Config.wheelPrize(index, player)
 	local field = Config.Wheel[index]
 	local function money(amount)
-		return { kind = "money", amount = round(amount * 1.75 ^ (math.clamp(player:GetAttribute("World") or 1, 1, #Config.Quests) - 1)) }
+		return { kind = "money", amount = Config.worldMoney(amount, player:GetAttribute("World") or 1) }
 	end
 	if field.kind == "money" then
 		return money(field.money)
@@ -470,9 +676,15 @@ function Config.prizeText(prize, format)
 	return prize.name
 end
 
--- 2 while the bonus for this number works ("Money" or "Strength"), otherwise 1; now = workspace:GetServerTimeNow()
+-- the part of the multiplier that friends give: 1.2 with two of them on the server
+function Config.friends(player)
+	return 1 + Config.Friends.bonus * math.min(player:GetAttribute("Friends") or 0, Config.Friends.max)
+end
+
+-- everything earned is so many times more: a bonus of the wheel, rebirths, and for "Money" friends on the server.
+-- stat: "Money" or "Strength", now = workspace:GetServerTimeNow()
 function Config.boost(player, stat, now)
-	return (player:GetAttribute("Boost" .. stat) or 0) > now and 2 or 1
+	return ((player:GetAttribute("Boost" .. stat) or 0) > now and 2 or 1) * (1 + (player:GetAttribute("Rebirths") or 0)) * (stat == "Money" and Config.friends(player) or 1)
 end
 
 -- names in the attributes Gear, Bars, DailyTaken, Album: "a|b|c"

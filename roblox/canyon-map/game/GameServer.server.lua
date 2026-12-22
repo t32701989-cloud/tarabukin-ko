@@ -4,6 +4,7 @@
 -- The server moves everything as plain numbers: a wild pet is one invisible part with attributes, every client draws
 -- the model itself (PlayClient). Clients only send wishes through the RemoteEvent Play:
 --   "cast", world, quality of the throw (Aim)   "tap"   "cancel"   "bar", number   "rep"   "off"   "home"   "go"   "shop"   "gym"
+--   "boss": one click on the rope of the boss (BossFight)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -15,6 +16,7 @@ local Aim = require(Shop:WaitForChild("Aim"))
 local Play = Shop:WaitForChild("Play")
 local MapConfig = require(ReplicatedStorage:WaitForChild("MapConfig"))
 local Data = require(ServerScriptService:WaitForChild("PlayerData"))
+local BossFight = require(ServerScriptService:WaitForChild("BossFight"))
 
 local STEP = 0.1
 local ROAM = Config.Glades.radius - 3          -- pets walk inside the shining edge of their glade
@@ -34,6 +36,7 @@ end
 local stage = folder("CanyonPlay", nil)
 local wildFolder, lineFolder = folder("Wild", stage), folder("Lines", stage)
 stage.Parent = workspace
+BossFight.start(stage)
 
 local states = {}                -- player -> { line, training, pen, last = { action = time } }
 local wild = {}                  -- list of wild pets
@@ -371,7 +374,7 @@ end
 -- ------------------------------------------------------------------ wishes of the players
 
 local wishes = {}
-local waits = { cast = 0.5, tap = CATCH.tapWait, cancel = 0.2, bar = 0.4, rep = Config.RepWait, off = 0.2, home = 2, go = 2, shop = 2, gym = 2 }
+local waits = { cast = 0.5, tap = CATCH.tapWait, cancel = 0.2, bar = 0.4, rep = Config.RepWait, off = 0.2, home = 2, go = 2, shop = 2, gym = 2, boss = Config.Boss.tapWait }
 
 -- the last world this player may enter
 local function openWorld(player)
@@ -532,6 +535,12 @@ local function bring(player, at, look)
 	player.Character:PivotTo(CFrame.lookAt(at, look))
 end
 
+function wishes.boss(player, state, root)
+	if not (lines[player] or state.training) and Config.atEdge(root.Position) then
+		BossFight.tap(player)
+	end
+end
+
 -- to the edge of the spawn, where ropes are thrown
 function wishes.go(player, state)
 	if not state.training then
@@ -683,6 +692,7 @@ local function step()
 	for _, line in pairs(table.clone(lines)) do
 		stepLine(line, now)
 	end
+	BossFight.step()
 	for player, state in pairs(states) do
 		local training = state.training
 		if training then

@@ -19,7 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GUI = os.path.join(ROOT, "gui")
 GAME = os.path.join(ROOT, "game")
-MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow", "WheelWindow", "Music", "Tutorial")
+MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow", "WheelWindow", "Music", "Tutorial", "Sfx", "Company", "Boss", "Decor", "DecorWindow", "RebirthWindow", "AwayWindow", "TradeWindow")
+SERVER = ("PlayerData", "Trade", "BossFight")      # modules of the server
 
 # one line for the Command Bar after "Insert from File" of GameGui.rbxmx
 INSTALL = (
@@ -100,7 +101,7 @@ def goods():
 
 
 def shop_server(x, off=False):
-    return x.item("ModuleScript", "PlayerData", source=shop_source("PlayerData.lua")) + "".join(
+    return "".join(x.item("ModuleScript", n, source=shop_source(n + ".lua")) for n in SERVER) + "".join(
         x.item("Script", n, source=shop_source(n + ".server.lua"), off=off) for n in ("ShopServer", "GameServer"))
 
 

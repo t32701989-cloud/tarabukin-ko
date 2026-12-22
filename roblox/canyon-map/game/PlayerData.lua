@@ -9,6 +9,10 @@
 --     numbers of the rewards that are already taken: "1|2"
 --   * the wheel: WheelNext is the time of the next free spin (0: now), Spins the bought spins, BoostMoney and BoostStrength the
 --     times until which the number is doubled. Tutor is true while a new player learns the game
+--   * Rebirths is how often the player has started again; Life are the kinds caught since then (nil before the first rebirth: all
+--     kinds of Album count). Follow is the slot of the pet that runs beside the player
+--   * decorations of the pen: Decor are the bought ones, DecorFence, DecorFloor and DecorFountain the chosen ones
+--   * AwayMoney and AwaySeconds: what the pets have earned while the player was away, it is already added
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -61,7 +65,7 @@ function Data.add(player, name, amount)
 	end
 end
 
--- money and strength from training and from pets: doubled while a bonus of the wheel works
+-- money and strength from training and from pets, with all bonuses: see Config.boost
 function Data.earn(player, name, amount)
 	Data.add(player, name, amount * Config.boost(player, name, workspace:GetServerTimeNow()))
 end
@@ -219,13 +223,29 @@ end
 
 -- ------------------------------------------------------------------ quests
 
+-- writes a kind into the album; returns the kinds that count for quests
 local function meet(player, pet)
-	local album = player:GetAttribute("Album") or "|"
-	if not Config.inAlbum(album, pet.name) then
-		album = album .. pet.name .. "|"
-		player:SetAttribute("Album", album)
+	for _, list in ipairs({ "Album", "Life" }) do
+		local names = player:GetAttribute(list) or list == "Album" and "|"
+		if names and not Config.inAlbum(names, pet.name) then
+			player:SetAttribute(list, names .. pet.name .. "|")
+		end
 	end
-	return album
+	return player:GetAttribute("Life") or player:GetAttribute("Album")
+end
+
+-- a pet that was not caught: from the wheel, from another player, from the boss. False when the pen is full.
+-- A new kind counts for the quest "different kinds", but only a caught pet finishes a quest
+function Data.receivePet(player, pet)
+	if not Data.addPet(player, pet) then
+		return false
+	end
+	local album, world = meet(player, pet), player:GetAttribute("World") or 1
+	local quest = Config.Quests[world]
+	if quest and quest.kind == "kinds" then
+		player:SetAttribute("Quest", math.min(Config.kindsCaught(album, world), quest.need - 1))
+	end
+	return true
 end
 
 -- a caught pet: writes it into the album and counts it. Returns the world that is finished now (or nil)
@@ -275,15 +295,8 @@ local function settle(player, session)
 		boost(player, prize.stat, prize.minutes * 60)
 	elseif prize.kind == "pet" then
 		local pet = Config.petByName[prize.name]
-		if not Data.addPet(player, pet) then              -- the pen has become full while the wheel turned
+		if not Data.receivePet(player, pet) then          -- the pen has become full while the wheel turned
 			Data.add(player, "Money", pet.price)
-			return
-		end
-		-- a new kind counts for the quest "different kinds", but only a caught pet finishes a quest
-		local album, world = meet(player, pet), player:GetAttribute("World") or 1
-		local quest = Config.Quests[world]
-		if quest and quest.kind == "kinds" then
-			player:SetAttribute("Quest", math.min(Config.kindsCaught(album, world), quest.need - 1))
 		end
 	else
 		Data.setItem(player, prize.name, true)
@@ -378,7 +391,119 @@ function Data.endTutor(player, done)
 	return true, { money = done and Config.Tutor.reward or 0 }
 end
 
+-- ------------------------------------------------------------------ the pet beside the player
+
+-- session.follow: "auto" = the strongest, "none", or the name of a kind
+local function showFollow(player, session)
+	local best, chosen = nil, nil
+	local now = player:GetAttribute("Follow")
+	for _, object in ipairs(session.follow ~= "none" and Data.pets(player) or {}) do
+		local pet, slot = Config.petByName[object.Name], object:GetAttribute("Slot")
+		if pet and slot then
+			if not best or pet.power > best.power or pet.power == best.power and slot < best.slot then
+				best = { power = pet.power, slot = slot }
+			end
+			if object.Name == session.follow and (not chosen or slot == now) then
+				chosen = slot
+			end
+		end
+	end
+	player:SetAttribute("Follow", chosen or best and best.slot or nil)
+end
+
+-- object: a Folder in player.Pets; the pet that already runs beside the player goes home
+function Data.follow(player, object)
+	local session = Data.get(player)
+	if typeof(object) ~= "Instance" or object.Parent ~= player:FindFirstChild("Pets") or not Config.petByName[object.Name] then
+		return false, "gone"
+	end
+	local off = object:GetAttribute("Slot") == player:GetAttribute("Follow")
+	session.follow = off and "none" or object.Name
+	player:SetAttribute("Follow", not off and object:GetAttribute("Slot") or nil)
+	return true, off and "off" or "on"
+end
+
+-- ------------------------------------------------------------------ decorations of the pen
+
+local function decorNames(session)
+	local list = {}
+	for _, kind in ipairs(Config.DecorKinds) do
+		for _, item in ipairs(Config.Decor[kind]) do
+			if session.decor[item.name] and item.price > 0 then
+				table.insert(list, item.name)
+			end
+		end
+	end
+	return list
+end
+
+-- buys a decoration; one that is already bought (or free) is chosen
+function Data.takeDecor(player, name)
+	local session = Data.get(player)
+	local item = type(name) == "string" and Config.decorByName[name]
+	if not item then
+		return false, "gone"
+	end
+	local new = item.price > 0 and not session.decor[name]
+	if new then
+		if Data.stat(player, "Money") < item.price then
+			return false, "money_low"
+		end
+		Data.add(player, "Money", -item.price)
+		session.decor[name] = true
+		player:SetAttribute("Decor", table.concat(decorNames(session), "|"))
+	end
+	player:SetAttribute(Config.DecorAttribute[item.kind], name)
+	return true, new and "bought" or "chosen"
+end
+
+-- ------------------------------------------------------------------ rebirth
+
+function Data.rebirth(player)
+	local session = Data.get(player)
+	if (player:GetAttribute("World") or 1) <= #Config.Quests then
+		return false, "rebirthEarly"
+	end
+	if Data.busy(player) then
+		return false, "rebirthBusy"
+	end
+	if session.prize then
+		return false, "wait"
+	end
+	local keep = Config.Rebirth.keep
+	Data.add(player, "Money", Config.StartMoney - Data.stat(player, "Money"))
+	Data.add(player, "Strength", -Data.stat(player, "Strength"))
+	for kind, first in pairs({ rope = FIRST_ROPE, bait = FIRST_BAIT }) do
+		if not keep[kind] then
+			for _, item in ipairs(Config.Goods[kind]) do
+				Data.setItem(player, item.name, item.name == first)
+			end
+			Data.choose(player, Config.find(first))
+		end
+	end
+	if not keep.bars then
+		session.bars = {}
+		player:SetAttribute("Bars", "")
+	end
+	local count = (player:GetAttribute("Rebirths") or 0) + 1
+	player:SetAttribute("Life", "|")
+	player:SetAttribute("Quest", 0)
+	player:SetAttribute("Rebirths", count)
+	player:SetAttribute("World", 1)
+	task.spawn(save, player, session)
+	return true, { count = count }
+end
+
 -- ------------------------------------------------------------------ loading and saving
+
+-- is the progress of this player really kept? In Studio without the data store everything is allowed
+function Data.keeps(player)
+	local session = Data.get(player)
+	return session ~= nil and (session.saves or RunService:IsStudio())
+end
+function Data.saveNow(player)
+	task.spawn(save, player, sessions[player])
+end
 
 local function number(value, default)
 	return type(value) == "number" and value == value and math.abs(value) < math.huge and value or default
@@ -395,7 +520,7 @@ local function names(value)
 end
 
 local function load(player)
-	local session = { items = {}, bars = {}, ready = false, saves = false, busy = false, wheel = { next = 0, spins = 0 }, receipts = {} }
+	local session = { items = {}, bars = {}, ready = false, saves = false, busy = false, wheel = { next = 0, spins = 0 }, receipts = {}, decor = {}, follow = "auto" }
 	sessions[player] = session
 	local data, ok = nil, false
 	if store then
@@ -474,6 +599,20 @@ local function load(player)
 	if quest and quest.kind == "kinds" then
 		done = Config.kindsCaught(album, world)
 	end
+	local rebirths = math.max(0, math.floor(number(data.rebirths, 0)))
+	if rebirths > 0 then
+		local life = "|"
+		for _, name in ipairs(names(data.life)) do
+			if Config.petByName[name] and not Config.inAlbum(life, name) then
+				life = life .. name .. "|"
+			end
+		end
+		player:SetAttribute("Life", life)
+		if quest and quest.kind == "kinds" then
+			done = Config.kindsCaught(life, world)
+		end
+	end
+	player:SetAttribute("Rebirths", rebirths)
 	player:SetAttribute("Album", album)
 	player:SetAttribute("Quest", quest and math.min(done, quest.need - 1) or 0)
 	player:SetAttribute("World", world)
@@ -491,6 +630,34 @@ local function load(player)
 		end
 	end
 	player:SetAttribute("Tutor", (not old or data.tutor == "on") and true or nil)
+	for _, name in ipairs(names(data.decor)) do
+		if Config.decorByName[name] then
+			session.decor[name] = true
+		end
+	end
+	player:SetAttribute("Decor", table.concat(decorNames(session), "|"))
+	for _, kind in ipairs(Config.DecorKinds) do
+		local item = type(data[kind]) == "string" and Config.decorByName[data[kind]]
+		local mine = item and item.kind == kind and (item.price == 0 or session.decor[item.name])
+		player:SetAttribute(Config.DecorAttribute[kind], mine and item.name or Config.Decor[kind][1].name)
+	end
+	session.follow = type(data.follow) == "string" and data.follow or "auto"
+	showFollow(player, session)
+	-- the pets have worked while the player was away
+	local away = now - number(data.seen, now)
+	if away >= Config.Away.from then
+		local income = 0
+		for _, object in ipairs(Data.pets(player)) do
+			local pet = Config.petByName[object.Name]
+			income = income + (pet and pet.gives == "Money" and pet.income or 0)
+		end
+		local sum = math.floor(income * math.min(away, Config.Away.hours * 3600) * Config.Away.share * (1 + rebirths))
+		if sum > 0 then
+			Data.add(player, "Money", sum)
+			player:SetAttribute("AwaySeconds", math.floor(away))
+			player:SetAttribute("AwayMoney", sum)
+		end
+	end
 	session.ready = true
 	Data.giveTools(player)
 end
@@ -527,6 +694,9 @@ save = function(player, session)
 		},
 		wheel = { next = session.wheel.next, spins = session.wheel.spins }, receipts = table.clone(session.receipts),
 		boosts = { Money = rest("Money"), Strength = rest("Strength") }, tutor = player:GetAttribute("Tutor") and "on" or "off",
+		rebirths = player:GetAttribute("Rebirths") or 0, life = string.split(player:GetAttribute("Life") or "", "|"), seen = math.floor(now),
+		decor = decorNames(session), fence = player:GetAttribute("DecorFence"), floor = player:GetAttribute("DecorFloor"), fountain = player:GetAttribute("DecorFountain"),
+		follow = session.follow,
 	}
 	local ok, message = pcall(function()
 		store:SetAsync("p" .. player.UserId, data)
@@ -546,6 +716,13 @@ local function join(player)
 		pets.Name = "Pets"
 		pets.Parent = player
 	end
+	local function pets()                       -- the pet beside the player may be sold, a better one may have come
+		if Data.get(player) then
+			showFollow(player, sessions[player])
+		end
+	end
+	player.Pets.ChildAdded:Connect(pets)
+	player.Pets.ChildRemoved:Connect(pets)
 	player.CharacterAdded:Connect(function()
 		task.wait()                             -- the new Backpack is filled from StarterPack first
 		Data.giveTools(player)
