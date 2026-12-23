@@ -19,8 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GUI = os.path.join(ROOT, "gui")
 GAME = os.path.join(ROOT, "game")
-MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow", "WheelWindow", "Music", "Tutorial", "Sfx", "Company", "Boss", "Decor", "DecorWindow", "RebirthWindow", "AwayWindow", "TradeWindow")
-SERVER = ("PlayerData", "Trade", "BossFight")      # modules of the server
+MODULES = ("Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow", "WheelWindow", "Music", "Tutorial", "Sfx", "Company", "Boss", "Decor", "DecorWindow", "RebirthWindow", "AwayWindow", "TradeWindow", "Prizes", "Buy", "SeasonWindow", "CoinWindow", "CodeWindow")
+SERVER = ("PlayerData", "Trade", "BossFight", "Purchases", "TopBoard", "Codes")      # modules of the server
 
 # one line for the Command Bar after "Insert from File" of GameGui.rbxmx
 INSTALL = (

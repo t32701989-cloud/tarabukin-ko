@@ -1,7 +1,7 @@
--- ShopServer: buying, choosing and selling at the stalls, daily rewards, the wheel of fortune and its spins for Robux, decorations of the
--- pen, rebirth, exchange of pets (Trade), friends on the server, the leader boards and the stand with the next update. The server owns the prices, the
+-- ShopServer: buying, choosing and selling at the stalls, daily rewards, the wheel of fortune, decorations of the pen, rebirth, prizes of the
+-- season, the shop for coins, promo codes (Codes), exchange of pets (Trade), purchases for Robux (Purchases), friends on the server, the
+-- leader boards (TopBoard) and the stand with the next update. The server owns the prices, the
 -- money and the list of bought things; a client only says what it wants.
-local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,9 +12,9 @@ local Config = require(Shop:WaitForChild("Config"))
 local Action, Play = Shop:WaitForChild("Action"), Shop:WaitForChild("Play")
 local Data = require(ServerScriptService:WaitForChild("PlayerData"))
 local Trade = require(ServerScriptService:WaitForChild("Trade"))
-local NumberFormat = require(ReplicatedStorage:WaitForChild("GameGui"):WaitForChild("NumberFormat"))
-
-local BOARD_ROWS = 8
+local Purchases = require(ServerScriptService:WaitForChild("Purchases"))
+local TopBoard = require(ServerScriptService:WaitForChild("TopBoard"))
+local findCode = require(ServerScriptService:WaitForChild("Codes"))
 
 local place = workspace:WaitForChild("CanyonMap"):WaitForChild("00_FarmSpawn")
 local stalls = place:WaitForChild("Shops")
@@ -97,6 +97,46 @@ function actions.rebirth(player)
 end
 
 actions.trade = Trade.act
+actions.try = Purchases.try
+
+function actions.season(player, _, what)
+	return Data.takeSeason(player, what)
+end
+
+-- the shop for coins
+function actions.coins(player, _, index)
+	local item = type(index) == "number" and Config.CoinShop[index]
+	if not item then
+		return false, "gone"
+	elseif Data.stat(player, "Coins") < item.price then
+		return false, "coins_low"
+	end
+	local prize = Config.realPrize(item, player)
+	if item.kind == "rush" then                                -- for the whole server: GameServer reads this attribute
+		local stage = workspace:WaitForChild("CanyonPlay")
+		local now = workspace:GetServerTimeNow()
+		stage:SetAttribute("RushUntil", math.max(now, stage:GetAttribute("RushUntil") or 0) + item.minutes * 60)
+		Play:FireAllClients("rush", player.DisplayName, item.times)
+	elseif not Data.give(player, prize) then
+		return false, "penFull"
+	end
+	Data.add(player, "Coins", -item.price)
+	return true, prize
+end
+
+local codeAt = setmetatable({}, { __mode = "k" })           -- nobody may try all words one after another
+function actions.code(player, _, text)
+	local now = os.clock()
+	if now - (codeAt[player] or -10) < 1.5 then
+		return false, "wait"
+	end
+	codeAt[player] = now
+	local name, code = findCode(text)
+	if not name then
+		return false, code
+	end
+	return Data.takeCode(player, name, code.prizes)
+end
 
 Action.OnServerInvoke = function(player, mode, what)
 	local action = type(mode) == "string" and actions[mode]
@@ -117,19 +157,7 @@ Action.OnServerInvoke = function(player, mode, what)
 	return done, info
 end
 
--- ------------------------------------------------------------------ spins for Robux
-
--- Roblox calls this for every paid developer product and asks again later until the answer is PurchaseGranted. A game may have
--- only one ProcessReceipt: products of other scripts have to be added here
-MarketplaceService.ProcessReceipt = function(receipt)
-	local player = Players:GetPlayerByUserId(receipt.PlayerId)
-	for _, pack in ipairs(Config.Spins) do
-		if player and pack.product ~= 0 and pack.product == receipt.ProductId and Data.buySpins(player, receipt.PurchaseId, pack.spins) then
-			return Enum.ProductPurchaseDecision.PurchaseGranted
-		end
-	end
-	return Enum.ProductPurchaseDecision.NotProcessedYet
-end
+-- ------------------------------------------------------------------ rules of the countries
 
 -- in some countries random prizes must not be sold: the attribute SpinShop allows the client to show the buttons. The exchange of pets
 -- (TradeOpen) is closed where bought things must not be exchanged
@@ -204,32 +232,6 @@ end)
 
 -- ------------------------------------------------------------------ boards
 
--- leader boards of the players on this server
-local function fillBoards()
-	for _, board in ipairs(place.Leaderboards:GetChildren()) do
-		local rows = board:FindFirstChild("Rows")
-		local gui = rows and rows:FindFirstChild("List")
-		local label = gui and gui:FindFirstChild("Label")
-		if label then
-			local list = {}
-			for _, player in ipairs(Players:GetPlayers()) do
-				table.insert(list, { name = player.DisplayName, value = Data.stat(player, board.Name) })
-			end
-			table.sort(list, function(a, b)
-				if a.value ~= b.value then
-					return a.value > b.value
-				end
-				return a.name < b.name
-			end)
-			local lines = {}
-			for i = 1, BOARD_ROWS do
-				lines[i] = i .. ".  " .. (list[i] and (list[i].name .. "  " .. NumberFormat.short(list[i].value)) or "—")
-			end
-			label.Text = table.concat(lines, "\n")
-		end
-	end
-end
-
 -- the stand with the time until the next update, see Config.Update
 local function writeUpdate()
 	local model = place:FindFirstChild("UpdateStand")
@@ -257,9 +259,5 @@ task.spawn(function()
 end)
 
 task.spawn(function()
-	place:WaitForChild("Leaderboards")
-	while true do
-		fillBoards()
-		task.wait(3)
-	end
+	TopBoard.start(place:WaitForChild("Leaderboards"))
 end)

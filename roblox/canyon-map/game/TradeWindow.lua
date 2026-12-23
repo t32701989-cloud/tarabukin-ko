@@ -26,7 +26,7 @@ local MINE = 74                  -- size of an own pet in the lower list
 local TradeWindow = {}
 
 local function describe(pet)
-	return string.format(T.tradePet, pet.name, Config.Rarity[pet.rarity].name, Config.income(pet, short))
+	return string.format(T.tradePet, pet.name, Config.rarityText(pet), Config.income(pet, short))
 end
 
 function TradeWindow.create(gui)
@@ -181,8 +181,11 @@ function TradeWindow.create(gui)
 			end
 		end
 		table.sort(pets, function(a, b)
-			local x, y = Config.petByName[a.Name].power, Config.petByName[b.Name].power
-			return x == y and (a:GetAttribute("Slot") or 0) < (b:GetAttribute("Slot") or 0) or x > y
+			local x, y = Config.petByName[a.Name], Config.petByName[b.Name]
+			if x.power == y.power and x.income == y.income then
+				return (a:GetAttribute("Slot") or 0) < (b:GetAttribute("Slot") or 0)
+			end
+			return Config.better(x, y)
 		end)
 		for i, object in ipairs(pets) do
 			local c = own[object]

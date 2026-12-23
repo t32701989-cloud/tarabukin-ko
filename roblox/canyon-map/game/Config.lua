@@ -155,19 +155,81 @@ Config.Aim = {
 	},
 }
 
--- the shop for Robux. ONLY A PICTURE for now: a button shows the text robuxSoon, nothing is charged and nothing is given.
--- kind: pass = works for ever, rope = one of Config.Goods.rope, money = a pack of money
+-- shining pets: every wild pet may be a golden or a rainbow one of its kind. It is as strong as the usual one, but earns more.
+-- mark stands before the name, income: so many times more, chance: of one wild pet. Snow pets are only prizes of the season
+Config.Shiny = {
+	{ mark = "★ ", word = "золотой", income = 5, chance = 0.02, color = Color3.fromRGB(255, 214, 50) },
+	{ mark = "★★ ", word = "радужный", income = 15, chance = 0.003, color = Color3.fromRGB(255, 130, 220) },
+	{ mark = "❄ ", word = "снежный", income = 8, chance = 0, color = Color3.fromRGB(150, 232, 255) },
+}
+
+-- coins: they cannot be bought. For a finished world, a boss (for the full share), a daily reward, a legendary and a shining pet
+Config.Coins = { world = 20, boss = 15, daily = 2, legend = 5, shiny = 5 }
+-- what is sold for coins. rush: golden and rainbow pets are met so many times more often, for the whole server
+Config.CoinShop = {
+	{ kind = "boost", stat = "Money", minutes = 15, price = 20 },
+	{ kind = "boost", stat = "Strength", minutes = 15, price = 20 },
+	{ kind = "spins", spins = 1, price = 40 },
+	{ kind = "rush", minutes = 10, times = 6, price = 60 },
+	{ kind = "pet", rarity = 2, shiny = 1, price = 200 },
+	{ kind = "pet", rarity = 3, shiny = 1, price = 450 },
+}
+
+-- the season: points for caught pets open 20 levels, every level has a free prize and one for owners of the golden pass.
+-- For a new season write a new number (points and taken prizes start from 0), other prizes and the number of a NEW game pass.
+-- ends = nil: no end yet; or the time in UTC: { year = 2027, month = 1, day = 31, hour = 15, min = 0 }
+Config.Season = {
+	number = 1, name = "Новогодний сезон", ends = nil,
+	gamepass = 0, price = 299,   -- see Config.Robux
+	points = { 10, 25, 60, 150 },                -- for a pet of every rarity
+	shiny = { 3, 10, 1 },                        -- so many times more for a golden and a rainbow one
+	world = 100, boss = 150,                     -- for a finished world and for the full share of a boss
+	first = 100, more = 90,                      -- points for level 1, and so many more for every next level
+	-- money grows with the last open world of the player; a pet comes from this world. The window shows exactly what comes: prizes of
+	-- the golden pass are paid for, so there are no spins and nothing else random among them
+	levels = {
+		{ free = { kind = "money", money = 300 }, gold = { kind = "money", money = 1500 } },
+		{ free = { kind = "coins", coins = 10 }, gold = { kind = "boost", stat = "Money", minutes = 30 } },
+		{ free = { kind = "boost", stat = "Strength", minutes = 10 }, gold = { kind = "strength", reps = 300 } },
+		{ free = { kind = "money", money = 500 }, gold = { kind = "money", money = 3000 } },
+		{ free = { kind = "spins", spins = 1 }, gold = { kind = "pet", rarity = 2, shiny = 3 } },
+		{ free = { kind = "strength", reps = 100 }, gold = { kind = "boost", stat = "Strength", minutes = 30 } },
+		{ free = { kind = "coins", coins = 15 }, gold = { kind = "money", money = 4000 } },
+		{ free = { kind = "boost", stat = "Money", minutes = 15 }, gold = { kind = "strength", reps = 500 } },
+		{ free = { kind = "money", money = 800 }, gold = { kind = "boost", stat = "Money", minutes = 45 } },
+		{ free = { kind = "pet", rarity = 2, shiny = 1 }, gold = { kind = "pet", rarity = 3, shiny = 3 } },
+		{ free = { kind = "coins", coins = 20 }, gold = { kind = "money", money = 6000 } },
+		{ free = { kind = "strength", reps = 200 }, gold = { kind = "boost", stat = "Strength", minutes = 45 } },
+		{ free = { kind = "spins", spins = 1 }, gold = { kind = "strength", reps = 800 } },
+		{ free = { kind = "money", money = 1200 }, gold = { kind = "money", money = 8000 } },
+		{ free = { kind = "coins", coins = 30 }, gold = { kind = "pet", rarity = 3, shiny = 1 } },
+		{ free = { kind = "boost", stat = "Money", minutes = 30 }, gold = { kind = "boost", stat = "Money", minutes = 60 } },
+		{ free = { kind = "strength", reps = 300 }, gold = { kind = "money", money = 12000 } },
+		{ free = { kind = "money", money = 2000 }, gold = { kind = "strength", reps = 1500 } },
+		{ free = { kind = "spins", spins = 2 }, gold = { kind = "money", money = 16000 } },
+		{ free = { kind = "pet", rarity = 3, shiny = 1 }, gold = { kind = "pet", rarity = 4, shiny = 3 } },
+	},
+}
+
+-- the boards on the spawn show the best players of all servers and of all time. Before the game comes out write another number: the
+-- boards become empty, the numbers of the tests are not shown any more
+Config.TopVersion = 1
+
+-- the shop for Robux. The number of a purchase comes from the page of the game (Creator Dashboard, Monetization): gamepass = a Pass,
+-- product = a Developer Product, with the same price. While a number is 0 nothing can be bought: a button shows the text robuxSoon.
+-- Only in Studio such a button gives the thing for free, to try it out. random: closed where random prizes must not be sold
+-- kind: pass = works for ever, rope = one of Config.Goods.rope (stays after a rebirth), money = a pack of money
 Config.Robux = {
-	{ kind = "pass", name = "x2 денег", note = "Навсегда", icon = "cash", price = 199, hit = true },
-	{ kind = "pass", name = "x2 улов", note = "Чаще редкие", icon = "clover", price = 249, hit = true },
-	{ kind = "rope", name = "Лавовый трос", price = 79 },
-	{ kind = "rope", name = "Звёздный трос", price = 149 },
-	{ kind = "rope", name = "Драконий ус", price = 399 },
-	{ kind = "money", money = 5000, price = 25 },
-	{ kind = "money", money = 50000, price = 49 },
-	{ kind = "money", money = 500000, price = 99 },
-	{ kind = "money", money = 5000000, price = 199 },
-	{ kind = "money", money = 50000000, price = 399 },
+	{ kind = "pass", pass = "PassMoney", name = "x2 денег", note = "Навсегда", icon = "cash", price = 199, hit = true, gamepass = 0 },
+	{ kind = "pass", pass = "PassLuck", name = "x2 улов", note = "Чаще редкие", icon = "clover", price = 249, hit = true, gamepass = 0, random = true },
+	{ kind = "rope", name = "Лавовый трос", price = 79, product = 0 },
+	{ kind = "rope", name = "Звёздный трос", price = 149, product = 0 },
+	{ kind = "rope", name = "Драконий ус", price = 399, product = 0 },
+	{ kind = "money", money = 5000, price = 25, product = 0 },
+	{ kind = "money", money = 50000, price = 49, product = 0 },
+	{ kind = "money", money = 500000, price = 99, product = 0 },
+	{ kind = "money", money = 5000000, price = 199, product = 0 },
+	{ kind = "money", money = 50000000, price = 399, product = 0 },
 }
 
 -- the wheel of fortune: one free spin in 24 hours, more spins for Robux (Config.Spins). chance is in percent, together 100; the
@@ -187,12 +249,11 @@ Config.Wheel = {
 Config.WheelWait = 24 * 60 * 60  -- seconds between two free spins
 Config.WheelTime = 5             -- so long the wheel turns; the prize is given after that
 
--- spins for Robux. product = the number of a developer product (Creator Dashboard, the page of the game, Monetization, Developer
--- Products) with the same price. While it is 0 the button only shows the text robuxSoon and nothing is charged
+-- spins for Robux, the same rules as for Config.Robux
 Config.Spins = {
-	{ spins = 1, price = 19, product = 0 },
-	{ spins = 5, price = 79, product = 0 },
-	{ spins = 15, price = 199, product = 0 },
+	{ kind = "spins", spins = 1, price = 19, product = 0, random = true },
+	{ kind = "spins", spins = 5, price = 79, product = 0, random = true },
+	{ kind = "spins", spins = 15, price = 199, product = 0, random = true },
 }
 
 -- rebirth: after the last world a player may start again. Every rebirth makes all earned money and strength bigger for ever:
@@ -420,7 +481,7 @@ Config.Text = {
 	dailyTake = "Забрать",
 	dailyTaken = "Получено",
 	dailyReady = "Награда готова! Забери её",
-	dailySum = "Награда: +$%s",
+	dailySum = "Награда: +$%s  ·  монет +%d",
 	dailyNow = "Забрать!",
 	dailyEnd = "Завтра ещё",
 	petsTitle = "Мои питомцы · %d из %d",
@@ -441,7 +502,7 @@ Config.Text = {
 	caughtHome = "Теперь он в твоём загоне",
 	worldDone = "МИР %d ПРОЙДЕН!",
 	worldNext = "Открыт мир %d: %s",
-	worldReward = "Награда: +$%s",
+	worldReward = "Награда: +$%s  ·  монет +%d",
 	worldTitle = "МИР %d",
 	allDoneTitle = "ВСЕ МИРЫ ПРОЙДЕНЫ!",
 	-- the wheel of fortune
@@ -586,9 +647,64 @@ Config.Text = {
 	bossWon = "БОСС ПОВЕРЖЕН!",
 	bossLost = "БОСС УШЁЛ",
 	bossPlace = "Место %d из %d  ·  вклад %d%%",
-	bossMoney = "Награда: +$%s",
+	bossMoney = "Награда: +$%s  ·  монет +%d",
 	bossPet = "И питомец: %s!",
 	bossAgain = "Следующий через 30 минут",
+	-- purchases
+	robuxTest = "Проверка в Studio: получено бесплатно",
+	robuxThanks = "Спасибо за покупку!",
+	robuxMine = "Есть",
+	robuxClosed = "В твоей стране эта покупка закрыта",
+	-- shining pets
+	shinyCaught = { "ЗОЛОТОЙ ПИТОМЕЦ!", "РАДУЖНЫЙ ПИТОМЕЦ!", "СНЕЖНЫЙ ПИТОМЕЦ!" },
+	shinyNews = "%s ловит питомца: %s!",
+	points = "+%d очков сезона",
+	-- the season
+	seasonButton = "Сезон",
+	seasonLevel = "Уровень %d из %d",
+	seasonNext = "%d / %d очков",
+	seasonFull = "Все уровни открыты!",
+	seasonHow = "Очки дают за пойманных питомцев, миры и боссов",
+	seasonEnds = "До конца: %s",
+	seasonOver = "Сезон закончился. Забери награды!",
+	seasonDays = "%d д %d ч",
+	seasonFree = "Бесплатно",
+	seasonGold = "Золотой пропуск",
+	seasonBuy = "Купить",
+	seasonAll = "ЗАБРАТЬ ВСЁ",
+	seasonNone = "Пока забирать нечего",
+	seasonUp = "Сезон: уровень %d! Забери награду",
+	seasonGot = "Получено: %s",
+	seasonGotMany = "Получено наград: %d",
+	seasonLocked = "Нужен уровень %d",
+	seasonNeedGold = "Нужен золотой пропуск",
+	seasonTaken = "Эта награда уже у тебя",
+	seasonNow = "Забрать!",
+	seasonAt = "Уровень %d",
+	seasonPass = "С пропуском",
+	topAll = "ЗА ВСЁ ВРЕМЯ",
+	-- coins
+	coinsButton = "Лавка монет",
+	coinsTitle = "Лавка монет",
+	coinsHint = "Монеты дают за миры, боссов, подарки и редких питомцев",
+	coins_low = "Не хватает монет",
+	coinsWord = "Монет: %s",
+	prizeCoins = "+%d монет",
+	prizeSpins = "Прокруты: %d",
+	prizeRush = "Золотой час: %d мин",
+	coinNotes = { boost = "Для тебя", spins = "Для колеса удачи", rush = "Блестящие чаще!\nДля всего сервера", pet = "Сразу в загон" },
+	rushNews = "%s включает золотой час! Блестящие в %d раз чаще",
+	rushHere = "ЗОЛОТОЙ ЧАС",
+	-- codes
+	codeButton = "Промокод",
+	codeTitle = "Промокод",
+	codeHint = "Введи код и нажми «Получить»",
+	codeEmpty = "Код",
+	codeTake = "ПОЛУЧИТЬ",
+	codeWrong = "Такого кода нет",
+	codeOld = "Этот код больше не работает",
+	codeUsed = "Ты уже вводил этот код",
+	codeGot = "Код принят! %s",
 }
 
 -- the level is only a nice number for the strength: every next one needs a quarter more. It changes nothing in the game.
@@ -661,6 +777,66 @@ function Config.wheelPrize(index, player)
 	return money(2000)
 end
 
+-- a pet of this rarity and shine for a player: always the same one, so that a window can show it before
+function Config.prizePet(rarity, shiny, world)
+	for _, pet in ipairs(Config.petsOfWorld[math.clamp(world or 1, 1, #Config.Quests)]) do
+		if pet.rarity == rarity then
+			return Config.variant(pet, shiny)
+		end
+	end
+	return nil
+end
+
+-- what a prize of the season, of a code or of the shop for coins is for this player now; the same fields as in Config.wheelPrize
+function Config.realPrize(p, player)
+	if p.kind == "money" then
+		return { kind = "money", amount = Config.worldMoney(p.money, player:GetAttribute("World") or 1) }
+	elseif p.kind == "strength" then
+		return { kind = "strength", amount = Config.Bars[Config.bestBar(player:GetAttribute("Bars")) or 1].gain * p.reps }
+	elseif p.kind == "pet" then
+		local pet = Config.prizePet(p.rarity, p.shiny, player:GetAttribute("World"))
+		return { kind = "pet", name = pet.name, rarity = pet.rarity }
+	end
+	return p
+end
+
+-- points of the season for a caught pet
+function Config.catchPoints(pet)
+	return Config.Season.points[pet.rarity] * (Config.Season.shiny[pet.shiny] or 1)
+end
+
+-- the finished level (0 to 20) for so many points, the points of the next level that are already there, and how many it needs (nil: all done)
+function Config.seasonLevel(points)
+	local S = Config.Season
+	for level = 1, #S.levels do
+		local need = S.first + S.more * (level - 1)
+		if points < need then
+			return level - 1, points, need
+		end
+		points = points - need
+	end
+	return #S.levels, 0, nil
+end
+
+-- seconds until the end of the season, nil: it has no end yet
+function Config.seasonLeft(now)
+	return Config.Season.ends and os.time(Config.Season.ends) - now or nil
+end
+
+-- the number of a purchase on the page of the game, 0 = not made yet
+function Config.offerId(offer)
+	return offer.gamepass or offer.product or 0
+end
+
+-- a purchase by its place: "Robux" or "Spins" and a number, "Season" = the golden pass
+Config.SeasonPass = { kind = "pass", pass = "SeasonGold", gamepass = Config.Season.gamepass, price = Config.Season.price }
+function Config.offer(list, index)
+	if list == "Season" then
+		return Config.SeasonPass
+	end
+	return (list == "Robux" or list == "Spins") and type(index) == "number" and Config[list][index] or nil
+end
+
 -- "$400", "+200 силы", "Редкий питомец"; format makes short numbers
 function Config.prizeText(prize, format)
 	local T = Config.Text
@@ -672,6 +848,12 @@ function Config.prizeText(prize, format)
 		return string.format(T.prizeMinutes, T.prizeBoost[prize.stat], prize.minutes)
 	elseif prize.kind == "pet" then
 		return prize.name or T.prizePetLong[prize.rarity]
+	elseif prize.kind == "coins" then
+		return string.format(T.prizeCoins, prize.coins)
+	elseif prize.kind == "spins" then
+		return string.format(T.prizeSpins, prize.spins)
+	elseif prize.kind == "rush" then
+		return string.format(T.prizeRush, prize.minutes)
 	end
 	return prize.name
 end
@@ -681,10 +863,10 @@ function Config.friends(player)
 	return 1 + Config.Friends.bonus * math.min(player:GetAttribute("Friends") or 0, Config.Friends.max)
 end
 
--- everything earned is so many times more: a bonus of the wheel, rebirths, and for "Money" friends on the server.
+-- everything earned is so many times more: a bonus of the wheel, rebirths, and for "Money" friends on the server and the pass "x2 денег".
 -- stat: "Money" or "Strength", now = workspace:GetServerTimeNow()
 function Config.boost(player, stat, now)
-	return ((player:GetAttribute("Boost" .. stat) or 0) > now and 2 or 1) * (1 + (player:GetAttribute("Rebirths") or 0)) * (stat == "Money" and Config.friends(player) or 1)
+	return ((player:GetAttribute("Boost" .. stat) or 0) > now and 2 or 1) * (1 + (player:GetAttribute("Rebirths") or 0)) * (stat == "Money" and Config.friends(player) * (player:GetAttribute("PassMoney") and 2 or 1) or 1)
 end
 
 -- names in the attributes Gear, Bars, DailyTaken, Album: "a|b|c"
@@ -716,7 +898,7 @@ Config.petsOfWorld = {}
 for i, data in ipairs(PetData) do
 	local rarity = Config.Rarity[data.rarity]
 	local pet = {
-		index = i, name = data.name, world = data.world, rarity = data.rarity, hover = data.hover == true,
+		index = i, name = data.name, kind = data.name, shiny = 0, world = data.world, rarity = data.rarity, hover = data.hover == true,
 		power = round(10 * 2.5 ^ (data.world - 1) * rarity.power),
 		gives = data.rarity == 3 and "Strength" or "Money",
 	}
@@ -727,6 +909,36 @@ for i, data in ipairs(PetData) do
 	Config.petByName[pet.name] = pet
 	Config.petsOfWorld[pet.world] = Config.petsOfWorld[pet.world] or {}
 	table.insert(Config.petsOfWorld[pet.world], pet)
+	for k, shine in ipairs(Config.Shiny) do                  -- the same pet, but its name, income and price are its own
+		local other = table.clone(pet)
+		other.name, other.shiny = shine.mark .. pet.name, k
+		other.income, other.price = pet.income * shine.income, pet.price * shine.income
+		Config.petByName[other.name] = other
+	end
+end
+
+-- shiny: 0 or nil = usual, 1 golden, 2 rainbow, 3 snow
+function Config.variant(pet, shiny)
+	local shine = shiny and Config.Shiny[shiny]
+	return shine and Config.petByName[shine.mark .. pet.kind] or Config.petByName[pet.kind]
+end
+
+function Config.petColor(pet)
+	return (Config.Shiny[pet.shiny] or Config.Rarity[pet.rarity]).color
+end
+
+-- "Редкий" or "Редкий, золотой"
+function Config.rarityText(pet)
+	local shine = Config.Shiny[pet.shiny]
+	return Config.Rarity[pet.rarity].name .. (shine and ", " .. shine.word or "")
+end
+
+-- which one goes first: the stronger, then the one that earns more
+function Config.better(a, b)
+	if a.power ~= b.power then
+		return a.power > b.power
+	end
+	return a.income > b.income
 end
 
 -- names of caught kinds are kept in the attribute Album: "|Щенок|Пчёлка|"
@@ -751,7 +963,7 @@ function Config.questCounts(world, pet)
 		return false
 	end
 	return quest.kind == "any" or quest.kind == "kinds" or quest.kind == "rarity" and pet.rarity >= quest.rarity
-		or quest.kind == "pet" and pet.name == quest.pet
+		or quest.kind == "pet" and pet.kind == quest.pet
 end
 
 function Config.questText(world)

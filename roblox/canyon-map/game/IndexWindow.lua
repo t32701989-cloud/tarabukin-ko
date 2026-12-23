@@ -64,6 +64,12 @@ function IndexWindow.create(gui)
 					info = string.format(T.petInfo, NumberFormat.short(pet.power)), props = { Name = "Pet" .. i, LayoutOrder = i },
 				})
 				tool:Destroy()
+				c.shiny = {}
+				for k, shine in ipairs(Config.Shiny) do            -- which shining ones of this kind the player has had
+					c.shiny[k] = ItemStyle.text(c.face, {
+						Name = "Shiny" .. k, Text = shine.mark, TextSize = 15, TextColor3 = shine.color, Position = UDim2.fromOffset(5, 3 + (k - 1) * 17), Size = UDim2.fromOffset(40, 18), ZIndex = 4, Visible = false,
+					}, 2.5)
+				end
 				c.pet, c.paint = pet, ItemStyle.cardPaint(Config.Rarity[pet.rarity].color)
 				cards[i] = c
 			end
@@ -72,6 +78,9 @@ function IndexWindow.create(gui)
 		for _, c in ipairs(cards) do
 			local caught = Config.inAlbum(album, c.pet.name)
 			c.check.Visible = caught
+			for k, star in ipairs(c.shiny) do
+				star.Visible = Config.inAlbum(player:GetAttribute("Shinies"), Config.variant(c.pet, k).name)
+			end
 			c.icon.ImageColor3 = caught and Color3.new(1, 1, 1) or Color3.fromRGB(30, 32, 44)
 			c.setPaint(c.paint, caught and 0 or -0.45)
 			c.name.TextColor3 = caught and Look.Colors.Text or Color3.fromRGB(176, 182, 200)
@@ -105,6 +114,7 @@ function IndexWindow.create(gui)
 		update()
 	end
 	player:GetAttributeChangedSignal("Album"):Connect(update)
+	player:GetAttributeChangedSignal("Shinies"):Connect(update)
 	Layout.bind(function(info)
 		local w = math.min(548, info.width / info.scale - 16)
 		local h = math.min(446, info.height / info.scale - 14)

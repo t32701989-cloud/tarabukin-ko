@@ -24,7 +24,24 @@ local function rootPart(name)
 	return root
 end
 
-local function fill(parent, root, index, moving, k)      -- k: so many times bigger
+-- colors of the shining pets (Config.Shiny): three steps from dark to light, the drawing of the pet stays visible
+local STEPS = {
+	{ Color3.fromRGB(226, 146, 12), Color3.fromRGB(255, 206, 40), Color3.fromRGB(255, 246, 170) },
+	{},                                                        -- every hue, see below
+	{ Color3.fromRGB(104, 176, 240), Color3.fromRGB(178, 228, 255), Color3.fromRGB(248, 254, 255) },
+}
+local function shine(color, shiny, y, z)
+	local light = color.R * 0.3 + color.G * 0.59 + color.B * 0.11
+	if light < 0.17 then                                      -- eyes, noses and claws stay dark
+		return color
+	elseif shiny == 2 then
+		return Color3.fromHSV((y * 0.17 + z * 0.1) % 1, light > 0.9 and 0.3 or 0.72, 0.72 + 0.28 * light)
+	end
+	local steps = STEPS[shiny]
+	return light < 0.55 and steps[1]:Lerp(steps[2], (light - 0.17) / 0.38) or steps[2]:Lerp(steps[3], (light - 0.55) / 0.45)
+end
+
+local function fill(parent, root, index, moving, k, shiny)      -- k: so many times bigger
 	local height = 0
 	local joints = {}
 	for i, j in ipairs(moving and PetData[index].parts.joints or {}) do
@@ -51,7 +68,8 @@ local function fill(parent, root, index, moving, k)      -- k: so many times big
 			part.Shape = Enum.PartType.Ball
 		end
 		part.Size = Vector3.new(r[2] * k, r[3] * k, r[4] * k)
-		part.Color = Color3.fromRGB(r[11], r[12], r[13])
+		local color = Color3.fromRGB(r[11], r[12], r[13])
+		part.Color = (shiny or 0) > 0 and shine(color, shiny, r[6], r[7]) or color
 		part.Material = MATERIAL[r[14]]
 		part.Transparency = r[14] == "G" and 0.25 or 0
 		part.CastShadow = math.max(r[2], r[3], r[4]) > 1.4
@@ -72,10 +90,36 @@ local function fill(parent, root, index, moving, k)      -- k: so many times big
 	return height
 end
 
+-- small stars around a shining pet
+local SPARK = { Color3.fromRGB(255, 236, 130), Color3.fromRGB(255, 190, 255), Color3.fromRGB(226, 250, 255) }
+local function sparkle(model, height, shiny)
+	if (shiny or 0) == 0 then
+		return
+	end
+	local cloud = rootPart("Sparkle")
+	cloud.Size = Vector3.new(height * 0.7, height, height * 0.9)
+	cloud.Massless = true
+	local offset = CFrame.new(0, height / 2, 0)
+	cloud.CFrame = model.PrimaryPart.CFrame * offset
+	local weld = Instance.new("Weld")
+	weld.Part0, weld.Part1, weld.C0 = model.PrimaryPart, cloud, offset
+	weld.Parent = cloud
+	local stars = Instance.new("ParticleEmitter")
+	stars.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	stars.Color = ColorSequence.new(SPARK[shiny])
+	stars.LightEmission = 0.8
+	stars.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.4, 0.11 * height), NumberSequenceKeypoint.new(1, 0) })
+	stars.Lifetime = NumberRange.new(0.7, 1.3)
+	stars.Speed = NumberRange.new(0.2, 0.8)
+	stars.Rate = shiny == 2 and 9 or 6
+	stars.Parent = cloud
+	cloud.Parent = model
+end
+
 local templates = {}
 
--- tall: height of a giant in studs, nil = the usual size
-function PetModel.build(index, tall)
+-- tall: height of a giant in studs, nil = the usual size; shiny: see Config.Shiny
+function PetModel.build(index, tall, shiny)
 	if tall then
 		local model = Instance.new("Model")
 		model.Name = PetData[index].name
@@ -88,10 +132,12 @@ function PetModel.build(index, tall)
 			top = math.max(top, r[6] + r[3] / 2)
 		end
 		model:SetAttribute("Size", tall / top)
-		model:SetAttribute("Height", fill(model, root, index, true, tall / top))
+		model:SetAttribute("Height", fill(model, root, index, true, tall / top, shiny))
+		sparkle(model, model:GetAttribute("Height"), shiny)
 		return model
 	end
-	local template = templates[index]
+	local key = index .. "/" .. (shiny or 0)
+	local template = templates[key]
 	if not template then
 		template = Instance.new("Model")
 		template.Name = PetData[index].name
@@ -99,8 +145,9 @@ function PetModel.build(index, tall)
 		root.Anchored = true
 		root.Parent = template
 		template.PrimaryPart = root
-		template:SetAttribute("Height", fill(template, root, index, true, 1))
-		templates[index] = template
+		template:SetAttribute("Height", fill(template, root, index, true, 1, shiny))
+		sparkle(template, template:GetAttribute("Height"), shiny)
+		templates[key] = template
 	end
 	return template:Clone()
 end
@@ -111,7 +158,7 @@ function PetModel.tool(pet)
 	tool.Name = pet.name
 	local handle = rootPart("Handle")
 	handle.Parent = tool
-	fill(tool, handle, pet.index, false, 1)
+	fill(tool, handle, pet.index, false, 1, pet.shiny)
 	tool.Grip = PetModel.GRIP
 	local color = Instance.new("Color3Value")
 	color.Name = "GuiColor"

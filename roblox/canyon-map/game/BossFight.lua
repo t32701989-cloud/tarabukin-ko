@@ -87,8 +87,11 @@ local function finish(won)
 		if pet and not Data.receivePet(player, pet) then         -- the pen is full
 			money, pet = money + pet.price, nil
 		end
+		local coins = won and math.max(1, math.floor(Config.Coins.boss * p.share + 0.5)) or 0
 		Data.add(player, "Money", money)
-		Play:FireClient(player, "bossPrize", { won = won, money = money, pet = pet and pet.index or nil, place = place, count = #list, share = math.floor(p.done / all * 100 + 0.5) })
+		Data.add(player, "Coins", coins)
+		Data.points(player, won and Config.Season.boss * p.share or 0)
+		Play:FireClient(player, "bossPrize", { won = won, money = money, coins = coins, pet = pet and pet.index or nil, place = place, count = #list, share = math.floor(p.done / all * 100 + 0.5) })
 	end
 end
 

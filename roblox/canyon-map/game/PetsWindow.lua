@@ -80,8 +80,8 @@ function PetsWindow.create(gui, on)
 			end
 		end
 		table.sort(list, function(a, b)                      -- the strongest first
-			if a.pet.power ~= b.pet.power then
-				return a.pet.power > b.pet.power
+			if a.pet.power ~= b.pet.power or a.pet.income ~= b.pet.income then
+				return Config.better(a.pet, b.pet)
 			end
 			return (a.object:GetAttribute("Slot") or 0) < (b.object:GetAttribute("Slot") or 0)
 		end)
@@ -101,6 +101,9 @@ function PetsWindow.create(gui, on)
 					props = { Name = "Pet" }, class = "TextButton",
 				})
 				tool:Destroy()
+				if pet.shiny > 0 then
+					c.name.TextColor3 = Config.petColor(pet)
+				end
 				c.near = ItemStyle.text(c.face, {
 					Name = "Near", Text = T.followMark, TextSize = 12, TextColor3 = Color3.fromRGB(140, 255, 60), Position = UDim2.fromOffset(5, 3), Size = UDim2.new(1, -30, 0, 16), ZIndex = 4, Visible = false,
 				}, 2.5)

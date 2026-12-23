@@ -57,7 +57,7 @@ function Rope.chest(owner)
 end
 
 local function rarityColors(pet)
-	return { Config.Rarity[pet.rarity].color, WHITE, Config.Rarity[pet.rarity].color }
+	return { Config.petColor(pet), WHITE, Config.petColor(pet) }
 end
 
 -- o: models = folder for everything drawn, lines = CanyonPlay.Lines, view(part) = the drawn pet of a part of the server

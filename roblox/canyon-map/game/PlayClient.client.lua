@@ -87,17 +87,17 @@ local function tag(model, pet, text, height)
 		make("UIStroke", { Color = Look.Item.Outline, Thickness = 2 }, label)
 		return label
 	end
-	line("PetName", pet.name, Config.Rarity[pet.rarity].color, 0, 0.46)
+	line("PetName", pet.name, Config.petColor(pet), 0, 0.46)
 	line("Info", text, Color3.new(1, 1, 1), 0.46, 0.36)
 	return board
 end
 
 -- a drawn pet; PetMoves moves it. most: a taller one is made so small
 local function newView(pet, cf, text, most)
-	local model = PetModel.build(pet.index)
+	local model = PetModel.build(pet.index, nil, pet.shiny)
 	if most and (model:GetAttribute("Height") or 0) > most then
 		model:Destroy()
-		model = PetModel.build(pet.index, most)
+		model = PetModel.build(pet.index, most, pet.shiny)
 	end
 	local view = PetMoves.new(model, pet, cf)
 	view.height, view.size = model:GetAttribute("Height") or 4, model:GetAttribute("Size")
@@ -108,7 +108,7 @@ local function newView(pet, cf, text, most)
 end
 
 local function rarityColors(pet)
-	return { Config.Rarity[pet.rarity].color, Color3.new(1, 1, 1), Config.Rarity[pet.rarity].color }
+	return { Config.petColor(pet), Color3.new(1, 1, 1), Config.petColor(pet) }
 end
 
 -- "!" over a pet that has bitten
@@ -167,6 +167,11 @@ local function drawWild(eye, focus, now, dt)
 			view.model:Destroy()
 			wildViews[part], view = nil, nil
 		end
+		if view and view.pet.shiny ~= (part:GetAttribute("Shiny") or 0) then       -- a golden hour has turned it golden
+			Fx.burst(view.position + Vector3.new(0, 2, 0), { Config.Shiny[1].color, Color3.new(1, 1, 1) }, 14, 13)
+			view.model:Destroy()
+			wildViews[part], view = nil, nil
+		end
 		local d = (part.Position - eye).Magnitude
 		if focus then
 			d = math.min(d, (part.Position - focus).Magnitude + 60)
@@ -175,6 +180,7 @@ local function drawWild(eye, focus, now, dt)
 			new = new + 1
 			local pet = Config.Pets[part:GetAttribute("Pet")]
 			if pet then
+				pet = Config.variant(pet, part:GetAttribute("Shiny"))
 				view = newView(pet, part.CFrame, string.format(T.petInfo, short(pet.power)))
 				wildViews[part] = view
 				if now - startedAt > 3 and now - (fresh[part] or 0) < 1 then
@@ -569,6 +575,17 @@ local petsWindow = require(Shop:WaitForChild("PetsWindow")).create(windowsGui, {
 	end,
 })
 local dailyWindow, wheelWindow = nil, nil
+local coinWindow = require(Shop:WaitForChild("CoinWindow")).create(windowsGui, function()
+	Sfx.play("buy")
+end)
+local codeWindow = require(Shop:WaitForChild("CodeWindow")).create(windowsGui, function()
+	Sfx.play("rare")
+	local me = chest(player)
+	if me then
+		Fx.confetti(me, 30, 9)
+	end
+end)
+local seasonWindow = nil
 local robuxWindow = require(Shop:WaitForChild("RobuxWindow")).create(windowsGui)
 local side = require(Shop:WaitForChild("SideButtons")).start(hudGui, {
 	shop = function() Play:FireServer("shop") end,
@@ -577,6 +594,17 @@ local side = require(Shop:WaitForChild("SideButtons")).start(hudGui, {
 	daily = function() dailyWindow.toggle() end,
 	robux = robuxWindow.toggle,
 	wheel = function() wheelWindow.toggle() end,
+	season = function() seasonWindow.toggle() end,
+})
+seasonWindow = require(Shop:WaitForChild("SeasonWindow")).create(windowsGui, {
+	ready = side.setSeason, coins = coinWindow.open, code = codeWindow.open,
+	level = function(level)
+		Sfx.play("level")
+		task.delay(show.busy() and 2.5 or 0, function() Kit.toast(string.format(T.seasonUp, level)) end)      -- after the picture of the caught pet
+	end,
+	taken = function()
+		Sfx.play("money")
+	end,
 })
 wheelWindow = require(Shop:WaitForChild("WheelWindow")).create(windowsGui, {
 	button = side.setWheel,
@@ -595,7 +623,7 @@ dailyWindow = require(Shop:WaitForChild("DailyWindow")).create(windowsGui, {
 	ready = function() Kit.toast(T.dailyReady) end,
 	taken = function(info)
 		Sfx.play("money")
-		Kit.toast(string.format(T.dailySum, short(info.money or 0)))
+		Kit.toast(string.format(T.dailySum, short(info.money or 0), Config.Coins.daily))
 	end,
 })
 local StatsPanel = require(Gui:WaitForChild("Components"):WaitForChild("StatsPanel"))
@@ -618,7 +646,7 @@ local function showRope()                                 -- the rope adds its p
 		shownBoost = boost
 		StatsPanel.setExtra("Money", boost)
 	end
-	side.setBoost(boost)
+	side.setBoost(boost or player:GetAttribute("PassMoney") and T.boost)
 end
 task.spawn(function()
 	while true do
@@ -641,8 +669,8 @@ end
 player:GetAttributeChangedSignal("Rope"):Connect(showRope)
 player:GetAttributeChangedSignal("Money"):Connect(showAlert)
 player:GetAttributeChangedSignal("Gear"):Connect(showAlert)
-for _, stat in ipairs({ "Money", "Strength" }) do
-	player:GetAttributeChangedSignal("Boost" .. stat):Connect(showRope)
+for _, name in ipairs({ "BoostMoney", "BoostStrength", "PassMoney" }) do
+	player:GetAttributeChangedSignal(name):Connect(showRope)
 end
 showAlert()
 player:GetAttributeChangedSignal("Training"):Connect(function()
@@ -847,11 +875,14 @@ end)
 
 -- big moments on the screen
 local events = {
-	caught = function(index)
-		local pet = Config.Pets[index]
-		Sfx.play(pet.rarity == 4 and "legend" or pet.rarity > 1 and "rare" or "caught")
-		show.caught(pet, not kinds[pet.name])
-		kinds[pet.name] = true
+	caught = function(index, shiny)
+		local pet = Config.variant(Config.Pets[index], shiny)
+		Sfx.play((pet.rarity == 4 or pet.shiny > 0) and "legend" or pet.rarity > 1 and "rare" or "caught")
+		show.caught(pet, not kinds[pet.kind])
+		kinds[pet.kind] = true
+		if pet.shiny > 0 then
+			company.party(player)
+		end
 	end,
 	finished = function(world)
 		local reward = Config.Quests[world].reward
@@ -870,6 +901,19 @@ local events = {
 		end
 	end,
 }
+function events.paid()                                    -- something is bought for Robux
+	Sfx.play("buy")
+	Kit.toast(T.robuxThanks)
+end
+function events.shiny(name, index, shiny)                 -- somebody has caught a rainbow pet
+	if name ~= player.DisplayName then
+		Kit.toast(string.format(T.shinyNews, name, Config.variant(Config.Pets[index], shiny).name))
+	end
+end
+function events.rush(name, times)
+	Sfx.play("rare")
+	Kit.toast(string.format(T.rushNews, name, times))
+end
 function events.friend(name)
 	Kit.toast(string.format(T.friendCame, name, Config.Friends.bonus * 100))
 	Sfx.play("bell")

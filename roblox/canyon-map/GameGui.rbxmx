@@ -148,6 +148,7 @@ local ItemPictures = require(script.Parent.ItemPictures)
 local Icons = {}
 
 local WHITE = Color3.fromRGB(245, 247, 252)
+local ICE = Color3.fromRGB(206, 244, 255)
 local INK = Color3.fromRGB(20, 20, 24)
 local STEEL = Color3.fromRGB(214, 224, 240)
 local STEEL_D = Color3.fromRGB(158, 172, 200)
@@ -342,6 +343,13 @@ local SHAPES = {
 		{ 12, 12.6, 15.4, 15.4, r = 2, c = GOLD_D }, { 12, 12.6, 15.4, 15.4, r = 2, rot = 45, c = GOLD_D },
 		{ 12, 11.8, 13.6, 13.6, r = 1.6, c = GOLD }, { 12, 11.8, 13.6, 13.6, r = 1.6, rot = 45, c = GOLD },
 		{ 12, 13.6, 2.9, 8, r = 0.6, c = WHITE }, { 10.2, 9.7, 2.9, 6.2, r = 0.6, rot = 45, c = WHITE }, { 13.8, 9.7, 2.9, 6.2, r = 0.6, rot = -45, c = WHITE },
+	},
+	snow = {                                                     -- the season: a snowflake
+		{ 12, 12, 3, 21, r = 1.4, c = ICE }, { 12, 12, 3, 21, r = 1.4, rot = 60, c = ICE }, { 12, 12, 3, 21, r = 1.4, rot = 120, c = ICE },
+		{ 10.1, 4.9, 2.3, 5.4, r = 1.1, rot = -45, c = ICE }, { 13.9, 4.9, 2.3, 5.4, r = 1.1, rot = 45, c = ICE }, { 10.1, 19.1, 2.3, 5.4, r = 1.1, rot = 45, c = ICE }, { 13.9, 19.1, 2.3, 5.4, r = 1.1, rot = -45, c = ICE },
+		{ 17.2, 6.8, 2.3, 5.4, r = 1.1, rot = 15, c = ICE }, { 19.1, 10.1, 2.3, 5.4, r = 1.1, rot = 105, c = ICE }, { 4.9, 13.9, 2.3, 5.4, r = 1.1, rot = 105, c = ICE }, { 6.8, 17.2, 2.3, 5.4, r = 1.1, rot = 15, c = ICE },
+		{ 19.1, 13.9, 2.3, 5.4, r = 1.1, rot = 75, c = ICE }, { 17.2, 17.2, 2.3, 5.4, r = 1.1, rot = -15, c = ICE }, { 6.8, 6.8, 2.3, 5.4, r = 1.1, rot = -15, c = ICE }, { 4.9, 10.1, 2.3, 5.4, r = 1.1, rot = 75, c = ICE },
+		{ 12, 12, 5, 5, r = 0.8, rot = 30 },
 	},
 	fence = {                                                    -- a white fence
 		{ 12, 9.6, 22, 3, r = 0.8, c = STEEL_D }, { 12, 17, 22, 3, r = 0.8, c = STEEL_D },

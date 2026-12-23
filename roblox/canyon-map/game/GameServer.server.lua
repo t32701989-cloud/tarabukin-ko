@@ -122,8 +122,26 @@ local function setState(w, state)
 	end
 end
 
+-- a few pets shine: golden and rainbow ones, more of them during a golden hour (the shop for coins)
+local function polish(pet)
+	local times = 1
+	if (stage:GetAttribute("RushUntil") or 0) > workspace:GetServerTimeNow() then
+		for _, item in ipairs(Config.CoinShop) do
+			times = item.kind == "rush" and item.times or times
+		end
+	end
+	local n = random:NextNumber()
+	for k = #Config.Shiny, 1, -1 do
+		n = n - Config.Shiny[k].chance * times
+		if n < 0 then
+			return Config.variant(pet, k)
+		end
+	end
+	return pet
+end
+
 local function addWild(world, glade)
-	local pet = roll(world.id, glade)
+	local pet = polish(roll(world.id, glade))
 	local position = spotIn(world, glade)
 	local part = invisible(pet.name, position)
 	local w = {
@@ -131,6 +149,7 @@ local function addWild(world, glade)
 		dieAt = os.clock() + between(Config.PetLife), line = nil,
 	}
 	part:SetAttribute("Pet", pet.index)
+	part:SetAttribute("Shiny", pet.shiny)
 	setState(w, "roam")
 	part.Parent = wildFolder
 	table.insert(wild, w)
@@ -145,6 +164,18 @@ local function removeWild(w, again)
 		task.delay(again, addWild, w.world, w.glade)
 	end
 end
+
+-- a golden hour begins: in every world one pet turns golden at once
+stage:GetAttributeChangedSignal("RushUntil"):Connect(function()
+	local done = {}
+	for _, w in ipairs(wild) do
+		if not done[w.world.id] and w.state == "roam" and not w.line and w.pet.shiny == 0 then
+			done[w.world.id] = true
+			w.pet = Config.variant(w.pet, 1)
+			w.part:SetAttribute("Shiny", 1)
+		end
+	end
+end)
 
 -- moves a pet; true when it has come
 local function walk(w, goal, speed, near)
@@ -347,7 +378,10 @@ local function stepReel(line, now)
 		w.line = nil
 		if Data.get(player) and Data.addPet(player, pet) then
 			removeWild(w, between({ 4, 8 }))
-			Play:FireClient(player, "caught", pet.index)
+			Play:FireClient(player, "caught", pet.index, pet.shiny)
+			if pet.shiny == 2 then                              -- everybody hears about a rainbow one
+				Play:FireAllClients("shiny", player.DisplayName, pet.index, pet.shiny)
+			end
 			local finished = Data.caught(player, pet)
 			if finished then
 				Play:FireClient(player, "finished", finished)
@@ -409,6 +443,7 @@ function wishes.cast(player, state, root, id, quality)
 	local glade, along = Aim.landing(quality)
 	local position = centerOf(world, glade) + Vector3.new(root.Position.X / Config.Edge.half * 12, 0, along)
 	local now, flight = os.clock(), Aim.flight(world.id)
+	local luck = Aim.luck(quality) * (player:GetAttribute("PassLuck") and 2 or 1)
 	local part = invisible("Line", position)
 	part:SetAttribute("Owner", player.UserId)
 	part:SetAttribute("Rope", rope.name)
@@ -417,7 +452,7 @@ function wishes.cast(player, state, root, id, quality)
 	part:SetAttribute("Glade", glade)
 	part:SetAttribute("Flight", flight)
 	part:SetAttribute("Guests", 0)
-	part:SetAttribute("Luck", Aim.luck(quality))
+	part:SetAttribute("Luck", luck)
 	part:SetAttribute("Quality", quality)
 	part:SetAttribute("State", "wait")
 	part.Parent = lineFolder
@@ -427,7 +462,7 @@ function wishes.cast(player, state, root, id, quality)
 	root.Anchored = true
 	lines[player] = {
 		player = player, root = root, rope = rope, bait = bait, world = world, position = position, part = part, state = "wait", guests = {}, count = 0,
-		taps = 0, landAt = now + flight, endAt = now + flight + CATCH.waitBite, luck = Aim.luck(quality), reach = bait.power * (1 + Config.Aim.reach * quality),
+		taps = 0, landAt = now + flight, endAt = now + flight + CATCH.waitBite, luck = luck, reach = bait.power * (1 + Config.Aim.reach * quality),
 	}
 end
 

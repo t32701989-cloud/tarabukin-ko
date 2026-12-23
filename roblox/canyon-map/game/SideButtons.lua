@@ -1,4 +1,4 @@
--- SideButtons: the big buttons on the left (shop, index of pets, shop for Robux), the plate "x2" over the numbers and the square buttons on the right: daily rewards and own pets, the wheel of
+-- SideButtons: the big buttons on the left (shop, index of pets, shop for Robux, season), the plate "x2" over the numbers and the square buttons on the right: daily rewards and own pets, the wheel of
 -- fortune.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11,6 +11,7 @@ local Layout = require(Gui:WaitForChild("Controllers"):WaitForChild("Layout"))
 local SettingsStore = require(Gui.Controllers:WaitForChild("SettingsStore"))
 
 local T, P = Config.Text, Look.Paint
+local SEASON = require(script.Parent:WaitForChild("SeasonWindow")).PAINT
 local SideButtons = {}
 
 -- sizes for a 1920 x 1080 screen, see Layout.hud
@@ -49,9 +50,9 @@ local function mark(holder)
 	return alert
 end
 
--- on: shop(), index(), pets(), daily(), robux(), wheel()
+-- on: shop(), index(), pets(), daily(), robux(), season(), wheel()
 function SideButtons.start(gui, on)
-	local left = Kit.make("Frame", { Name = "Side", BackgroundTransparency = 1, Size = UDim2.fromOffset(WIDTH, STEP * 2 + HEIGHT) }, gui)
+	local left = Kit.make("Frame", { Name = "Side", BackgroundTransparency = 1, Size = UDim2.fromOffset(WIDTH, STEP * 3 + HEIGHT) }, gui)
 	local leftScale = Kit.make("UIScale", {}, left)
 	local function big(name, text, icon, paint, y, onClick)
 		local b = Kit.button(left, {
@@ -64,6 +65,9 @@ function SideButtons.start(gui, on)
 	local shop = big("Shop", T.shopButton, "cart", P.Green, 0, on.shop)
 	big("Index", T.indexButton, "book", P.Blue, STEP, on.index)
 	local robux = big("Robux", T.robuxButton, "robux", P.Yellow, STEP * 2, on.robux)
+
+	local season = big("Season", T.seasonButton, "snow", SEASON, STEP * 3, on.season)
+	local seasonAlert = mark(season.holder)                  -- a prize waits
 
 	-- "x2 money" is switched off until it is bought; touch screens have no place for it, there it is only in the window
 	local boost = Kit.make("TextButton", { Name = "Boost", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(300, 48) }, gui)
@@ -91,12 +95,19 @@ function SideButtons.start(gui, on)
 		onClick = on.daily,
 	})
 	cross(daily.face)
-	-- a touch screen has no place for a third button on the left: the thumbstick is there. A square one stands over the gift
+	-- a touch screen has no place for more buttons on the left: the thumbstick is there. Square ones stand over the gift
 	local robuxSmall = Kit.button(right, {
 		name = "Robux", icon = "robux", iconSize = 60, iconInk = 4, paint = P.Yellow, ink = 4, edge = 4, radius = 7, holder = { Position = UDim2.fromOffset(0, -SQUARE - 10), Size = UDim2.fromOffset(SQUARE, SQUARE) },
 		onClick = on.robux,
 	})
 	cross(robuxSmall.face)
+	local seasonSmall = Kit.button(right, {
+		name = "Season", icon = "snow", iconSize = 62, iconInk = 4, paint = SEASON, ink = 4, edge = 4, radius = 7, holder = { Position = UDim2.fromOffset(-SQUARE - 18, -SQUARE - 10), Size = UDim2.fromOffset(SQUARE, SQUARE) },
+		onClick = on.season,
+	})
+	cross(seasonSmall.face)
+	local seasonSmallAlert = mark(seasonSmall.holder)
+	seasonSmallAlert.Position = UDim2.fromOffset(4, 4)
 	-- the wheel of fortune: over the gift, on a touch screen on its left side
 	local wheel = Kit.button(right, {
 		name = "Wheel", icon = "wheel", iconSize = 68, iconInk = 4, paint = P.Blue, ink = 4, edge = 4, radius = 7, holder = { Size = UDim2.fromOffset(SQUARE, SQUARE) },
@@ -135,8 +146,9 @@ function SideButtons.start(gui, on)
 		boost.Position = UDim2.new(0, math.floor(16 * info.hud), 1, -math.floor(166 * info.hud))
 		small, phone = info.touch, info.phone
 		showWheel()
-		left.Size = UDim2.fromOffset(WIDTH, (small and STEP or STEP * 2) + HEIGHT)
+		left.Size = UDim2.fromOffset(WIDTH, (small and STEP or STEP * 3) + HEIGHT)
 		robux.holder.Visible, robuxSmall.holder.Visible = not small, small
+		season.holder.Visible, seasonSmall.holder.Visible = not small, small
 		local wheelAt = small and Vector2.new(-SQUARE - 18, 0) or Vector2.new(0, -SQUARE - LINE)
 		wheel.holder.AnchorPoint = Vector2.new(0.5, 0.5)          -- grows out of its middle
 		wheel.holder.Position = UDim2.fromOffset(wheelAt.X + SQUARE / 2, wheelAt.Y + SQUARE / 2)
@@ -157,6 +169,9 @@ function SideButtons.start(gui, on)
 	return {
 		setAlert = function(shown)
 			alert.Visible = shown
+		end,
+		setSeason = function(shown)
+			seasonAlert.Visible, seasonSmallAlert.Visible = shown, shown
 		end,
 		setPets = function(shown)
 			petsAlert.Visible = shown

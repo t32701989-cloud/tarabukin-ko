@@ -496,7 +496,7 @@ local PLACES = { RopeShop = Vector3.new(74, 4, -62), BaitShop = Vector3.new(120,
 local Shop, Config, Data
 local function shopStart(w, h, touch, money, tools, z)
 	Shop = M.create("Folder", "Shop", ReplicatedStorage)
-	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow", "WheelWindow", "Music", "Tutorial", "Sfx", "Company", "Boss", "Decor", "DecorWindow", "RebirthWindow", "AwayWindow", "TradeWindow" }) do module(Shop, name, SOURCES["shop/" .. name]) end
+	for _, name in ipairs({ "Config", "PetData", "PetParts1", "PetParts2", "PetParts3", "PetModel", "PlayHud", "ShopWindow", "IndexWindow", "PetsWindow", "SideButtons", "ZoneView", "Fx", "Show", "PetMoves", "PullUp", "Tug", "Aim", "Rope", "Sprint", "DailyWindow", "RobuxWindow", "WheelWindow", "Music", "Tutorial", "Sfx", "Company", "Boss", "Decor", "DecorWindow", "RebirthWindow", "AwayWindow", "TradeWindow", "Prizes", "Buy", "SeasonWindow", "CoinWindow", "CodeWindow" }) do module(Shop, name, SOURCES["shop/" .. name]) end
 	Config = require(Shop.Config)
 	if TWEAK then TWEAK() end
 	local items = M.create("Folder", "Items", Shop)
@@ -544,7 +544,7 @@ local function shopStart(w, h, touch, money, tools, z)
 	end
 	local ServerScriptService = game:GetService("ServerScriptService")
 	Data = nil
-	for _, name in ipairs({ "PlayerData", "Trade", "BossFight" }) do SOURCE_OF[M.create("ModuleScript", name, ServerScriptService)] = SOURCES["shop/" .. name] end
+	for _, name in ipairs({ "PlayerData", "Trade", "BossFight", "Purchases", "TopBoard", "Codes" }) do SOURCE_OF[M.create("ModuleScript", name, ServerScriptService)] = SOURCES["shop/" .. name] end
 	task.spawn(SOURCES["shop/ShopServer"], nil)
 	task.spawn(SOURCES["shop/GameServer"], nil)
 	local camera = M.create("Camera", "Camera", workspace)
@@ -623,7 +623,7 @@ function SCENARIO.shop()
 	eq(cardText(5), "Купить", "buttons follow the money")
 	M.click(shopCards()[5].Face.Act.Button) M.step(0.4)
 	M.step(3)
-	ok(string.find(text(boards.Money.Rows.List.Label), "1.  Игрок  10.3K", 1, true), "leader board: " .. text(boards.Money.Rows.List.Label))
+	ok(string.find(text(boards.Money.Rows.List.Label), "ЗА ВСЁ ВРЕМЯ\n1.  Игрок  35.3K", 1, true), "leader board: " .. text(boards.Money.Rows.List.Label))
 	-- double click: one purchase
 	M.player:SetAttribute("Money", 7500)
 	local b = shopCards()[4].Face.Act.Button
@@ -1212,7 +1212,7 @@ function SCENARIO.play_quest()
 	for i = 1, 5 do eq(Data.caught(M.player, Config.Pets[1]), nil, "not yet") M.step(0.2) eq(board(2), "Поймай питомцев: 6  ·  " .. i .. " из 6", "the board follows") end
 	eq(album.Pet1.InHands.Visible, true, "caught: marked") eq(album.Pet2.InHands.Visible, false, "the other is not")
 	eq(Data.caught(M.player, Config.Pets[2]), 1, "world 1 is finished") Shop.Play:FireClient(M.player, "finished", 1) M.step(0.9)
-	eq(text(big("WorldDone").Title), "МИР 1 ПРОЙДЕН!", "the banner") eq(text(big("WorldDone").Line1), "Открыт мир 2: Ягодная роща", "what is next") eq(text(big("WorldDone").Line2), "Награда: +$200", "reward on the banner") ok(big("Paper").Visible, "confetti")
+	eq(text(big("WorldDone").Title), "МИР 1 ПРОЙДЕН!", "the banner") eq(text(big("WorldDone").Line1), "Открыт мир 2: Ягодная роща", "what is next") eq(text(big("WorldDone").Line2), "Награда: +$200  ·  монет +20", "reward on the banner") ok(big("Paper").Visible, "confetti")
 	shot("pc_play_worlddone", "Мир пройден") M.step(0.9)
 	eq(M.player:GetAttribute("World"), 2, "world 2 is open") eq(money() - before, Config.Quests[1].reward, "reward") eq(M.player:GetAttribute("Quest"), 0, "a new quest")
 	eq(closed(2), false, "the barrier is open") eq(field(2).Light.Curtain.Transparency, 1, "and not seen") eq(field(2).Board.Quest.Text.Enabled, false, "text too") eq(closed(3), true, "the next one is closed")
@@ -1321,7 +1321,7 @@ function SCENARIO.daily()
 	M.click(button.Button) M.step(0.4) eq(rewardText(1), "Забрать", "button")
 	M.click(reward(1).Take.Button) M.click(reward(1).Take.Button) M.step(0.5)
 	eq(money(), 100, "taken once") eq(rewardText(1), "Получено", "marked") eq(reward(1).InHands.Visible, true, "check") eq(M.player:GetAttribute("DailyTaken"), "1", "for the clients")
-	eq(toast(), "Награда: +$100", "the message") eq(win("Daily").Visible, true, "the window stays") M.step(0.1) shot("pc_daily_prize", "Награда получена")
+	eq(toast(), "Награда: +$100  ·  монет +2", "the message") eq(win("Daily").Visible, true, "the window stays") M.step(0.1) shot("pc_daily_prize", "Награда получена")
 	eq(ask("daily", 1), false, "not twice")
 	for _, bad in ipairs({ 0, 11, 1.5, "1", {}, 0 / 0, -1 }) do eq(ask("daily", bad), false, "bad number") end eq(ask("daily", nil), false, "nothing")
 	-- later everything can be taken in any order
@@ -1824,6 +1824,157 @@ function SCENARIO.new_phone_small() newTour("phone_small", 640, 360) end
 function SCENARIO.new_phone() newTour("phone", 844, 390) end
 function SCENARIO.new_upright() newTour("phone_upright", 390, 844) end
 function SCENARIO.new_tablet() newTour("tablet", 1024, 768) end
+
+-- ---------------------------------------------------------------- shining pets, the season, coins, purchases, the world top, codes
+local function att(name) return M.player:GetAttribute(name) end
+local function seasonBody() return win("Season").Panel.Body end
+local function openSeason() local b = M.touch and hud().Right.Season or hud().Side.Season if not win("Season").Visible then M.click(b.Button) M.step(0.4) end return seasonBody() end
+local function level(n) return seasonBody().List["Level" .. n] end
+local function toLevel(n) local sum = 0 for i = 1, n do sum += Config.Season.first + Config.Season.more * (i - 1) end Data.points(M.player, sum - (att("SeasonPoints") or 0)) M.step(0.3) end
+local function slowAsk(...) M.step(1.6) return ask(...) end
+local function shiny(p, i, k) Data.receivePet(p, Config.variant(Config.Pets[i], k)) end
+
+function SCENARIO.plus_shiny()
+	shopStart(1280, 720, false, 0, {}, -6)
+	-- the list of kinds
+	for _, pet in ipairs(Config.Pets) do for k, s in ipairs(Config.Shiny) do local v = Config.variant(pet, k) ok(v.kind == pet.name and v.index == pet.index and v.shiny == k and v.power == pet.power and v.income == pet.income * s.income, "variant " .. v.name) eq(Config.variant(v, 0), pet, "and back") end end
+	for w = 1, 15 do for r = 2, 4 do ok(Config.prizePet(r, 1, w) ~= nil and Config.prizePet(r, 1, w).world == w, "prize pet " .. w .. "/" .. r) end end
+	Data.receivePet(M.player, Config.Pets[1]) shiny(M.player, 1, 1) shiny(M.player, 1, 2) shiny(M.player, 1, 3) M.step(1.5)
+	local base = Config.Pets[1]
+	eq(#M.player.Pets:GetChildren(), 4, "four") eq(att("Album"), "|" .. base.name .. "|", "one kind") ok(Config.inAlbum(att("Shinies"), "★ " .. base.name) and Config.inAlbum(att("Shinies"), "★★ " .. base.name) and Config.inAlbum(att("Shinies"), "❄ " .. base.name) and not Config.inAlbum(att("Shinies"), base.name), "the list of shining ones " .. att("Shinies"))
+	-- the best one runs beside the player: the rainbow one
+	local follow for _, o in ipairs(M.player.Pets:GetChildren()) do if o:GetAttribute("Slot") == att("Follow") then follow = o.Name end end eq(follow, "★★ " .. base.name, "follows")
+	local body = openPets() shot("pc_plus_pets", "Блестящие питомцы в загоне") local first for _, c in ipairs(body.Grid:GetChildren()) do if c.Name == "Pet" and c.LayoutOrder == 1 then first = c end end eq(text(first.Face.ItemName), "★★ " .. base.name, "the best is first") M.click(win("Pets").Panel.Header.Close.Button) M.step(0.4)
+	M.click(hud().Side.Index.Button) M.step(0.4) local card = win("Index").Panel.Body.Grid.Pet1.Face eq(card.Shiny1.Visible and card.Shiny2.Visible and card.Shiny3.Visible, true, "marks") eq(win("Index").Panel.Body.Grid.Pet2.Face.Shiny1.Visible, false, "not for others") shot("pc_plus_index", "Значки блестящих") M.click(win("Index").Panel.Header.Close.Button) M.step(0.4)
+	-- the income is that of the variant
+	local gives = base.gives local before = Data.stat(M.player, gives) M.step(3) local got = Data.stat(M.player, gives) - before ok(got >= base.income * 29 * 2 - 0.01, "income of " .. got)
+	-- caught in the canyon: a golden one of the wanted kind counts for the quest
+	local coins, points, quest = att("Coins"), att("SeasonPoints"), att("Quest") or 0
+	Config.Shiny[1].chance = 1 M.step(75) local golden = 0 for _, part in ipairs(wildParts()) do golden += part:GetAttribute("Shiny") == 1 and 1 or 0 end ok(golden > 5, "golden ones in the canyon " .. golden) Config.Shiny[1].chance = 0.02
+	local drawn = 0 for _, m in ipairs(workspace.PlayModels:GetChildren()) do drawn += m:FindFirstChild("Sparkle") and 1 or 0 end ok(drawn >= 1, "sparkles " .. drawn)
+	Data.caught(M.player, Config.variant(base, 1)) M.step(0.2) eq(att("Coins") - coins, Config.Coins.shiny, "coins for a shining one") eq(att("SeasonPoints") - points, 30, "three times more points")
+	Data.caught(M.player, Config.variant(Config.petsOfWorld[1][8], 2)) M.step(0.2) eq(att("SeasonPoints") - points, 30 + Config.catchPoints(Config.variant(Config.petsOfWorld[1][8], 2)), "rainbow")
+	for i, pet in ipairs({ Config.variant(base, 1), Config.variant(Config.Pets[8], 2), Config.variant(Config.Pets[5], 3) }) do
+		Shop.Play:FireClient(M.player, "caught", pet.index, pet.shiny) M.step(0.9) eq(text(big("Caught").Title), Config.Text.shinyCaught[i], "title " .. i) eq(text(big("Caught").PetName), pet.name, "name") shot("pc_plus_caught" .. i, "Пойман блестящий питомец") M.step(3.4)
+	end
+	Shop.Play:FireClient(M.player, "shiny", "Аня", 8, 2) M.step(0.4) eq(toast(), "Аня ловит питомца: ★★ " .. Config.Pets[8].name .. "!", "news")
+	-- sold for its own price, saved
+	go("SellPets") local m, object = money(), M.player.Pets:FindFirstChild("★ " .. base.name) local done, price = ask("sellPet", object) eq(done, true, "sold") eq(price, base.price * 5, "price")
+	M.leave() M.step(1) ok(Config.has(table.concat(M.shopSaved.pets, "|"), "★★ " .. base.name), "saved") M.join() M.step(1) eq(#M.player.Pets:GetChildren(), 3, "they are back") ok(Config.inAlbum(att("Shinies"), "❄ " .. base.name), "and the list")
+	Config.Shiny[1].chance, Config.Shiny[2].chance = 0.02, 0.003
+end
+-- one is caught with a rope: the server gives the shining one
+function SCENARIO.plus_catch()
+	TWEAK = function() Config.Shiny[1].chance, Config.Shiny[2].chance = 0, 1 end
+	shopStart(1280, 720, false, 0, {}, -6) TWEAK = nil M.player:SetAttribute("Strength", 1e7) local anna = other("Аня", 2) takeRope()
+	local tries = 0 while #M.player.Pets:GetChildren() == 0 and tries < 12 do
+		tries += 1 local l, i = untilHooked(1), 0
+		while l and l.Parent and l:GetAttribute("State") == "reel" and i < 900 do i += 1 if (l:GetAttribute("Tension") or 0) < ((l:GetAttribute("Low") or 0) + (l:GetAttribute("High") or 1)) / 2 then Shop.Play:FireServer("tap") end M.step(0.05) end M.step(0.6)
+	end
+	local pet = M.player.Pets:GetChildren()[1] ok(pet ~= nil, "caught after " .. tries) if pet then eq(string.sub(pet.Name, 1, #"★★ "), "★★ ", "a rainbow one: " .. pet.Name) ok(told(anna, "shiny") ~= nil and told(anna, "shiny")[5] == 2, "others hear about it") end
+end
+
+function SCENARIO.plus_season()
+	shopStart(1280, 720, false, 0, {})
+	eq(att("SeasonPoints"), 0, "no points") eq(hud().Side.Season.Alert.Visible, false, "nothing waits")
+	local b = openSeason() eq(text(b.Banner.Level), "Уровень 0 из 20", "level") eq(text(b.Banner.Points), "0 / 100 очков", "points") shot("pc_plus_season", "Сезон в начале") eq(text(b.Pass.Button.Face.What), "Золотой пропуск", "the pass")
+	M.click(level(1).Free) eq(toast(), "Нужен уровень 1", "too early") local _, why = ask("season", { level = 1 }) eq(why, "wait", "the server too")
+	M.click(level(1).Gold) M.step(0.3) eq(toast(), "Покупки за Робуксы скоро откроются!", "no number of the pass yet") eq(att("SeasonGold"), nil, "nothing is given") eq(#M.prompts, 0, "nothing opens")
+	-- points for a pet; a new level is told
+	Data.caught(M.player, Config.Pets[1]) M.step(0.2) eq(att("SeasonPoints"), 10, "an usual pet") eq(text(b.Banner.Points), "10 / 100 очков", "shown at once") toLevel(1) M.step(0.4) eq(toast(), "Сезон: уровень 1! Забери награду", "level up") eq(hud().Side.Season.Alert.Visible, true, "the mark")
+	eq(text(level(1).Free.Face.State), "Забрать!", "ready") local m = money() M.click(level(1).Free) M.step(0.3) eq(money() - m, 300, "the prize") eq(att("SeasonFree"), "1", "written down") eq(hud().Side.Season.Alert.Visible, false, "no mark")
+	M.click(level(1).Free) eq(toast(), "Эта награда уже у тебя", "once") _, why = ask("season", { level = 1 }) eq(why, "seasonTaken", "the server too") eq(money() - m, 300, "nothing more") _, why = ask("season", { level = 1, gold = true }) eq(why, "seasonNeedGold", "gold needs the pass")
+	for _, bad in ipairs({ 7, "x", { level = 0 }, { level = 21 }, { level = 1.5 }, { level = "1" }, {}, { all = 1 }, { level = 0 / 0 } }) do local done = ask("season", bad) eq(done, false, "a bad wish") end eq(ask("season"), false, "nothing")
+	-- everything at once; a pet that has no place stays
+	toLevel(10) shot("pc_plus_season_ready", "Награды ждут") local coins, spins = att("Coins"), att("Spins") givePets(M.player, { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }) M.step(0.2)
+	M.click(b.All.Button) M.step(0.4) eq(toast(), "Получено наград: 8", "all but the pet") eq(att("SeasonFree"), "1|2|3|4|5|6|7|8|9", "nine") eq(att("Coins") - coins, 25, "coins") eq(att("Spins") - spins, 1, "a spin") ok(att("BoostMoney") > serverNow() + 800, "a bonus") eq(hud().Side.Season.Alert.Visible, true, "the pet still waits")
+	_, why = ask("season", { level = 10 }) eq(why, "penFull", "no place") _, why = ask("season", { all = true }) eq(why, "penFull", "and all") M.player.Pets:GetChildren()[1]:Destroy() M.step(0.2) eq(ask("season", { level = 10 }), true, "now") ok(M.player.Pets:FindFirstChild(Config.prizePet(2, 1, 1).name) ~= nil, "a golden pet") M.click(b.All.Button) M.step(0.3) eq(toast(), "Пока забирать нечего", "empty")
+	-- the golden pass
+	for _, o in ipairs(M.player.Pets:GetChildren()) do o:Destroy() end M.player:SetAttribute("SeasonGold", true) M.step(0.4) eq(text(b.Pass.Button.Face.What), "Золотой пропуск: Есть", "owner") eq(hud().Side.Season.Alert.Visible, true, "golden prizes wait") b.List.CanvasPosition = Vector2.new(0, 230) M.step(0.2) shot("pc_plus_season_gold", "Золотой пропуск") coins, spins = att("Coins"), att("Spins")
+	M.click(b.All.Button) M.step(0.4) eq(toast(), "Получено наград: 10", "ten") eq(att("SeasonPaid"), "1|2|3|4|5|6|7|8|9|10", "written down") eq(att("Coins"), coins, "no coins for Robux") eq(att("Spins"), spins, "and no spins") ok(M.player.Pets:FindFirstChild(Config.prizePet(3, 3, 1).name) ~= nil, "a snow pet")
+	for i, l in ipairs(Config.Season.levels) do ok(l.gold.kind ~= "coins" and l.gold.kind ~= "spins" and l.gold.kind ~= "rush" and Config.realPrize(l.gold, M.player) and Config.realPrize(l.free, M.player), "level " .. i) end
+	toLevel(20) eq(text(b.Banner.Points), "Все уровни открыты!", "the end") Data.points(M.player, 5000) M.step(0.2) eq(Config.seasonLevel(att("SeasonPoints")), 20, "not more") M.step(0.3)
+	-- saved; a new season starts from 0 but the coins stay
+	local all = att("SeasonPoints") M.leave() M.step(1) eq(M.shopSaved.season.points, all, "saved") eq(#M.shopSaved.seasonPaid, 10, "and the prizes") M.join() M.step(1) eq(att("SeasonPoints"), all, "back") eq(att("SeasonPaid"), "1|2|3|4|5|6|7|8|9|10", "back") eq(att("SeasonGold"), nil, "a tried pass is not saved") M.leave() M.step(1)
+	Config.Season.number = 2 M.join() M.step(1) eq(att("SeasonPoints"), 0, "a new season") eq(att("SeasonFree"), "", "nothing is taken") eq(att("Coins"), coins, "coins stay") Config.Season.number = 1
+end
+-- the season with an end
+function SCENARIO.plus_season_end()
+	TWEAK = function() local t = os.date("!*t", serverNow() + 90000) Config.Season.ends = { year = t.year, month = t.month, day = t.day, hour = t.hour, min = t.min } end
+	shopStart(1280, 720, false, 0, {}) TWEAK = nil openSeason() ok(string.find(text(seasonBody().Hint), "До конца: ", 1, true), text(seasonBody().Hint)) toLevel(2) M.serverTime += 100000 M.click(win("Season").Panel.Header.Close.Button) M.step(0.5) openSeason() eq(text(seasonBody().Hint), "Сезон закончился. Забери награды!", "over")
+	local p = att("SeasonPoints") Data.caught(M.player, Config.Pets[1]) M.step(0.2) eq(att("SeasonPoints"), p, "no more points") eq(ask("season", { level = 2 }), true, "prizes can be taken") Config.Season.ends = nil
+end
+
+function SCENARIO.plus_coins()
+	shopStart(1280, 720, false, 0, {})
+	eq(att("Coins"), 0, "none") M.click(openSeason().Coins.Button) M.step(0.4) eq(win("Season").Visible, false, "instead of the season") local b = win("Coins").Panel.Body eq(text(b.Banner.Balance), "Монет: 0", "balance") M.click(b.Grid.Offer1.Face.Buy.Button) M.step(0.3) eq(toast(), "Не хватает монет", "too poor") eq(att("BoostMoney") or 0, 0, "nothing")
+	Data.add(M.player, "Coins", 1000) M.step(0.2) shot("pc_plus_coins", "Лавка монет") M.click(b.Grid.Offer1.Face.Buy.Button) M.step(0.3) eq(att("Coins"), 980, "paid") ok(att("BoostMoney") > serverNow() + 880, "x2") eq(toast(), "Получено: x2 доход на 15 мин", "message")
+	M.click(b.Grid.Offer3.Face.Buy.Button) M.step(0.3) eq(att("Spins"), 1, "a spin") local pet = Config.prizePet(2, 1, 1) eq(text(b.Grid.Offer5.Face.What), pet.name, "which pet is shown") M.click(b.Grid.Offer5.Face.Buy.Button) M.step(0.3) ok(M.player.Pets:FindFirstChild(pet.name) ~= nil, "exactly this one comes") eq(att("Coins"), 740, "paid")
+	local anna = other("Аня", 2) M.click(b.Grid.Offer4.Face.Buy.Button) M.step(0.5) ok(string.find(toast(), "золотой час", 1, true), toast()) ok(told(anna, "rush") ~= nil, "for everybody") local till = workspace.CanyonPlay:GetAttribute("RushUntil") ok(till > serverNow() + 590, "ten minutes") local rush = workspace.PlayModels.BossClock.Rush M.step(0.4) eq(rush.Enabled, true, "the clock") ok(string.find(text(rush.Time), "ЗОЛОТОЙ ЧАС", 1, true), text(rush.Time))
+	local golden = {} for _, part in ipairs(wildParts()) do if part:GetAttribute("Shiny") == 1 then golden[part:GetAttribute("Pet")] = true end end local n = 0 for _ in pairs(golden) do n += 1 end ok(n >= 8, "golden ones at once: " .. n) M.click(b.Grid.Offer4.Face.Buy.Button) M.step(0.4) ok(workspace.CanyonPlay:GetAttribute("RushUntil") > till + 590, "a second one is added")
+	givePets(M.player, { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }) M.step(0.2) local c = att("Coins") M.click(b.Grid.Offer6.Face.Buy.Button) M.step(0.3) eq(att("Coins"), c, "a full pen costs nothing") eq(toast(), Config.Text.penFull, "why")
+	for _, bad in ipairs({ 0, 7, 1.5, "1", {}, -1, 0 / 0 }) do eq(ask("coins", bad), false, "a bad wish") end eq(att("Coins"), c, "nothing is taken")
+	-- coins of the worlds; they stay after a rebirth and are saved
+	M.player:SetAttribute("World", 16) M.step(0.2) eq(ask("rebirth"), true, "born again") eq(att("Coins"), c, "coins stay") M.leave() M.step(1) eq(M.shopSaved.coins, c, "saved") M.join() M.step(1) eq(att("Coins"), c, "back")
+end
+
+function SCENARIO.plus_buy()
+	-- published, no numbers: nothing is given even to somebody who asks the server
+	shopStart(1280, 720, false, 0, {}) for i in ipairs(Config.Robux) do local done, why = ask("try", { list = "Robux", index = i }) eq(done, false, "no " .. i) eq(why, "robuxSoon", "soon") end eq(ask("try", { list = "Season" }), false, "nor the pass") eq(money(), 0, "no money") eq(att("PassMoney"), nil, "no pass") for _, bad in ipairs({ 5, "Robux", {}, { list = "Goods", index = "rope" }, { list = "Robux", index = "1" }, { list = "Text", index = 1 } }) do local done, why = ask("try", bad) eq(done, false, "bad") eq(why, "gone", "bad") end
+end
+function SCENARIO.plus_buy_studio()
+	M.studio = true shopStart(1280, 720, false, 0, {}) M.click(hud().Side.Robux.Button) M.step(0.4) local g = win("Robux").Panel.Body.Grid
+	M.click(g.Offer1.Face.Buy.Button) M.step(0.4) eq(toast(), "Проверка в Studio: получено бесплатно", "a try") eq(att("PassMoney"), true, "the pass") eq(text(g.Offer1.Face.Buy.Button.Face.Label), "Есть", "owned") M.step(1) eq(text(hud().Boost.Off.State), "ВКЛ", "the plate") shot("pc_plus_robux", "Магазин: проверка в Studio")
+	eq(Config.boost(M.player, "Money", serverNow()), 2, "twice the money") eq(Config.boost(M.player, "Strength", serverNow()), 1, "not the strength")
+	M.click(g.Offer2.Face.Buy.Button) M.step(0.3) eq(att("PassLuck"), true, "luck") M.click(g.Offer3.Face.Buy.Button) M.step(1) eq(att("Paid"), Config.Robux[3].name, "a rope") eq(att("Rope"), Config.Robux[3].name, "in the hands") eq(owned(Config.Robux[3].name), 1, "one") M.click(g.Offer3.Face.Buy.Button) M.step(0.3) eq(toast(), "Есть", "not twice")
+	local m = money() M.click(g.Offer6.Face.Buy.Button) M.step(0.3) eq(money() - m, 5000, "money") eq(#M.prompts, 0, "nothing opens")
+	M.player:SetAttribute("World", 16) M.step(0.2) eq(ask("rebirth"), true, "born again") M.step(0.4) eq(att("Rope"), Config.Robux[3].name, "a paid rope stays") eq(owned(Config.Robux[3].name), 1, "still one") eq(money(), 250, "money does not")
+	M.leave() M.step(1) eq(M.shopSaved.paid[1], Config.Robux[3].name, "saved") M.join() M.step(1) eq(att("Paid"), Config.Robux[3].name, "back") eq(att("PassMoney"), nil, "a tried pass is not") ok(Config.has(att("Gear"), Config.Robux[3].name), "among the things")
+end
+function SCENARIO.plus_buy_real()
+	M.passIds = { [501] = 199, [502] = 249, [503] = 299 } M.studio = true
+	TWEAK = function() Config.Robux[1].gamepass, Config.Robux[2].gamepass, Config.SeasonPass.gamepass = 501, 502, 503 Config.Robux[4].product, Config.Robux[7].product = 111, 112 end
+	M.passes["1/501"] = true M.passFails = 1 shopStart(1280, 720, false, 0, {}) TWEAK = nil M.step(4) eq(att("PassMoney"), true, "asked again after an error") eq(att("PassLuck"), nil, "not bought") local tries = M.passAsked
+	local g = win("Robux").Panel.Body.Grid M.click(hud().Side.Robux.Button) M.step(0.4) eq(text(g.Offer1.Face.Buy.Button.Face.Label), "Есть", "owned") M.click(g.Offer2.Face.Buy.Button) M.step(0.2) eq(M.prompts[1], 502, "the window of Roblox for a pass") M.click(g.Offer4.Face.Buy.Button) M.step(0.2) eq(M.prompts[2], 111, "for a product") eq(text(g.Offer4.Face.Buy.Button.Face.Label), "25", "the real price") eq(att("PassLuck"), nil, "nothing before it is paid") eq(ask("try", { list = "Robux", index = 2 }), false, "a real one cannot be tried, not even in Studio")
+	M.market.PromptGamePassPurchaseFinished:Fire(M.player, 502, false) M.step(0.2) eq(att("PassLuck"), nil, "he said no") M.market.PromptGamePassPurchaseFinished:Fire(M.player, 502, true) M.step(0.3) eq(att("PassLuck"), true, "bought") eq(toast(), "Спасибо за покупку!", "thanks") M.market.PromptGamePassPurchaseFinished:Fire(M.player, 503, true) M.step(0.2) eq(att("SeasonGold"), true, "the season")
+	local decide = function(id, product) local r = nil task.spawn(function() r = M.data[M.market].invoke({ PlayerId = 1, ProductId = product, PurchaseId = id }) end) M.step(0.6) return r and r.Name end
+	eq(decide("r1", 111), "PurchaseGranted", "a rope") eq(decide("r1", 111), "PurchaseGranted", "again") eq(M.shopSaved.paid[1], Config.Robux[4].name, "saved at once") eq(money(), 0, "given once") eq(decide("r2", 111), "PurchaseGranted", "bought a second time") eq(money(), Config.find(Config.Robux[4].name).price, "its price in money") local m = money() eq(decide("m1", 112), "PurchaseGranted", "money") eq(money() - m, 50000, "money") eq(decide("m1", 112), "PurchaseGranted", "again") eq(money() - m, 50000, "once")
+	-- luck: the throw is twice as good
+	M.click(win("Robux").Panel.Header.Close.Button) M.step(0.4) moveTo(0, -6) takeRope() throwTo() M.step(0.3) local line = workspace.CanyonPlay.Lines:FindFirstChild("Line") ok(line and line:GetAttribute("Luck") >= 2, "luck " .. tostring(line and line:GetAttribute("Luck")))
+end
+function SCENARIO.plus_buy_policy() M.policy = true shopStart(1280, 720, false, 0, {}) M.step(0.5) M.click(hud().Side.Robux.Button) M.step(0.4) M.click(win("Robux").Panel.Body.Grid.Offer2.Face.Buy.Button) M.step(0.3) eq(toast(), "В твоей стране эта покупка закрыта", "luck is closed") M.click(win("Robux").Panel.Body.Grid.Offer1.Face.Buy.Button) M.step(0.3) eq(toast(), "Покупки за Робуксы скоро откроются!", "others are not") end
+
+function SCENARIO.plus_top()
+	M.accounts = { [70] = "Старый_Чемпион", [71] = "Второй" } M.top.Top_Money_1 = { ["70"] = 5e6, ["71"] = 900, ["72"] = 40 }
+	local _, boards = shopStart(1280, 720, false, 1000, {}) M.step(5) local function board(name) return text(boards[name].Rows.List.Label) end
+	eq(string.split(board("Money"), "\n")[2], "1.  Старый_Чемпион  5M", "the champion is not here") eq(string.split(board("Money"), "\n")[3], "2.  Игрок  1 000", "this player among them") eq(string.split(board("Money"), "\n")[4], "3.  Второй  900", "the next") eq(string.split(board("Money"), "\n")[5], "4.  Игрок  40", "a name that Roblox does not tell") eq(#string.split(board("Money"), "\n"), 9, "eight rows and a title")
+	M.step(125) eq(M.top.Top_Money_1["1"], 1000, "written") local n = M.topWrites M.step(125) eq(M.topWrites, n, "not again without a change") M.player:SetAttribute("Money", 20) M.step(125) eq(M.top.Top_Money_1["1"], 1000, "a record does not become smaller") eq(string.split(board("Money"), "\n")[3], "2.  Игрок  1 000", "nor on the board")
+	M.player:SetAttribute("Money", 7e6 + 0.5) M.step(4) eq(string.split(board("Money"), "\n")[2], "1.  Игрок  7M", "a new record is seen at once") M.leave() M.step(1) eq(M.top.Top_Money_1["1"], 7e6, "written when he goes") eq(M.shopSaved.best.Money, 7e6, "and in his progress") M.step(65) eq(string.split(board("Money"), "\n")[2], "1.  Игрок  7M", "he stays on the board") local asked = M.namesAsked M.step(200) ok(M.namesAsked - asked <= 8, "names are asked once: " .. M.namesAsked - asked)
+	M.join() M.step(4) M.player:SetAttribute("Money", 1e30) M.step(125) ok(M.top.Top_Money_1["1"] <= 9e18, "the biggest number")
+end
+function SCENARIO.plus_top_down() M.topDown = true local _, boards = shopStart(1280, 720, false, 1000, {}) M.step(130) eq(string.split(text(boards.Money.Rows.List.Label), "\n")[2], "1.  Игрок  1 000", "the players of this server") M.topDown = false M.step(130) eq(M.top.Top_Money_1["1"], 1000, "written later") end
+function SCENARIO.plus_top_never() M.topDown = "always" local _, boards = shopStart(1280, 720, false, 1000, {}) M.step(130) eq(string.split(text(boards.Money.Rows.List.Label), "\n")[2], "1.  Игрок  1 000", "the players of this server") M.leave() M.step(1) end
+
+function SCENARIO.plus_codes()
+	shopStart(1280, 720, false, 0, {}) M.click(openSeason().Code.Button) M.step(0.4) local b = win("Code").Panel.Body local field = b.Field.Input shot("pc_plus_code", "Промокод")
+	M.click(b.Take.Button) M.step(0.2) eq(toast(), "Введи код и нажми «Получить»", "empty") M.rawSet(field, "Text", " каньон ") M.click(b.Take.Button) M.step(0.3) eq(money(), 1000, "money") eq(att("Coins"), 20, "coins") eq(toast(), "Код принят! $1 000, +20 монет", "message") eq(text(field), "", "the field is empty") M.step(2.5)
+	local _, why = slowAsk("code", "КАНЬОН") eq(why, "codeUsed", "once") _, why = ask("code", "НОВЫЙГОД") eq(why, "wait", "not too fast") _, why = slowAsk("code", "нет такого") eq(why, "codeWrong", "wrong") for _, bad in ipairs({ 5, {}, "", string.rep("Я", 500), "\255\254", "clean" }) do local done, w = slowAsk("code", bad) eq(done, false, "bad") eq(w, "codeWrong", "bad") end
+	M.step(1.6) M.rawSet(field, "Text", "Новый Год") field.FocusLost:Fire(true) M.step(0.4) eq(att("Spins"), 1, "with Enter, small letters and a space") eq(money(), 1000, "no more money") M.leave() M.step(1) eq(#M.shopSaved.codes, 2, "saved") M.join() M.step(1) _, why = slowAsk("code", "каньон") eq(why, "codeUsed", "still used")
+	local codes = require(game:GetService("ServerScriptService").Codes) eq(codes("БОСС"), "БОСС", "capital") eq(codes("босс"), "БОСС", "small")
+	ok(not Shop:FindFirstChild("Codes"), "clients cannot see the codes")
+end
+
+local function plusTour(name, w, h)
+	shopStart(w, h, true, 5000, {}, -100) M.step(1) shot(name .. "_plus_hud", "Кнопка сезона") for _, a in ipairs({ "Season", "Robux", "Wheel", "Daily", "Pets" }) do for _, c in ipairs({ "Season", "Robux", "Wheel", "Daily", "Pets" }) do if a < c then local x, y = M.box(hud().Right[a]), M.box(hud().Right[c]) ok(x.x + x.w <= y.x + 0.5 or y.x + y.w <= x.x + 0.5 or x.y + x.h <= y.y + 0.5 or y.y + y.h <= x.y + 0.5, name .. ": " .. a .. " and " .. c) end end end
+	toLevel(6) givePets(M.player, { 1 }) M.step(3) local b = openSeason() shot(name .. "_plus_season", "Сезон") for _, n in ipairs({ "Banner", "Free", "Pass", "List", "All", "Coins", "Code" }) do inside(win("Season").Panel, b[n], name) end ok(M.box(b.List).h >= 70, name .. ": place for levels " .. M.box(b.List).h) M.click(b.All.Button) M.step(0.4) ok(string.find(toast(), "Получено наград", 1, true), toast()) M.step(3)
+	M.click(b.Coins.Button) M.step(0.4) Data.add(M.player, "Coins", 300) M.step(0.2) shot(name .. "_plus_coins", "Лавка монет") inside(win("Coins").Panel, win("Coins").Panel.Body.Grid, name) M.click(win("Coins").Panel.Header.Close.Button) M.step(0.4)
+	M.click(openSeason().Code.Button) M.step(0.4) shot(name .. "_plus_code", "Промокод") inside(win("Code").Panel, win("Code").Panel.Body.Take, name)
+	Shop.Play:FireClient(M.player, "caught", 8, 1) M.click(win("Code").Panel.Header.Close.Button) M.step(0.8) shot(name .. "_plus_caught", "Золотой питомец")
+end
+function SCENARIO.plus_phone_small() plusTour("phone_small", 640, 360) end
+function SCENARIO.plus_phone() plusTour("phone", 844, 390) end
+function SCENARIO.plus_upright() plusTour("phone_upright", 390, 844) end
+function SCENARIO.plus_tablet() plusTour("tablet", 1024, 768) end
 
 M.deferred = DEFERRED
 SCENARIO[NAME]()

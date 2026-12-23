@@ -44,6 +44,13 @@ function Boss.create(o)
 	end
 	local top, time = line("Title", 0, 0.4, Color3.fromRGB(255, 120, 90)), line("Time", 0.4, 0.6, Color3.new(1, 1, 1))
 
+	-- over it: how long the golden hour lasts, see Config.CoinShop
+	local rush = o.make("BillboardGui", { Name = "Rush", Size = UDim2.fromScale(26, 6), StudsOffsetWorldSpace = Vector3.new(0, 7.5, 0), MaxDistance = 300, LightInfluence = 0, Adornee = post, Enabled = false }, post)
+	local rushText = o.make("TextLabel", {
+		Name = "Time", Text = "", TextColor3 = Color3.fromRGB(255, 220, 70), Font = o.font, TextScaled = true, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+	}, rush)
+	o.make("UIStroke", { Color = o.ink, Thickness = 3 }, rushText)
+
 	local function text(seconds)
 		seconds = math.max(0, math.ceil(seconds))
 		return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
@@ -206,6 +213,9 @@ function Boss.create(o)
 		if now >= clockAt then
 			clockAt = now + 0.25
 			writeClock()
+			local left = (o.stage:GetAttribute("RushUntil") or 0) - workspace:GetServerTimeNow()
+			rush.Enabled = left > 0
+			rushText.Text = T.rushHere .. "  " .. text(left)
 		end
 		stepShake(now)
 		local there = o.stage:FindFirstChild("Boss")

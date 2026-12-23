@@ -120,6 +120,11 @@ NumberSequence = { new = function(v) assert(realType(v) == "number" or #v >= 2) 
 NumberSequenceKeypoint = { new = function(t, v) assert(t >= 0 and t <= 1 and v) return { t, v } end }
 NumberRange = { new = function(a, b) assert(a <= (b or a)) return setmetatable({}, datatype("NumberRange", {})) end }
 Color3.fromRGB = function(r, g, b) return Color3.new(r / 255, g / 255, b / 255) end
+Color3.fromHSV = function(h, s, v)
+	assert(h >= 0 and h <= 1 and s >= 0 and s <= 1 and v >= 0 and v <= 1, "fromHSV needs numbers from 0 to 1")
+	local function f(n) local k = (n + h * 6) % 6 return v - v * s * math.max(0, math.min(k, 4 - k, 1)) end
+	return Color3.new(f(5), f(3), f(1))
+end
 local TI = datatype("TweenInfo", {})
 TweenInfo = { new = function(t, s, d) return setmetatable({ Time = t, Style = s, Dir = d }, TI) end }
 
@@ -480,6 +485,12 @@ local Players = service("Players", { GetPlayers = function()
 		for _, p in ipairs(M.others) do table.insert(list, p) end
 		return list
 	end,
+	GetNameFromUserIdAsync = function(_, id)
+		task.wait(0.1)
+		M.namesAsked = (M.namesAsked or 0) + 1
+		if M.namesDown or not M.accounts[id] then error("HTTP 400") end
+		return M.accounts[id]
+	end,
 	GetPlayerByUserId = function(_, id)
 		if M.player and id == 1 then return M.player end
 		for _, p in ipairs(M.others) do if data[p].p.UserId == id then return p end end
@@ -501,11 +512,21 @@ service("SocialService", {
 	PromptGameInvite = function() M.invites += 1 end,
 })
 service("ContextActionService", { BindAction = function(_, _, fn) M.bumper = fn end })
+M.accounts = {}                                           -- names of players who are not here: UserId -> name
 M.policy, M.prompts, M.policyDown = false, {}, false        -- are paid random prizes forbidden; which products were opened
 service("PolicyService", { GetPolicyInfoForPlayerAsync = function() task.wait(0.1) if M.policyDown then error("HTTP 500") end return { ArePaidRandomItemsRestricted = M.policy, IsPaidItemTradingAllowed = not M.noTrade } end })
+M.passes, M.passIds = {}, {}                              -- "UserId/pass" = true; numbers that are passes -> price
 M.market = service("MarketplaceService", {
 	PromptProductPurchase = function(_, p, product) assert(p == M.player and realType(product) == "number") table.insert(M.prompts, product) end,
-	GetProductInfo = function(_, product, kind) task.wait(0.2) assert(kind.Name == "Product") return { PriceInRobux = product == 111 and 25 or nil } end,
+	PromptGamePassPurchase = function(_, p, id) assert(p == M.player and realType(id) == "number") table.insert(M.prompts, id) end,
+	UserOwnsGamePassAsync = function(_, id, pass)
+		task.wait(0.1)
+		assert(realType(id) == "number" and realType(pass) == "number")
+		M.passAsked = (M.passAsked or 0) + 1
+		if M.passFails and M.passFails > 0 then M.passFails -= 1 error("HTTP 500") end
+		return M.passes[id .. "/" .. pass] == true
+	end,
+	GetProductInfo = function(_, product, kind) task.wait(0.2) assert(kind.Name == (M.passIds[product] and "GamePass" or "Product")) return { PriceInRobux = product == 111 and 25 or M.passIds[product] } end,
 })
 service("ContentProvider", { PreloadAsync = function() task.wait(0.3) end })
 M.saved, M.storeWrites = {}, 0
@@ -525,6 +546,7 @@ local shopStore = {                     -- like the real one: only plain data, a
 		return c
 	end,
 	SetAsync = function(_, k, v)
+		assert(v.coins >= 0 and v.season.number >= 1 and v.season.points >= 0 and #v.seasonFree <= 20 and #v.seasonPaid <= 20 and #v.paid <= 9)
 		assert(realType(v.wheel.next) == "number" and v.wheel.spins >= 0 and #v.receipts <= 50 and v.boosts.Money >= 0 and v.boosts.Strength >= 0)
 		assert((k == "p1" or k == "p2" or k == "p3") and realType(v.money) == "number" and v.knives == nil and #v.gear <= 20 and #v.pets <= 18)
 		local c = {}
@@ -533,7 +555,7 @@ local shopStore = {                     -- like the real one: only plain data, a
 				x = table.clone(x)
 				for i, name in pairs(x) do
 					if key == "daily" and i == "taken" then x[i] = table.clone(name) for _, n in pairs(name) do assert(realType(n) == "number") end
-					else local named = key == "daily" or key == "wheel" or key == "boosts" assert(realType(i) == (named and "string" or "number") and realType(name) == ((named or key == "bars") and "number" or "string"), "cannot save " .. key) end
+					else local named = key == "daily" or key == "wheel" or key == "boosts" or key == "season" or key == "best" assert(realType(i) == (named and "string" or "number") and realType(name) == ((named or key == "bars" or key == "seasonFree" or key == "seasonPaid") and "number" or "string"), "cannot save " .. key) end
 				end
 			else
 				assert(realType(x) == "number" or realType(x) == "string", "cannot save " .. key)
@@ -547,7 +569,31 @@ local shopStore = {                     -- like the real one: only plain data, a
 		M.shopSaved = c
 	end,
 }
-service("DataStoreService", { GetDataStore = function(_, name) return name == "Shop_v1" and shopStore or store end })
+M.top, M.topDown, M.topWrites = {}, false, 0              -- ordered data stores: name -> { key = number }
+local function ordered(_, name)
+	if M.topDown == "always" then error("403 no access") end
+	M.top[name] = M.top[name] or {}
+	return {
+		UpdateAsync = function(_, k, fn)
+			task.wait(0.1)
+			if M.topDown then error("403 no access") end
+			local v = fn(M.top[name][k])
+			assert(realType(k) == "string" and realType(v) == "number" and v == math.floor(v) and v >= 0 and v < 2 ^ 63, "an ordered store needs whole numbers")
+			M.top[name][k] = v
+			M.topWrites += 1
+		end,
+		GetSortedAsync = function(_, up, size)
+			task.wait(0.1)
+			if M.topDown then error("403 no access") end
+			local list = {}
+			for k, v in pairs(M.top[name]) do table.insert(list, { key = k, value = v }) end
+			table.sort(list, function(a, b) if up then return a.value < b.value end return a.value > b.value end)
+			while #list > size do table.remove(list) end
+			return { GetCurrentPage = function() return list end }
+		end,
+	}
+end
+service("DataStoreService", { GetDataStore = function(_, name) return name == "Shop_v1" and shopStore or store end, GetOrderedDataStore = ordered })
 service("RunService", { IsStudio = function() return M.studio == true end })
 local chat = service("TextChatService", {})
 data[chat].p.ChatVersion = Enum.ChatVersion.TextChatService
@@ -1014,7 +1060,7 @@ function M.play(folder)
 			if p ~= M.player then assert(table.find(M.others, p)) table.insert(M.told, { p, ... }) return end
 			toClient(...)
 		end,
-		FireAllClients = function(_, ...) toClient(...) end,
+		FireAllClients = function(_, ...) toClient(...) for _, p in ipairs(Players:GetPlayers()) do if p ~= M.player then table.insert(M.told, { p, ... }) end end end,
 	}
 	-- what another player does: wishes and questions to the server
 	function M.wish(p, name, ...) sig(ev, "OnServerEvent"):Fire(p, name, ...) end
@@ -1075,9 +1121,10 @@ function M.dump()
 		local stroke = childOfClass(o, "UIStroke")
 		if stroke and not isA(class, "TextLabel") then table.insert(f, string.format('"stroke":[%s,%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Transparency")), num(get(stroke, "Thickness") * b.s))) end
 		if clip then table.insert(f, string.format('"clip":[%s,%s,%s,%s]', num(clip.x), num(clip.y + TOP), num(clip.w), num(clip.h))) end
-		if isA(class, "TextLabel") and get(o, "Text") ~= "" then
+		local empty = class == "TextBox" and get(o, "Text") == ""         -- a field shows its hint then
+		if (isA(class, "TextLabel") or class == "TextBox") and get(o, "Text") ~= "" or empty then
 			if stroke then table.insert(f, string.format('"ink":[%s,%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Thickness") * b.s), num(get(stroke, "Transparency")))) end
-			table.insert(f, string.format('"text":%s,"tc":%s,"tt":%s,"ts":%s,"font":"%s","xa":"%s","ya":"%s","wrap":%s,"cut":%s', str(get(o, "Text")), rgb(get(o, "TextColor3")),
+			table.insert(f, string.format('"text":%s,"tc":%s,"tt":%s,"ts":%s,"font":"%s","xa":"%s","ya":"%s","wrap":%s,"cut":%s', str(empty and get(o, "PlaceholderText") or get(o, "Text")), rgb(empty and get(o, "PlaceholderColor3") or get(o, "TextColor3")),
 				num(get(o, "TextTransparency")), num(get(o, "TextSize") * b.s), (get(o, "FontFace") and "Italic" or get(o, "Font").Name), get(o, "TextXAlignment").Name,
 				(get(o, "TextYAlignment") or Enum.TextYAlignment.Center).Name, tostring(get(o, "TextWrapped")), tostring((get(o, "TextTruncate") or {}).Name == "AtEnd")))
 		end

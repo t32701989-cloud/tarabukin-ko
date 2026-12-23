@@ -2,21 +2,20 @@
 -- Next to the wheel stand the time of the next free spin, the packs of spins for Robux and the chance of every field: players
 -- have to see the chances before they pay.
 -- The wheel is drawn from Frames: a field is five bars from the middle to the rim, their edges are covered by thin lines.
-local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shop = script.Parent
 local Config = require(Shop:WaitForChild("Config"))
-local PetModel = require(Shop:WaitForChild("PetModel"))
+local Prizes = require(Shop:WaitForChild("Prizes"))
+local Buy = require(Shop:WaitForChild("Buy"))
 local Gui = ReplicatedStorage:WaitForChild("GameGui")
 local Look = require(Gui:WaitForChild("Config"))
 local Kit = require(Gui:WaitForChild("Kit"))
 local Icons = require(Gui:WaitForChild("Icons"))
 local NumberFormat = require(Gui:WaitForChild("NumberFormat"))
-local ItemIcon = require(Gui:WaitForChild("Components"):WaitForChild("ItemIcon"))
-local ItemStyle = require(Gui.Components:WaitForChild("ItemStyle"))
+local ItemStyle = require(Gui:WaitForChild("Components"):WaitForChild("ItemStyle"))
 local Layout = require(Gui:WaitForChild("Controllers"):WaitForChild("Layout"))
 
 local T, P = Config.Text, Look.Paint
@@ -64,34 +63,7 @@ local function disc(parent, name, size, color, order)
 	return f
 end
 
-local function drawIcon(name, size, box, ink)
-	local icon = Icons.new(name, size, box, nil, ink)
-	icon.AnchorPoint, icon.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
-end
-
--- the picture of a prize fills this box
-local function picture(prize, size, box)
-	box:ClearAllChildren()
-	if prize.kind == "money" then
-		drawIcon("cash", size, box, size / 16)
-	elseif prize.kind == "strength" then
-		drawIcon("dumbbell", size, box, size / 16)
-	elseif prize.kind == "boost" then
-		drawIcon(prize.stat == "Money" and "coins" or "bolt", size * 0.94, box, size / 16)
-	elseif prize.kind == "pet" then
-		local pet = Config.petByName[prize.name]
-		if pet then
-			local tool = PetModel.tool(pet)
-			ItemIcon(tool, size, box)
-			tool:Destroy()
-		end
-	else
-		local tool = Shop.Items:FindFirstChild(prize.name)
-		if tool then
-			ItemIcon(tool, size, box)
-		end
-	end
-end
+local drawIcon, picture = Prizes.icon, Prizes.picture
 
 -- on: button(text, ready) for the button on the screen, ready() when the free spin has come, spun() when the wheel stands still, tick() when a line passes the pointer
 function WheelWindow.create(gui, on)
@@ -167,11 +139,7 @@ function WheelWindow.create(gui, on)
 			name = "Pack" .. i, text = "", paint = P.Yellow,
 			holder = { Position = UDim2.new((i - 1) / #Config.Spins, i == 1 and 0 or 4, 0, 0), Size = UDim2.new(1 / #Config.Spins, i == 1 and -4 or i == #Config.Spins and -4 or -8, 1, 0) },
 			onClick = function()
-				if pack.product == 0 then
-					Kit.toast(T.robuxSoon)
-				else
-					MarketplaceService:PromptProductPurchase(player, pack.product)
-				end
+				Buy.ask("Spins", i)
 			end,
 		})
 		ItemStyle.text(b.face, { Name = "Count", Text = "+" .. pack.spins, TextSize = 20, TextTruncate = Enum.TextTruncate.None, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.43, 0), Size = UDim2.fromScale(0.43, 1), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 }, 3)
@@ -179,16 +147,7 @@ function WheelWindow.create(gui, on)
 		coin.AnchorPoint, coin.Position, coin.ZIndex = Vector2.new(0, 0.5), UDim2.new(0.43, 5, 0.5, 0), 3
 		local price = ItemStyle.text(b.face, { Name = "Price", Text = tostring(pack.price), TextSize = 15, TextTruncate = Enum.TextTruncate.None, Position = UDim2.new(0.43, 26, 0, 0), Size = UDim2.new(0.57, -26, 1, 0), ZIndex = 3 }, 2.5)
 		packButtons[i] = b
-		if pack.product ~= 0 then
-			task.spawn(function()                             -- the real price from the page of the game
-				local ok, info = pcall(function()
-					return MarketplaceService:GetProductInfo(pack.product, Enum.InfoType.Product)
-				end)
-				if ok and info and info.PriceInRobux then
-					price.Text = tostring(info.PriceInRobux)
-				end
-			end)
-		end
+		Buy.price(pack, price)
 	end
 	local list = Kit.make("ScrollingFrame", {
 		Name = "Chances", BackgroundTransparency = 1, CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 5, ScrollBarImageColor3 = Look.Colors.Text,

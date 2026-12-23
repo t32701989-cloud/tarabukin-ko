@@ -12,6 +12,9 @@
 --   * Rebirths is how often the player has started again; Life are the kinds caught since then (nil before the first rebirth: all
 --     kinds of Album count). Follow is the slot of the pet that runs beside the player
 --   * decorations of the pen: Decor are the bought ones, DecorFence, DecorFloor and DecorFountain the chosen ones
+--   * Coins cannot be bought, they are for the shop for coins. Shinies: names of the golden, rainbow and snow pets ever owned
+--   * the season: SeasonPoints, SeasonFree and SeasonPaid are the levels whose prizes are taken: "1|2"
+--   * bought for Robux: Paid are the ropes that stay after a rebirth, the passes are PassMoney, PassLuck and SeasonGold (see Purchases)
 --   * AwayMoney and AwaySeconds: what the pets have earned while the player was away, it is already added
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -27,6 +30,7 @@ local DAY = 24 * 60 * 60
 local FIRST_ROPE, FIRST_BAIT = Config.Goods.rope[1].name, Config.Goods.bait[1].name
 
 local Data = {}
+Data.TOP = { "Money", "Coins", "Strength" }     -- numbers of the boards; session.best keeps the biggest ones of this player
 local random = Random.new()
 Data.busy = function() return false end          -- GameServer: is this player training or is the rope out
 
@@ -187,6 +191,7 @@ function Data.takeDaily(player, index)
 	player:SetAttribute("DailyTaken", table.concat(numbers(session.daily.taken, #Config.Daily), "|"))
 	local money = Config.dailyMoney(index, player:GetAttribute("World") or 1)
 	Data.add(player, "Money", money)
+	Data.add(player, "Coins", Config.Coins.daily)
 	return true, { money = money }
 end
 
@@ -225,10 +230,11 @@ end
 
 -- writes a kind into the album; returns the kinds that count for quests
 local function meet(player, pet)
-	for _, list in ipairs({ "Album", "Life" }) do
-		local names = player:GetAttribute(list) or list == "Album" and "|"
-		if names and not Config.inAlbum(names, pet.name) then
-			player:SetAttribute(list, names .. pet.name .. "|")
+	for _, list in ipairs({ "Album", "Life", "Shinies" }) do
+		local names = player:GetAttribute(list) or list ~= "Life" and "|"
+		local name = list == "Shinies" and pet.name or pet.kind
+		if names and (list ~= "Shinies" or pet.shiny > 0) and not Config.inAlbum(names, name) then
+			player:SetAttribute(list, names .. name .. "|")
 		end
 	end
 	return player:GetAttribute("Life") or player:GetAttribute("Album")
@@ -253,6 +259,11 @@ function Data.caught(player, pet)
 	local album = meet(player, pet)
 	local world = player:GetAttribute("World") or 1
 	local quest = Config.Quests[world]
+	Data.points(player, Config.catchPoints(pet))
+	local coins = (pet.rarity == 4 and Config.Coins.legend or 0) + (pet.shiny > 0 and Config.Coins.shiny or 0)
+	if coins > 0 then
+		Data.add(player, "Coins", coins)
+	end
 	if not quest or not Config.questCounts(world, pet) then
 		return nil
 	end
@@ -264,6 +275,8 @@ function Data.caught(player, pet)
 	player:SetAttribute("World", world + 1)
 	player:SetAttribute("Quest", 0)
 	Data.add(player, "Money", quest.reward)
+	Data.add(player, "Coins", Config.Coins.world)
+	Data.points(player, Config.Season.world)
 	return world
 end
 
@@ -355,8 +368,63 @@ function Data.spin(player)
 	return true, { index = index, prize = prize, full = full }
 end
 
--- bought spins. The same purchase may come twice: it is given once. Returns true when it is given AND saved
-function Data.buySpins(player, purchase, count)
+function Data.addSpins(player, count)
+	local session = Data.get(player)
+	session.wheel.spins = session.wheel.spins + count
+	showWheel(player, session)
+end
+
+-- a prize that is already counted (Config.realPrize) for this player. False when a pet has no place
+function Data.give(player, prize)
+	if prize.kind == "money" then
+		Data.add(player, "Money", prize.amount)
+	elseif prize.kind == "strength" then
+		Data.add(player, "Strength", prize.amount)
+	elseif prize.kind == "coins" then
+		Data.add(player, "Coins", prize.coins)
+	elseif prize.kind == "spins" then
+		Data.addSpins(player, prize.spins)
+	elseif prize.kind == "boost" then
+		boost(player, prize.stat, prize.minutes * 60)
+	elseif prize.kind == "pet" then
+		return Data.receivePet(player, Config.petByName[prize.name])
+	end
+	return true
+end
+
+-- a rope bought for Robux: it is not lost by a rebirth
+function Data.payRope(player, name)
+	local session = Data.get(player)
+	if session.paid[name] then                                -- bought twice: its price in money
+		Data.add(player, "Money", Config.find(name).price)
+		return
+	end
+	session.paid[name] = true
+	Data.setItem(player, name, true)
+	player:SetAttribute("Paid", table.concat(Data.paidRopes(session), "|"))
+	task.spawn(function()                                   -- the rope is not changed while the old one is out
+		while sessions[player] == session and Data.busy(player) do
+			task.wait(0.5)
+		end
+		if sessions[player] == session and session.items[name] then
+			Data.choose(player, Config.find(name))
+		end
+	end)
+end
+
+function Data.paidRopes(session)
+	local list = {}
+	for _, item in ipairs(Config.Goods.rope) do
+		if session.paid[item.name] then
+			table.insert(list, item.name)
+		end
+	end
+	return list
+end
+
+-- something bought for Robux; give() hands it over. The same purchase may come twice: it is given once. Returns true when it is given
+-- AND saved
+function Data.purchase(player, purchase, give)
 	local session = Data.get(player)
 	if not session or not (session.saves or RunService:IsStudio()) then
 		return false
@@ -366,10 +434,91 @@ function Data.buySpins(player, purchase, count)
 		if #session.receipts > 50 then
 			table.remove(session.receipts, 1)
 		end
-		session.wheel.spins = session.wheel.spins + count
-		showWheel(player, session)
+		give()
 	end
 	return save(player, session) or RunService:IsStudio()
+end
+
+-- ------------------------------------------------------------------ the season
+
+local function showSeason(player, session)
+	player:SetAttribute("SeasonPoints", session.season.points)
+	player:SetAttribute("SeasonFree", table.concat(numbers(session.season.free, #Config.Season.levels), "|"))
+	player:SetAttribute("SeasonPaid", table.concat(numbers(session.season.gold, #Config.Season.levels), "|"))
+end
+
+function Data.points(player, amount)
+	local session = Data.get(player)
+	local left = Config.seasonLeft(workspace:GetServerTimeNow())
+	if session and not (left and left <= 0) then
+		session.season.points = session.season.points + math.floor(amount)
+		showSeason(player, session)
+	end
+end
+
+-- takes the prize of a level. what: { level = number, gold = boolean } or { all = true }. Returns true and a list of prizes
+function Data.takeSeason(player, what)
+	local session = Data.get(player)
+	local reached = Config.seasonLevel(session.season.points)
+	local got, why = {}, nil
+	local function one(level, gold)
+		local taken = gold and session.season.gold or session.season.free
+		if taken[level] then
+			return "seasonTaken"
+		elseif level > reached then
+			return "wait"
+		elseif gold and player:GetAttribute("SeasonGold") ~= true then
+			return "seasonNeedGold"
+		end
+		local prize = Config.realPrize(Config.Season.levels[level][gold and "gold" or "free"], player)
+		if not Data.give(player, prize) then
+			why = "penFull"
+			return why
+		end
+		taken[level] = true
+		table.insert(got, prize)
+		return nil
+	end
+	if type(what) ~= "table" then
+		return false, "gone"
+	elseif what.all == true then
+		for level = 1, reached do
+			one(level, false)
+			one(level, true)
+		end
+	elseif type(what.level) == "number" and Config.Season.levels[what.level] then
+		why = one(what.level, what.gold == true)
+	else
+		return false, "gone"
+	end
+	showSeason(player, session)
+	if #got == 0 then
+		return false, why or "seasonNone"
+	end
+	return true, got
+end
+
+-- ------------------------------------------------------------------ codes
+
+-- the prizes of a code, once for every player
+function Data.takeCode(player, code, prizes)
+	local session = Data.get(player)
+	if session.codes[code] then
+		return false, "codeUsed"
+	end
+	local pets, got = 0, {}
+	for i, prize in ipairs(prizes) do
+		got[i] = Config.realPrize(prize, player)
+		pets = pets + (prize.kind == "pet" and 1 or 0)
+	end
+	if #Data.pets(player) + pets > Config.PenPlaces then
+		return false, "penFull"
+	end
+	session.codes[code] = true
+	for _, prize in ipairs(got) do
+		Data.give(player, prize)
+	end
+	return true, got
 end
 
 -- ------------------------------------------------------------------ the tutorial
@@ -400,8 +549,8 @@ local function showFollow(player, session)
 	for _, object in ipairs(session.follow ~= "none" and Data.pets(player) or {}) do
 		local pet, slot = Config.petByName[object.Name], object:GetAttribute("Slot")
 		if pet and slot then
-			if not best or pet.power > best.power or pet.power == best.power and slot < best.slot then
-				best = { power = pet.power, slot = slot }
+			if not best or Config.better(pet, best) or pet.power == best.power and pet.income == best.income and slot < best.slot then
+				best = { power = pet.power, income = pet.income, slot = slot }
 			end
 			if object.Name == session.follow and (not chosen or slot == now) then
 				chosen = slot
@@ -476,9 +625,10 @@ function Data.rebirth(player)
 	for kind, first in pairs({ rope = FIRST_ROPE, bait = FIRST_BAIT }) do
 		if not keep[kind] then
 			for _, item in ipairs(Config.Goods[kind]) do
-				Data.setItem(player, item.name, item.name == first)
+				Data.setItem(player, item.name, item.name == first or session.paid[item.name] == true)
 			end
-			Data.choose(player, Config.find(first))
+			local paid = kind == "rope" and Data.paidRopes(session) or {}
+			Data.choose(player, Config.find(paid[#paid] or first))
 		end
 	end
 	if not keep.bars then
@@ -520,7 +670,8 @@ local function names(value)
 end
 
 local function load(player)
-	local session = { items = {}, bars = {}, ready = false, saves = false, busy = false, wheel = { next = 0, spins = 0 }, receipts = {}, decor = {}, follow = "auto" }
+	local session = { items = {}, bars = {}, ready = false, saves = false, busy = false, wheel = { next = 0, spins = 0 }, receipts = {}, decor = {}, follow = "auto", paid = {}, codes = {}, best = {},
+		season = { points = 0, free = {}, gold = {} } }
 	sessions[player] = session
 	local data, ok = nil, false
 	if store then
@@ -587,8 +738,8 @@ local function load(player)
 	for _, list in ipairs({ names(data.album), names(data.pets) }) do
 		for _, name in ipairs(list) do
 			local pet = Config.petByName[name]
-			if pet and not Config.inAlbum(album, name) then
-				album = album .. name .. "|"
+			if pet and not Config.inAlbum(album, pet.kind) then
+				album = album .. pet.kind .. "|"
 				world = math.max(world, pet.world)
 			end
 		end
@@ -641,6 +792,42 @@ local function load(player)
 		local mine = item and item.kind == kind and (item.price == 0 or session.decor[item.name])
 		player:SetAttribute(Config.DecorAttribute[kind], mine and item.name or Config.Decor[kind][1].name)
 	end
+	Data.add(player, "Coins", math.max(0, math.floor(number(data.coins, 0))))
+	for _, name in ipairs(names(data.paid)) do
+		if Config.find(name) and Config.find(name).kind == "rope" then
+			session.paid[name] = true
+			Data.setItem(player, name, true)
+		end
+	end
+	player:SetAttribute("Paid", table.concat(Data.paidRopes(session), "|"))
+	local shinies = "|"
+	for _, list in ipairs({ names(data.shinies), names(data.pets) }) do
+		for _, name in ipairs(list) do
+			local pet = Config.petByName[name]
+			if pet and pet.shiny > 0 and not Config.inAlbum(shinies, name) then
+				shinies = shinies .. name .. "|"
+			end
+		end
+	end
+	player:SetAttribute("Shinies", shinies)
+	for _, code in ipairs(names(data.codes)) do
+		session.codes[code] = true
+	end
+	for _, stat in ipairs(Data.TOP) do
+		session.best[stat] = math.max(0, number(type(data.best) == "table" and data.best[stat], 0))
+	end
+	local season = type(data.season) == "table" and data.season or {}
+	if season.number == Config.Season.number then            -- an old season: everything from the start
+		session.season.points = math.max(0, math.floor(number(season.points, 0)))
+		for key, saved in pairs({ free = data.seasonFree, gold = data.seasonPaid }) do
+			for _, level in ipairs(type(saved) == "table" and saved or {}) do
+				if type(level) == "number" and Config.Season.levels[level] then
+					session.season[key][level] = true
+				end
+			end
+		end
+	end
+	showSeason(player, session)
 	session.follow = type(data.follow) == "string" and data.follow or "auto"
 	showFollow(player, session)
 	-- the pets have worked while the player was away
@@ -696,8 +883,13 @@ save = function(player, session)
 		boosts = { Money = rest("Money"), Strength = rest("Strength") }, tutor = player:GetAttribute("Tutor") and "on" or "off",
 		rebirths = player:GetAttribute("Rebirths") or 0, life = string.split(player:GetAttribute("Life") or "", "|"), seen = math.floor(now),
 		decor = decorNames(session), fence = player:GetAttribute("DecorFence"), floor = player:GetAttribute("DecorFloor"), fountain = player:GetAttribute("DecorFountain"),
-		follow = session.follow,
+		follow = session.follow, coins = Data.stat(player, "Coins"), paid = Data.paidRopes(session), shinies = string.split(player:GetAttribute("Shinies") or "", "|"),
+		codes = {}, best = table.clone(session.best), season = { number = Config.Season.number, points = session.season.points },
+		seasonFree = numbers(session.season.free, #Config.Season.levels), seasonPaid = numbers(session.season.gold, #Config.Season.levels),
 	}
+	for code in pairs(session.codes) do
+		table.insert(data.codes, code)
+	end
 	local ok, message = pcall(function()
 		store:SetAsync("p" .. player.UserId, data)
 	end)

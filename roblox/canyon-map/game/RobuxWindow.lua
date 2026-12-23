@@ -1,11 +1,11 @@
 -- RobuxWindow: the shop for Robux: x2 money, x2 catch, ropes and packs of money (Config.Robux).
--- ONLY A PICTURE for now: a button shows a message, no purchase is opened, nothing is charged and nothing is given. For real
--- purchases every row needs a game pass or a developer product from the page of the game, MarketplaceService and
--- ProcessReceipt on the server.
+-- What a button does is in Buy, what is given in Purchases on the server.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shop = script.Parent
 local Config = require(Shop:WaitForChild("Config"))
+local Buy = require(Shop:WaitForChild("Buy"))
 local Gui = ReplicatedStorage:WaitForChild("GameGui")
 local Look = require(Gui:WaitForChild("Config"))
 local Kit = require(Gui:WaitForChild("Kit"))
@@ -44,6 +44,7 @@ function RobuxWindow.create(gui)
 	}, grid)
 
 	local pack = 0
+	local buttons = {}
 	for i, offer in ipairs(Config.Robux) do
 		local _, face = Kit.plate("Frame", grid, { Name = "Offer" .. i, LayoutOrder = i }, { paint = PAINT[offer.kind], radius = 8 })
 		local name = offer.name or "$" .. short(offer.money)
@@ -74,14 +75,30 @@ function RobuxWindow.create(gui)
 			local tag = Kit.box(face, { Name = "Hit", BackgroundColor3 = Color3.fromRGB(232, 40, 60), BackgroundTransparency = 0, Position = UDim2.fromOffset(5, 40), Size = UDim2.fromOffset(38, 19), Rotation = -10, ZIndex = 4 }, 2.5, 5)
 			ItemStyle.text(tag, { Name = "Text", Text = T.robuxHit, TextSize = 12, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 5 }, 1.5)
 		end
-		Kit.button(face, {
+		local button = Kit.button(face, {
 			name = "Buy", icon = "robux", iconSize = 24, iconLeft = 20, gap = 6, text = tostring(offer.price), textSize = 19, paint = P.Green,
 			holder = { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -5), Size = UDim2.new(1, -10, 0, 44), ZIndex = 3 },
 			onClick = function()
-				Kit.toast(T.robuxSoon)
+				Buy.ask("Robux", i)
 			end,
 		})
+		Buy.price(offer, button.label)
+		buttons[offer] = button
 	end
+	-- passes and ropes are bought once
+	local player = Players.LocalPlayer
+	local function showOwned()
+		for offer, button in pairs(buttons) do
+			if Buy.owned(offer) then
+				button.label.Text = T.robuxMine
+				button.setColor(P.Gray)
+			end
+		end
+	end
+	for _, name in ipairs({ "PassMoney", "PassLuck", "Paid" }) do
+		player:GetAttributeChangedSignal(name):Connect(showOwned)
+	end
+	window.onOpen = showOwned
 
 	Layout.bind(function(info)
 		local w = math.min(5 * (CELL_W + GAP) + 40, info.width / info.scale - 16)

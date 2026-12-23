@@ -180,18 +180,19 @@ function Show.create(playerGui)
 
 	function self.caught(pet, isNew)
 		queue(function()
-			local rarity = Config.Rarity[pet.rarity]
+			local color = Config.petColor(pet)
 			local frame, scale = holder("Caught", "small")
 			frame.Size = UDim2.fromOffset(420, 330)
-			local turn = rays(frame, -45, rarity.color, 360)
+			local turn = rays(frame, -45, color, 360)
 			local tool = PetModel.tool(pet)
 			local picture = ItemIcon(tool, 190, frame)
 			tool:Destroy()
 			picture.AnchorPoint = MIDDLE
-			local _, fade1 = letters(frame, "Title", isNew and T.caughtNew or T.caughtTitle, 34, GOLD, -150)
-			local _, fade2 = letters(frame, "PetName", pet.name, 34, rarity.color, 64)
-			local _, fade3 = letters(frame, "Info", rarity.name .. "  ·  " .. Config.income(pet, short), 22, WHITE, 97)
+			local _, fade1 = letters(frame, "Title", T.shinyCaught[pet.shiny] or isNew and T.caughtNew or T.caughtTitle, 34, GOLD, -150)
+			local _, fade2 = letters(frame, "PetName", pet.name, 34, color, 64)
+			local _, fade3 = letters(frame, "Info", Config.rarityText(pet) .. "  ·  " .. Config.income(pet, short), 22, WHITE, 97)
 			local _, fade4 = letters(frame, "Home", T.caughtHome, 18, GREEN, 124)
+			local _, fade5 = letters(frame, "Points", string.format(T.points, Config.catchPoints(pet)), 16, CYAN, 147)
 			local time = 2.1 + pet.rarity * 0.2
 			run(time, function(k, age)
 				local out = math.clamp((age - time + 0.35) / 0.35, 0, 1)
@@ -199,7 +200,7 @@ function Show.create(playerGui)
 				frame.Position = UDim2.new(0.5 + out * 0.42, 0, (low and 0.585 or phone and 0.5 or 0.4) + out * 0.05, 0)       -- flies to the button with the own pets
 				picture.Position = UDim2.new(0.5, 0, 0.5, -45 - math.abs(math.sin(age * 5)) * 12 * (1 - out))
 				turn(age, out)
-				for _, fade in ipairs({ fade1, fade2, fade3, fade4 }) do
+				for _, fade in ipairs({ fade1, fade2, fade3, fade4, fade5 }) do
 					fade(out)
 				end
 			end, function()
@@ -276,11 +277,11 @@ function Show.create(playerGui)
 	function self.worldDone(world, reward, onStart)
 		local new = MapConfig.Worlds[world + 1]
 		banner(string.format(T.worldDone, world), 62, {
-			{ string.format(T.worldNext, new.id, new.name), CYAN, 34 }, { string.format(T.worldReward, short(reward)), GREEN, 34 },
+			{ string.format(T.worldNext, new.id, new.name), CYAN, 34 }, { string.format(T.worldReward, short(reward), Config.Coins.world), GREEN, 34 },
 		}, onStart)
 	end
 	function self.allDone(reward, onStart)
-		banner(T.allDoneTitle, 48, { { T.allDone, CYAN, 34 }, { string.format(T.worldReward, short(reward)), GREEN, 34 } }, onStart)
+		banner(T.allDoneTitle, 48, { { T.allDone, CYAN, 34 }, { string.format(T.worldReward, short(reward), Config.Coins.world), GREEN, 34 } }, onStart)
 	end
 
 	function self.rebirth(count, onStart)
@@ -290,13 +291,13 @@ function Show.create(playerGui)
 	-- prize: see BossFight; pet: the won pet or nil
 	function self.boss(prize, pet, onStart)
 		if prize.won then
-			local lines = { { string.format(T.bossMoney, short(prize.money)), GREEN, 34 }, { string.format(T.bossPlace, prize.place, prize.count, prize.share), CYAN, 28 } }
+			local lines = { { string.format(T.bossMoney, short(prize.money), prize.coins or 0), GREEN, 34 }, { string.format(T.bossPlace, prize.place, prize.count, prize.share), CYAN, 28 } }
 			if pet then
 				table.insert(lines, 2, { string.format(T.bossPet, pet.name), Config.Rarity[pet.rarity].color, 32 })
 			end
 			banner(T.bossWon, 58, lines, onStart)
 		else
-			self.shout(T.bossLost, string.format(T.bossMoney, short(prize.money)))
+			self.shout(T.bossLost, string.format(T.bossMoney, short(prize.money), prize.coins or 0))
 		end
 	end
 	function self.shout(text, hint)
