@@ -185,7 +185,8 @@ local function frame(name, pos, at, fov, noGui, env)
 	if swarm then M.solve(swarm) end
 	for _, root in ipairs(workspace:GetChildren()) do
 		local body = root:FindFirstChildOfClass("Humanoid")
-		for _, o in ipairs(body and {} or { root, unpack(root:GetDescendants()) }) do
+		local parts = body and {} or root:GetDescendants() if not body then table.insert(parts, root) end
+		for _, o in ipairs(parts) do
 			local p = KEEP[o]
 			if o:IsA("BasePart") then
 				one(o)

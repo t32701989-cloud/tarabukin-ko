@@ -103,7 +103,13 @@ function World.cell(x: number, z: number): (number, number)
 end
 
 function World.inside(x: number, z: number): boolean             -- in the bunker
-	return z < -1 and z > -256 and math.abs(x) < 45
+	return z < -1 and z > -222 and math.abs(x) < 128
+end
+
+-- the height of the floor: 0 in the street and in the lock, then the slope, then the rooms that lie deep
+World.Deep, World.RampA, World.RampB = 18, -20, -56            -- the same numbers as in tools/plan.py
+function World.floor(z: number): number
+	return -World.Deep * math.clamp((World.RampA - z) / (World.RampA - World.RampB), 0, 1)
 end
 
 return World

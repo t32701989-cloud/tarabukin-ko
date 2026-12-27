@@ -1,5 +1,6 @@
 """Checks of the map and of the place file: python3 tools/check.py
 faces that flicker, free ways to the lifts, unique names, a file that can be read back"""
+import math
 import os
 import re
 import sys
@@ -7,6 +8,7 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 
+import cells
 import city
 import flicker as faces
 import lobby
@@ -105,6 +107,49 @@ for names, where, end in ((MODULES, "", ".lua"), (STORY, "story", ".lua"), (CLIE
 total = sum(len(boxes(n)) for n in (root, store, pictures))
 if sum(i.get("class") in PARTS for i in tree.iter("Item")) != total:
     fail("the number of parts differs")
+
+# ---- the bunker: everybody can come to every plate and to every thing that is used, also when everything is built
+rows, things, doors = cells.bunker()
+grid = [list(r) for r in rows]
+for list_ in things.values():
+    for j, i in list_:
+        grid[j][i] = "1"
+seen, todo = {(cells.SNZ - 1, cells.SNX // 2): 0}, [(cells.SNZ - 1, cells.SNX // 2)]
+for j, i in todo:
+    for q in ((j + 1, i), (j - 1, i), (j, i + 1), (j, i - 1)):
+        if 0 <= q[0] < cells.SNZ and 0 <= q[1] < cells.SNX and grid[q[0]][q[1]] == "0" and q not in seen:
+            seen[q] = seen[j, i] + 1
+            todo.append(q)
+print("the longest way in the bunker: %d studs" % (max(seen.values()) * 2))
+
+
+def near(p, far):
+    j, i = int((p[2] - cells.SZ) // 2), int((p[0] - cells.SX) // 2)
+    n = int(far // 2) + 1
+    return any(((j + a), (i + b)) in seen and math.hypot(a, b) * 2 <= far for a in range(-n, n + 1) for b in range(-n, n + 1))
+
+
+things_ = [(n, path) for n, path in built if ".Pad_" not in "." + path and n.props["cf"].p[2] < -1]
+low = np.array([np.array(n.props["cf"].p) - np.abs(np.array(n.props["cf"].R)) @ np.array(n.props["size"]) / 2 for n, _ in things_])
+high = np.array([np.array(n.props["cf"].p) + np.abs(np.array(n.props["cf"].R)) @ np.array(n.props["size"]) / 2 for n, _ in things_])
+spots = []
+for n, path in built:
+    p = n.props["cf"].p
+    if n.name.startswith("Pad_"):
+        if not near(p, 1.5):
+            fail("nobody can stand on " + n.name)
+        a, b = np.array(p) + (-2.4, 0.3, -2.4), np.array(p) + (2.4, 5, 2.4)
+        for k in np.nonzero(((low < b) & (high > a)).all(1))[0]:
+            fail("%s stands on %s" % (things_[k][1], n.name))
+        for m, q in spots:
+            if abs(q[0] - p[0]) < 5.1 and abs(q[1] - p[1]) < 5 and abs(q[2] - p[2]) < 4.5:
+                fail("%s and %s lie on each other" % (n.name, m))
+        spots.append((n.name, p))
+    elif n.name.startswith("Use_") and p[2] < -1 and not near(p, 8):
+        fail("nobody can come to " + path)
+for room in next(f for f in home.children if f.name == "Помещения").children:
+    if [c.name for c in room.children if c.name in ("Стены", "Интерьер")] != ["Стены", "Интерьер"]:
+        fail("the folders of the room " + room.name)
 
 # ---- every thing that is sold for money can be seen: a model and a plate for each name of game/Builds.lua
 with open(os.path.join(ROOT, "game", "Builds.lua"), encoding="utf-8") as g:

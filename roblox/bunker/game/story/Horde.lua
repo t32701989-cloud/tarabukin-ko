@@ -6,7 +6,7 @@
 --   number of zombies, then for each: id u16, kind u8, x and z i16 (1/64 of a stud), health u8 (0..255), flags u8 (1 = strikes, 2 = asleep)
 local Horde = {}
 local S: any
-local Foes: any, World: any, Cells: any, Builds: any
+local Foes: any, World: any, Cells: any
 
 local NX, NZ, X0, Z0, CELL = 0, 0, 0, 0, 2
 local SIDE, TOP = 0, 0                                          -- the edges of the city
@@ -15,7 +15,9 @@ local town: buffer                                              -- the walls of 
 local dist: buffer                                              -- steps to the nearest player, two bytes for a cell
 local fresh: buffer                                             -- the next field: it grows a little in every step and then takes the place of dist
 local queue: buffer
-local FAR, STEPS = 65535, 210                                   -- nobody looks for a way that is longer
+local FAR = 65535
+local STEPS, DEEP = 210, 420                                    -- nobody looks for a way that is longer; the bunker itself has long ways too
+local limit = STEPS
 
 type Foe = {
 	id: number, kind: any, x: number, z: number, hp: number, max: number, awake: boolean, strike: number, busy: number,
@@ -81,14 +83,6 @@ local function put(c: number, v: number)
 	end
 end
 
-local function rect(x1: number, x2: number, z1: number, z2: number, v: number)
-	for z = z1, z2, CELL do
-		for x = x1, x2, CELL do
-			put(at(x, z), v)
-		end
-	end
-end
-
 -- the ground of a new street: plan is from World.plan
 function Horde.street(plan: any)
 	local first = ((0 - Z0) // CELL + 1) * NX
@@ -104,19 +98,16 @@ function Horde.street(plan: any)
 	end
 end
 
-local FIRST, STEP = -57, 28                                     -- the same numbers as in tools/shelter.py
-function Horde.door(id: string)
-	local i = table.find(Builds.Rooms, id) :: number - 1
-	local z, side = FIRST - STEP / 2 - i // 2 * STEP, i % 2 == 0 and -1 or 1
-	rect(side * 7 - 0.5, side * 7 + 1.5, z - 3.5, z + 3.5, 0)
-end
-function Horde.rock(k: number)
-	rect(-5, 5, FIRST - k * STEP - 1.6, FIRST - k * STEP + 0.4, 0)
-end
-function Horde.wall(id: string)
-	for _, c in ipairs(Cells.Things[id] or {}) do
-		put(at(Cells.X + c % Cells.NX * 2 + 1, Cells.Z + c // Cells.NX * 2 + 1), 1)
+local function cells(list: { number }?, v: number)              -- numbers of tools/cells.py
+	for _, c in ipairs(list or {}) do
+		put(at(Cells.X + c % Cells.NX * 2 + 1, Cells.Z + c // Cells.NX * 2 + 1), v)
 	end
+end
+function Horde.door(id: string)                                 -- the shutter of a room is gone
+	cells(Cells.Doors[id], 0)
+end
+function Horde.wall(id: string)                                 -- a new thing stands in the way
+	cells(Cells.Things[id], 1)
 end
 
 -- how many steps it is to the nearest player (or to the shut gate)
@@ -134,9 +125,12 @@ local function begin(x: number, z: number)
 end
 
 local function flow()
-	head, tail, growing, shut = 1, 0, true, S.closed
+	head, tail, growing, shut, limit = 1, 0, true, S.closed, STEPS
 	buffer.fill(fresh, 0, 255)
 	for _, t in ipairs(targets) do
+		if t.z < World.RampB then
+			limit = DEEP
+		end
 		if closed(t.x, t.z) then                                      -- stands on a car or between walls: they come as near as they can
 			for dx = -8, 8, 2 do
 				for dz = -8, 8, 2 do
@@ -163,7 +157,7 @@ local function grow()
 		local c = buffer.readu32(queue, head * 4)
 		head += 1
 		local d = buffer.readu16(fresh, c * 2) + 1
-		if d < STEPS then
+		if d < limit then
 			for way = 1, 4 do
 				local n = way == 1 and c + 1 or way == 2 and c - 1 or way == 3 and c + NX or c - NX
 				if n >= 0 and n < all and buffer.readu8(wall, n) == 0 and buffer.readu16(fresh, n * 2) == FAR and not (shut and n // NX == gate) then
@@ -181,13 +175,14 @@ local function grow()
 end
 
 -- ---------------------------------------------------------------- coming and going
+local GENTLE = { 0.18, 0.4, 0.7 }                              -- the first nights: the gate of a beginner holds longer
 local function add(kind: any, x: number, z: number, awake: boolean): Foe
 	nextId = nextId % 65000 + 1
 	local hp, gate, pay = Foes.power(S.day)
 	local health = kind.hp * hp / Foes.power(kind.day)                 -- the numbers of a kind are for the day when it comes
 	local foe: Foe = {
 		id = nextId, kind = kind, x = x, z = z, hp = health, max = health, awake = awake, strike = 0, busy = 0, toX = x, toZ = z, think = 0,
-		pay = math.max(1, math.floor(kind.pay * pay / select(3, Foes.power(kind.day)) + 0.5)), gate = kind.gate * gate / select(2, Foes.power(kind.day)), hit = Foes.hit(kind, S.day),
+		pay = math.max(1, math.floor(kind.pay * pay / select(3, Foes.power(kind.day)) + 0.5)), gate = kind.gate * gate / select(2, Foes.power(kind.day)) * (GENTLE[S.day] or 1), hit = Foes.hit(kind, S.day),
 	}
 	table.insert(foes, foe)
 	return foe
@@ -201,12 +196,17 @@ local function place(low: number, high: number): (number?, number?)
 			table.insert(out, t)
 		end
 	end
+	local home = 0                                               -- everybody is deep in the bunker: count from the gate
+	if #out == 0 then
+		home = buffer.readu16(dist, at(0, 1) * 2)
+		home = home < FAR and home or 0
+	end
 	for _ = 1, 90 do
 		local t = #out > 0 and out[rng:NextInteger(1, #out)] or nil
 		local x, z = (t and t.x or 0) + rng:NextNumber(-high, high) * 1.5, (t and t.z or 0) + rng:NextNumber(-high, high) * 1.5
 		local c = z > 46 and at(x, z) or -1
 		if c >= 0 and buffer.readu8(wall, c) == 0 then
-			local d = buffer.readu16(dist, c * 2)
+			local d = buffer.readu16(dist, c * 2) - home
 			if d >= low and d <= high then
 				return x, z
 			end
@@ -414,7 +414,7 @@ local function think(foe: Foe, dt: number, now: number, night: boolean)
 	if now < foe.busy then                                         -- stands while it strikes
 		return
 	end
-	local seen = best and near < 60 and math.abs(best.y - 3) < 9 and clear(foe.x, foe.z, best.x, best.z)
+	local seen = best and near < 60 and math.abs(best.y - World.floor(best.z) - 3) < 9 and clear(foe.x, foe.z, best.x, best.z)
 		and not (S.closed and (best.z < -2.7) ~= (foe.z < -2.7) and not kind.spit)
 	if seen and best and near <= kind.reach then
 		if now >= foe.strike then
@@ -548,7 +548,7 @@ end
 
 function Horde.start(state: any)
 	S = state
-	Foes, World, Cells, Builds = S.Foes, S.World, S.Cells, S.Builds
+	Foes, World, Cells = S.Foes, S.World, S.Cells
 	NX, NZ, X0, Z0, CELL = World.NX, World.NZ, World.X0, World.Z0, World.CELL
 	SIDE, TOP = World.Left - 4, World.Top - 4
 	wall, town, dist, fresh, queue = buffer.create(NX * NZ), buffer.create(NX * NZ), buffer.create(NX * NZ * 2), buffer.create(NX * NZ * 2), buffer.create(NX * NZ * 4 + 8)
@@ -568,12 +568,8 @@ function Horde.start(state: any)
 	rows(Cells.Bunker, Cells.NX, function(i, j)
 		put(at(Cells.X + i * 2 + 1, Cells.Z + j * 2 + 1), 1)
 	end)
-	for i = 0, #Builds.Rooms - 1 do                              -- the shutters and the rubble
-		local z, side = FIRST - STEP / 2 - i // 2 * STEP, i % 2 == 0 and -1 or 1
-		rect(side * 7 - 0.5, side * 7 + 1.5, z - 3.5, z + 3.5, 2)
-	end
-	for k = 1, #Builds.Rooms / 2 - 1 do
-		rect(-5, 5, FIRST - k * STEP - 1.6, FIRST - k * STEP + 0.4, 2)
+	for _, list in pairs(Cells.Doors) do                         -- the shutters
+		cells(list, 2)
 	end
 	buffer.fill(dist, 0, 255)
 end

@@ -3,6 +3,7 @@
 local folder = script.Parent
 local Foes = require(folder:WaitForChild("Foes")) :: any
 local Kit = require(folder:WaitForChild("Kit")) :: any
+local World = require(folder:WaitForChild("World")) :: any
 local art = folder:WaitForChild("Art"):WaitForChild("Zombies")
 
 local Swarm = {}
@@ -120,7 +121,7 @@ function Swarm.dead(id: number)
 end
 
 function Swarm.head(one: One): Vector3
-	return Vector3.new(one.x, one.kind.height * 0.8, one.z)
+	return Vector3.new(one.x, World.floor(one.z) + one.kind.height * 0.8, one.z)
 end
 
 function Swarm.step(dt: number, clock: number, eye: Vector3)
@@ -152,9 +153,10 @@ function Swarm.step(dt: number, clock: number, eye: Vector3)
 		if (one.x - eye.X) ^ 2 + (one.z - eye.Z) ^ 2 > 62500 then
 			continue
 		end
-		local base = CFrame.new(one.x, math.abs(math.sin(one.walk)) * 0.12, one.z) * CFrame.Angles(0, one.turn, 0)
+		local ground = World.floor(one.z)
+		local base = CFrame.new(one.x, ground + math.abs(math.sin(one.walk)) * 0.12, one.z) * CFrame.Angles(0, one.turn, 0)
 		if fall then
-			base = CFrame.new(one.x, 0.4 - math.max(0, fall - 1.5) * one.kind.height * 0.4, one.z) * CFrame.Angles(0, one.turn, 0) * CFrame.Angles(math.rad(88) * math.min(1, fall * 2.6) ^ 2, 0, 0)
+			base = CFrame.new(one.x, ground + 0.4 - math.max(0, fall - 1.5) * one.kind.height * 0.4, one.z) * CFrame.Angles(0, one.turn, 0) * CFrame.Angles(math.rad(88) * math.min(1, fall * 2.6) ^ 2, 0, 0)
 		elseif clock - one.hit < 0.12 then
 			base *= CFrame.Angles(math.rad(7), 0, 0)
 		end

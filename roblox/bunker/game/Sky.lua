@@ -19,7 +19,7 @@ local function mix(a: Color3, b: Color3, t: number): Color3
 end
 
 local DAY, NIGHT, RED_NIGHT = Color3.fromRGB(150, 152, 156), Color3.fromRGB(56, 70, 98), Color3.fromRGB(112, 40, 40)
-local INSIDE = Color3.fromRGB(92, 90, 88)
+local INSIDE = Color3.fromRGB(98, 102, 108)
 
 local function theme(): any
 	local id = state:GetAttribute("Theme")

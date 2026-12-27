@@ -187,7 +187,7 @@ function Bag.fire(player: Player, ids: any, aim: any)
 		if foe then
 			done[id] = true
 			local d = math.sqrt((foe.x - root.Position.X) ^ 2 + (foe.z - root.Position.Z) ^ 2)
-			if d <= info.range + foe.kind.wide + 6 and (not info.melee or math.abs(root.Position.Y - 3) < 8) then
+			if d <= info.range + foe.kind.wide + 6 and (not info.melee or math.abs(root.Position.Y - S.World.floor(root.Position.Z) - 3) < 8) then
 				local v = info.damage * S.Base.damage() * (i == 1 and 1 or 0.6)
 				if info.melee and S.have.weights then
 					v *= 1.5
@@ -449,7 +449,7 @@ local function drops(player: Player, at: Vector3)               -- the dead one 
 	local P = S.players[player]
 	for i, id in ipairs(P.bag) do
 		local a = i * 2.4
-		S.Street.put(id, CFrame.new(at.X + math.cos(a) * (2 + i * 0.3), 0.15, at.Z + math.sin(a) * (2 + i * 0.3)))
+		S.Street.put(id, CFrame.new(at.X + math.cos(a) * (2 + i * 0.3), S.World.floor(at.Z) + 0.15, at.Z + math.sin(a) * (2 + i * 0.3)))
 	end
 	if #P.bag > 0 then
 		S.note(player, "Рюкзак остался там, где ты упал")

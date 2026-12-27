@@ -1018,7 +1018,9 @@ def far(root):
 
 def ground():
     g = Node("Folder", "Ground")
-    g.box("Ground", (1000, 4, 900), (0, -2.1, 400), (96, 104, 72), "Grass")
+    g.box("Ground", (1000, 4, 851.5), (0, -2.1, 424.25), (96, 104, 72), "Grass")
+    for s in (-1, 1):                                               # behind the hill only at the sides: the bunker lies there
+        g.box("Ground", (360, 4, 48.5), (s * 320, -2.1, -25.75), (96, 104, 72), "Grass")
     w = g.folder("Walls")
     x, z = EDGE + 12, Z_END
     for size, at in (((2, 120, z + 20), (-x, 60, z / 2)), ((2, 120, z + 20), (x, 60, z / 2)), ((2 * x + 4, 120, 2), (0, 60, z))):

@@ -18,7 +18,7 @@ local list: { any } = {
 	{ id = "shelf2", in_ = "storage", name = "Стеллаж", cost = 180, need = "shelf1", info = "Склад +15 мест" },
 	{ id = "turret1", name = "Турель", cost = 320, use = 3, need = "gen1", info = "Сама стреляет по зомби" },
 
-	room("kitchen", "Отсек «Кухня»", 380, "Еда каждый день"),
+	room("kitchen", "Отсек «Столовая»", 380, "Еда каждый день"),
 	{ id = "stove", in_ = "kitchen", name = "Плита", cost = 260, use = 2, info = "Еда сытнее на 40%" },
 	{ id = "fridge", in_ = "kitchen", name = "Холодильник", cost = 340, use = 2, info = "Утром +1 еда на склад" },
 	room("bedroom", "Отсек «Спальня»", 520, "Отдых и здоровье"),
@@ -33,7 +33,7 @@ local list: { any } = {
 
 	room("workshop", "Отсек «Мастерская»", 950, "Оружие и патроны"),
 	{ id = "bench", in_ = "workshop", name = "Верстак", cost = 600, info = "Можно улучшать урон оружия" },
-	room("medbay", "Отсек «Медпункт»", 1200, "Лечение"),
+	room("medbay", "Отсек «Медблок»", 1200, "Лечение"),
 	{ id = "couch", in_ = "medbay", name = "Кушетка", cost = 700, use = 1, info = "Лечит бесплатно" },
 	{ id = "turret2", name = "Вторая турель", cost = 1300, use = 3, need = "turret1", info = "Сама стреляет по зомби" },
 	{ id = "press", in_ = "workshop", name = "Патронный пресс", cost = 1200, use = 2, info = "Утром +24 патрона 9 мм каждому" },
@@ -43,7 +43,7 @@ local list: { any } = {
 	{ id = "shelf3", in_ = "storage", name = "Стеллаж", cost = 1500, need = "shelf2", info = "Склад +25 мест" },
 	{ id = "lathe", in_ = "workshop", name = "Токарный станок", cost = 1900, use = 3, info = "Утром дробь и 7,62 каждому" },
 
-	room("water", "Отсек «Водоочистка»", 2300, "Чистая вода"),
+	room("water", "Отсек «Фильтрационная»", 2300, "Чистая вода"),
 	{ id = "filter1", in_ = "water", name = "Фильтр", cost = 1300, use = 2, info = "Утром +2 воды" },
 	room("farm", "Отсек «Ферма»", 2800, "Своя еда"),
 	{ id = "crop1", in_ = "farm", name = "Грядка: кукуруза", cost = 1200, use = 1, info = "Урожай каждое утро" },
@@ -55,7 +55,7 @@ local list: { any } = {
 	{ id = "jukebox", name = "Музыкальный автомат", cost = 2600, use = 1, need = "sofa", info = "Утренний доход +5%" },
 	{ id = "crop3", in_ = "farm", name = "Грядка: картошка", cost = 2700, use = 1, need = "crop2", info = "Урожай каждое утро" },
 
-	room("radio", "Отсек «Радиорубка»", 4600, "Связь с миром"),
+	room("radio", "Отсек «Комната управления»", 4600, "Связь с миром"),
 	{ id = "station", in_ = "radio", name = "Радиостанция", cost = 2600, use = 2, info = "Скупщик платит на 20% больше" },
 	room("armory", "Отсек «Оружейная»", 5600, "Оружие всегда рядом"),
 	{ id = "rack", in_ = "armory", name = "Стойка с оружием", cost = 3300, info = "Покупай оружие и патроны в бункере" },

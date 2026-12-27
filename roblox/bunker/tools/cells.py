@@ -3,12 +3,13 @@ The plan of the city for the map of a player -> game/Town.lua"""
 import os
 
 import city
+import plan
 import shelter
 import street
 from scene import Node
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SX, SZ, SNX, SNZ = -46, -258, 46, 129                              # the grid of the bunker
+SX, SZ, SNX, SNZ = -136, -258, 136, 130                              # the grid of the bunker
 CX, CZ, CNX, CNZ = -344, 0, 344, 347                                # the grid of the city
 
 
@@ -38,18 +39,36 @@ def lots():
 
 
 def bunker():
-    root, builds = shelter.build()
+    """the rooms lie on one level here. Returns the walls, the cells of every thing that is built later and of the shutters.
+    What cannot be reached from the gate counts as a wall"""
+    root, builds = shelter.build(0)
     base = Node("Folder", "Base")
     for f in root.children:
-        if f.name in ("Shell", "Start"):
+        if f.name in ("Front", "Hill", "Помещения"):
             base.add(f)
-    rows = street.solid_cells(base, SX, SZ, SNX, SNZ)
-    things = {}
-    for m in builds.children:
-        cells = [(j, i) for j, r in enumerate(street.solid_cells(m, SX, SZ, SNX, SNZ)) for i, c in enumerate(r) if c == "1" and rows[j][i] == "0"]
-        if cells:
-            things[m.name] = cells
-    return rows, things
+    rows = [list(r) for r in street.solid_cells(base, SX, SZ, SNX, SNZ)]
+    for j in range(SNZ):                                            # the walls of the slope
+        z = SZ + j * 2 + 1
+        for i in range(SNX):
+            if plan.RAMP_B - 2 < z < -18 and abs(SX + i * 2 + 1) > 8:
+                rows[j][i] = "1"
+    seen, todo = {(SNZ - 1, SNX // 2)}, [(SNZ - 1, SNX // 2)]
+    while todo:
+        j, i = todo.pop()
+        for a, b in ((j + 1, i), (j - 1, i), (j, i + 1), (j, i - 1)):
+            if 0 <= a < SNZ and 0 <= b < SNX and rows[a][b] == "0" and (a, b) not in seen:
+                seen.add((a, b))
+                todo.append((a, b))
+    rows = ["".join("0" if (j, i) in seen else "1" for i in range(SNX)) for j in range(SNZ)]
+
+    def cells(node):
+        return [(j, i) for j, r in enumerate(street.solid_cells(node, SX, SZ, SNX, SNZ)) for i, c in enumerate(r) if c == "1" and rows[j][i] == "0"]
+    things = {m.name: cells(m) for m in builds.children}
+    doors = {}
+    for m in next(f for f in root.children if f.name == "Plugs").children:
+        doors[m.name[5:]] = cells(m)
+        assert len(doors[m.name[5:]]) >= 4, m.name
+    return rows, {k: v for k, v in things.items() if v}, doors
 
 
 def town():
@@ -105,11 +124,14 @@ def write():
     for f in far:
         print("a place for things that cannot be reached:", *f)
     print("free cells of the city %d, shut in %d" % (sum(r.count("0") for r in rows), lost))
-    rows, things = bunker()
+    rows, things, doors = bunker()
     out += ['\tBunker = "%s",' % pack(rows), "\tThings = {"]
     for name, cells in things.items():
         out.append("\t\t%s = { %s }," % (name, ", ".join(str(j * SNX + i) for j, i in cells)))
-    out += ["\t},", "\tX = %d, Z = %d, NX = %d, NZ = %d," % (SX, SZ, SNX, SNZ), "}", ""]
+    out += ["\t},", "\tDoors = {"]
+    for name, cells in doors.items():
+        out.append("\t\t%s = { %s }," % (name, ", ".join(str(j * SNX + i) for j, i in cells)))
+    out += ["\t},", "\tDeep = %d, RampA = %d, RampB = %d,                              -- the slope: from z = RampA (y = 0) to z = RampB (y = -Deep)" % (plan.DEEP, plan.RAMP_A, plan.RAMP_B), "\tX = %d, Z = %d, NX = %d, NZ = %d," % (SX, SZ, SNX, SNZ), "}", ""]
     with open(os.path.join(HERE, "..", "game", "Cells.lua"), "w") as f:
         f.write("\n".join(out))
 

@@ -16,10 +16,14 @@ local function old(day, more)
 	for k, x in pairs(more or {}) do t[k] = x end
 	return t
 end
-local function at(p, x, z, turn) p.Character:PivotTo(CFrame.new(x, 3, z) * CFrame.Angles(0, math.rad(turn or 0), 0)) M.step(0.1) end
+local function at(p, x, z, turn)
+	local y = require(folder.World).floor(z)
+	if p == M.player then M.rawSet(workspace.CurrentCamera, "CFrame", CFrame.new(x, y + 8, z)) end          -- the camera goes with the player: far rooms are hidden
+	p.Character:PivotTo(CFrame.new(x, 3 + y, z) * CFrame.Angles(0, math.rad(turn or 0), 0)) M.step(0.1)
+end
 local function st(k) return folder.State:GetAttribute(k) end
 local function P() return S.players[M.player] end
-local function use(what) return workspace.Shelter:FindFirstChild("Use_" .. what, true).CFrame.Position end
+local function use(what) return S.Base.places[what][1] end
 local function near(p, what, side) local a = use(what) at(p, a.X + (side or 0), a.Z + (a.Z > -8 and -4 or 0)) end
 local function wish(...) M.sig(folder.Do, "OnServerEvent"):Fire(...) end
 local function doing(...) wish(M.player, ...) M.step(0.15) end
@@ -44,7 +48,7 @@ function SCENARIO.first()
 	local root = M.player.Character.HumanoidRootPart ok(root.Position.Z < -6 and math.abs(root.Position.X) < 22, "stands in the bunker " .. root.Position.Z) eq(P().guns[1].id, "bat", "a bat") ok(M.player.Character:FindFirstChildOfClass("Tool") ~= nil, "in the hands")
 	eq(M.core.Backpack, false, "no usual backpack") eq(guide.Enabled, true, "the lessons") eq(text(guide.Box.Count), "1/6", "the first step") eq(text(hud.Clock.Day), "ДЕНЬ 1", "the day") eq(text(hud.Stats.Money), "50", "money")
 	M.step(3) eq(#S.Horde.foes, 0, "no zombies at first")
-	at(M.player, 0, -24, 0) view("story_spawn", v(3, 9, -36), v(-1, 4, -4), "inside")
+	at(M.player, 5, -119, 0) view("story_spawn", v(9, -8, -130), v(2, -12, -96), "inside")
 	near(M.player, "gate") ok(M.prompt(M.player, "Открыть ворота"), "the button") M.step(1.5) eq(st("Closed"), false, "open") eq(text(guide.Box.Count), "2/6", "the second step") eq(workspace.Shelter.Gate.Block.CanCollide, false, "a free way")
 	at(M.player, 0, 14, 180) view("story_out", v(-3, 9, 2), v(5, 3, 40), "day")
 	local loot = workspace.Street.Loot
@@ -60,14 +64,14 @@ function SCENARIO.first()
 	end
 	ok(take("loot"), "scrap") eq(#P().bag, 1, "one thing") at(M.player, -4, 20, 180) view("story_loot", v(-7, 8, 10), v(-2, 1.5, 27), "day") ok(take("loot"), "tools") ok(take("drink"), "water") eq(#P().bag, 3, "full") eq(st("Slots"), 3, "3 places")
 	take("food") eq(#P().bag, 3, "the backpack is full") ok(string.find(note("note")[3], "Рюкзак полон") ~= nil, "why") M.step(0.5) eq(text(guide.Box.Count), "3/6", "the third step")
-	near(M.player, "sell") ok(M.prompt(M.player, "Продать вещи"), "the machine") M.step(0.3) eq(gui("Windows").Enabled, true, "the window of sale") view("story_sell", v(6, 8, -30), v(8, 4, -14), "inside")
+	near(M.player, "sell") ok(M.prompt(M.player, "Продать вещи"), "the machine") M.step(0.3) eq(gui("Windows").Enabled, true, "the window of sale") view("story_sell", v(15, -9, -118), v(30, -13.5, -106), "inside")
 	local w = gui("Windows").Window M.click(w.All) M.step(0.3) ok(st("Money") > 70, "sold: " .. st("Money")) eq(#P().bag, 1, "water stays") ok(table.find(P().bag, "water") ~= nil, "it is water") M.click(w.Close) eq(gui("Windows").Enabled, false, "closed") eq(text(guide.Box.Count), "4/6", "the fourth step")
 	eq(pad("pack").Transparency < 1, true, "the pad is seen") eq(pad("pack").Color == Color3.fromRGB(72, 220, 96), true, "green: enough money") ok(true, "") eq(pad("generator").Color == Color3.fromRGB(220, 58, 46), true, "red: too dear")
-	view("story_pads", v(8, 9, -13), v(-12, 2, -40), "inside", 74)
+	view("story_pads", v(4, -7, -127), v(-22, -15, -94), "inside", 74)
 	local before = st("Money") buy("pack") eq(st("Slots"), 4, "one more place") eq(st("Money"), before - 45, "paid") M.step(0.4) eq(text(guide.Box.Count), "5/6", "the fifth step")
 	buy("generator") eq(st("Have"), "", "too dear") ok(note("poor") ~= nil, "told so")
 	near(M.player, "gate") M.prompt(M.player, "Закрыть ворота") M.step(1.5) eq(st("Closed"), true, "shut") eq(text(guide.Box.Count), "6/6", "the last step") M.step(10) eq(guide.Enabled, false, "the lessons are over")
-	P().water = 40 M.step(0.6) M.click(hud.Hot.Bag1) eq(hud.Card.Visible, true, "the card of the thing") view("story_card", v(3, 9, -36), v(-1, 4, -4), "inside") M.click(hud.Card.Use) M.step(0.3) ok(P().water > 75, "drunk: " .. P().water) eq(#P().bag, 0, "gone")
+	P().water = 40 M.step(0.6) M.click(hud.Hot.Bag1) eq(hud.Card.Visible, true, "the card of the thing") view("story_card", v(9, -8, -130), v(2, -12, -96), "inside") M.click(hud.Card.Use) M.step(0.3) ok(P().water > 75, "drunk: " .. P().water) eq(#P().bag, 0, "gone")
 	hurry(20) M.step(1) eq(string.find(text(hud.Clock.Phase), "ДО НОЧИ") ~= nil, true, "the clock")
 	skip("night", 40) M.step(12) ok(#S.Horde.foes > 0, "they come") eq(#S.Horde.foes <= 26, true, "not too many")
 	for _ = 1, 40 do if st("Gate") < st("GateMax") then break end M.step(1) end ok(st("Gate") < st("GateMax"), "they beat the gate") view("story_gate", v(-16, 12, 26), v(2, 4, 0), "night", 74)
@@ -117,18 +121,18 @@ function SCENARIO.build()
 		if best == "gym" then for _, id in ipairs({ "storage", "kitchen", "farm", "battery" }) do local i = table.find(Builds.Rooms, id) - 1 local z, side = -57 - 14 - i // 2 * 28, i % 2 == 0 and -1 or 1 end end
 	end
 	eq(n, #Builds.List, "everything can be built") eq(#workspace.Shelter.Builds:GetChildren(), n, "everything stands") for _, o in ipairs(workspace.Shelter.Plugs:GetChildren()) do ok(false, "still closed: " .. o.Name) end
-	S.fuel = 200 S.Base.power() eq(st("Power"), true, "enough power") for _, id in ipairs({ "pack", "gate", "price", "damage", "health" }) do local a = pad(id).CFrame.Position at(M.player, a.X, a.Z) M.step(50) eq(S.level[id], Builds.ById[id].max, "all levels of " .. id) S.fuel = 200 P().water, P().food = 100, 100 human().Health = 1e9 end
-	eq(st("Slots"), 21, "places") ok(human().MaxHealth >= 240, "health " .. human().MaxHealth) M.step(0.5) M.dt = nil at(M.player, 0, -24, 0) M.step(0.3)
-	view("story_rich", v(3, 9, -38), v(-1, 4, -4), "inside") view("story_corridor", v(0, 8, -58), v(0, 5, -110), "inside", 76, true)
+	S.fuel = 200 S.Base.power() eq(st("Power"), true, "enough power") for _, id in ipairs({ "pack", "gate", "price", "damage", "health" }) do local a = pad(id).CFrame.Position at(M.player, a.X, a.Z) for _ = 1, 10 do S.Horde.clearAll() human().Health = 1e9 P().water, P().food = 100, 100 M.step(5) end eq(S.level[id], Builds.ById[id].max, "all levels of " .. id) S.fuel = 200 P().water, P().food = 100, 100 human().Health = 1e9 end
+	eq(st("Slots"), 21, "places") ok(human().MaxHealth >= 240, "health " .. human().MaxHealth) M.step(0.5) M.dt = nil at(M.player, 5, -119, 0) M.step(0.3)
+	view("story_rich", v(9, -8, -130), v(2, -12, -96), "inside") view("story_corridor", v(38, -11.2, -121), v(90, -13, -121), "inside", 76, true)
 	for i, id in ipairs(Builds.Rooms) do
 		local z, side = -57 - 14 - (i - 1) // 2 * 28, i % 2 == 1 and -1 or 1
 		if id == "farm" or id == "reactor" or id == "kitchen" or id == "gym" then view("room_" .. id, v(side * 14, 8.5, z + 9), v(side * 34, 3, z - 5), "inside", 84, true) end
 	end
-	at(M.player, 0, -20) for _, id in ipairs({ "stash", "sell", "map", "shop", "heal", "fuel", "bed" }) do ok(workspace.Shelter:FindFirstChild("Use_" .. id, true) ~= nil, "there is " .. id) end
-	near(M.player, "map") ok(M.prompt(M.player, "Посмотреть"), "the map on the wall") M.step(0.4) eq(gui("Windows").Enabled, true, "the map") view("story_map", v(3, 9, -38), v(-1, 4, -4), "inside") M.key("M") eq(gui("Windows").Enabled, false, "closed")
+	at(M.player, 0, -20) for _, id in ipairs({ "stash", "sell", "map", "shop", "heal", "fuel", "bed" }) do ok(#(S.Base.places[id] or {}) > 0, "there is " .. id) end
+	near(M.player, "map") ok(M.prompt(M.player, "Посмотреть"), "the map on the wall") M.step(0.4) eq(gui("Windows").Enabled, true, "the map") view("story_map", v(9, -8, -130), v(2, -12, -96), "inside") M.key("M") eq(gui("Windows").Enabled, false, "closed")
 	local lines = S.Base.morning() ok(#lines >= 2, "income and harvest") ok((S.stash.corn or 0) >= 2 and S.stash.corn % 2 == 0 and (S.stash.water or 0) >= 8, "harvest " .. tostring(S.stash.corn) .. " " .. tostring(S.stash.water) .. " " .. table.concat(lines, "|") .. " room " .. S.Base.room())
-	near(M.player, "shop") ok(M.prompt(M.player, "Купить оружие"), "the rack") M.step(0.3) eq(gui("Windows").Window.Rack:FindFirstChild("Offer_sniper") ~= nil, true, "a rifle for sale") view("story_rack", v(3, 9, -38), v(-1, 4, -4), "inside") M.click(gui("Windows").Window.Rack.Offer_rifle.Buy) M.step(0.3) ok(P().guns[2] and P().guns[2].id == "rifle", "bought")
-	M.click(gui("Windows").Window.Close) near(M.player, "stash") M.prompt(M.player, "Открыть") M.step(0.3) view("story_stash", v(3, 9, -38), v(-1, 4, -4), "inside") local w = gui("Windows").Window M.click(w.Right.Thing_corn.Back) M.step(0.3) eq(P().bag[1], "corn", "taken from the stash") M.click(w.All) M.step(0.3) eq(#P().bag, 0, "put back")
+	near(M.player, "shop") ok(M.prompt(M.player, "Купить оружие"), "the rack") M.step(0.3) eq(gui("Windows").Window.Rack:FindFirstChild("Offer_sniper") ~= nil, true, "a rifle for sale") view("story_rack", v(9, -8, -130), v(2, -12, -96), "inside") M.click(gui("Windows").Window.Rack.Offer_rifle.Buy) M.step(0.3) ok(P().guns[2] and P().guns[2].id == "rifle", "bought")
+	M.click(gui("Windows").Window.Close) near(M.player, "stash") M.prompt(M.player, "Открыть") M.step(0.3) view("story_stash", v(9, -8, -130), v(2, -12, -96), "inside") local w = gui("Windows").Window M.click(w.Right.Thing_corn.Back) M.step(0.3) eq(P().bag[1], "corn", "taken from the stash") M.click(w.All) M.step(0.3) eq(#P().bag, 0, "put back")
 	human().Health = 50 near(M.player, "heal") M.prompt(M.player, "Лечиться") eq(human().Health, human().MaxHealth, "healed")
 end
 
@@ -175,6 +179,28 @@ function SCENARIO.city()
 	local away = math.sqrt((foe.x + 91) ^ 2 + (foe.z - 440) ^ 2) ok(away > 30 and away < 200, "not too far: " .. away) human().Health = 100
 	local n, d = 0, away while d > 8 and n < 60 do M.step(1) human().Health = 100 P().water, P().food = 100, 100 n += 1 d = math.sqrt((foe.x + 91) ^ 2 + (foe.z - 440) ^ 2) end ok(d <= 8, "it came: " .. math.floor(d) .. " after " .. n .. " s")
 	S.Horde.clearAll()
+end
+-- the bunker under the ground: the slope, the rooms, the way of a zombie to the deepest corner, the hidden things of far rooms
+function SCENARIO.bunker()
+	start(nil, nil, nil, old(9, { have = { "storage", "generator" }, stash = {} })) M.step(1) local World, Cells, far = require(folder.World), require(folder.Cells), require(folder.Detail)
+	eq(World.Deep, Cells.Deep, "one depth") eq(World.RampA, Cells.RampA, "the slope begins") eq(World.RampB, Cells.RampB, "the slope ends") eq(World.floor(20), 0, "the street") eq(World.floor(-10), 0, "the lock") eq(World.floor(-100), -18, "the hall")
+	local rooms = workspace.Shelter["Помещения"] eq(#rooms:GetChildren(), 25, "rooms") eq(#workspace.Shelter.Plugs:GetChildren(), 7, "seven shutters")
+	for id, n in pairs({ gate = 0, storage = -18, gen1 = -18, pack = -18, spikes = 0 }) do ok(math.abs(pad(id).CFrame.Position.Y - n) < 1, "the height of the plate " .. id) end
+	-- somebody looks from the hall: the hall is full, the gym is empty; in the street everything deep is away
+	local function eye(x, y, z) M.camera = function() M.rawSet(workspace.CurrentCamera, "CFrame", CFrame.new(x, y, z)) end M.step(4) end
+	local function full(name) local r for _, q in ipairs(rooms:GetChildren()) do if string.find(q.Name, name, 1, true) then r = q end end return r:FindFirstChild("Интерьер") ~= nil and r:FindFirstChild("Стены") ~= nil end
+	eye(0, -10, -90) eq(full("Центральный_холл"), true, "the hall") eq(full("Столовая"), true, "the canteen") eq(full("Спортзал"), false, "the gym is far") local city = 0 for _, p in ipairs(far.pieces) do if not p.w and p.shown then city += 1 end end eq(city, 0, "the city is not drawn from below")
+	eye(0, 8, 40) eq(full("Центральный_холл"), false, "nobody in the hall") eq(full("Шлюз"), true, "the lock") ok(workspace.Shelter:FindFirstChild("Use_sell", true) ~= nil, "the machine is always there") eye(-90, -10, -180) eq(full("Спортзал"), true, "the gym") eq(full("Склад"), false, "the store") M.camera = nil
+	-- the arrow goes down the slope and up again
+	local along = require(folder.Guide).along local p, list = v(0, 3, 30), {} for _ = 1, 9 do local q = along(p, v(29, -14, -108)) table.insert(list, math.floor(q.Z)) p = q if q.X == 29 then break end end eq(table.concat(list, " "), "-5 -17 -59 -82 -108", "the way down")
+	p, list = v(29, -14, -108), {} for _ = 1, 9 do local q = along(p, v(5, 2, 30)) table.insert(list, math.floor(q.Z)) p = q if q.X == 5 then break end end eq(table.concat(list, " "), "-82 -59 -17 -5 30", "the way up")
+	-- a zombie comes from the street to the lounge, stands on the lower floor and can be hit there
+	skip("night") human().MaxHealth = 1e6 near(M.player, "gate") M.prompt(M.player, "Открыть ворота") M.step(1.5) eq(st("Closed"), false, "open at night") S.Horde.clearAll() at(M.player, -118, -98, 0) M.step(4) S.Horde.clearAll() local foe for _ = 1, 60 do if S.Horde.spawn(true) then break end end foe = S.Horde.foes[1] ok(foe ~= nil and foe.z > 40, "a zombie in the street, all people are deep " .. (foe and foe.x .. " " .. foe.z or "none"))
+	if foe then foe.x, foe.z = 0, 48 foe.hp, foe.max = 1e9, 1e9 local n, d, wrong = 0, 1e9, 0 while d > 6 and n < 80 do human().Health = 1e6 P().water, P().food = 100, 100 M.step(0.5) n += 0.5 d = math.sqrt((foe.x + 118) ^ 2 + (foe.z + 98) ^ 2) if foe.z < -57 and not World.inside(foe.x, foe.z) then wrong += 1 end end
+		ok(d <= 6, "it came to the lounge: " .. math.floor(d) .. " after " .. n .. " s, at " .. math.floor(foe.x) .. " " .. math.floor(foe.z)) eq(wrong, 0, "it goes through rooms only") M.step(0.4)
+		local one = require(folder.Swarm).all[foe.id] ok(one ~= nil and require(folder.Swarm).head(one).Y < -10, "it is drawn on the lower floor") human().Health = 1e6 M.step(2) ok(human().Health < 1e6, "it strikes there") end
+	-- the backpack of a dead one lies on the lower floor
+	S.Horde.clearAll() P().bag = { "corn", "gold" } human().Health = 0 M.step(0.5) local low = 0 for _, m in ipairs(workspace.Street.Loot:GetChildren()) do local part = m:FindFirstChildWhichIsA("BasePart", true) if part and part.CFrame.Position.Y < -10 then low += 1 end end eq(low, 2, "both things lie on the lower floor")
 end
 function SCENARIO.drop()
 	start(nil, nil, nil, old(5, { have = { "map" } })) M.step(45) ok(st("Drop") ~= nil, "it falls") M.step(16) local x, z = string.match(st("Drop"), "(-?%d+),(-?%d+)") x, z = tonumber(x), tonumber(z) local box = workspace.Street.Drop ok(box:FindFirstChild("Parachute") == nil, "on the ground") ok(box:FindFirstChildWhichIsA("ParticleEmitter", true) ~= nil, "smoke")
@@ -228,9 +254,9 @@ local function phone(name, w, h, touch)
 		players = { ["1"] = { food = 60, water = 44, bag = { "stew", "cola", "bandage", "gold" }, guns = { { id = "pistol", mag = 7 }, { id = "shotgun", mag = 3 } }, ammo = { small = 60, shell = 12, big = 0 } } } }))
 	local hud = gui("Hud") for _, n in ipairs({ "Clock", "Stats", "Hot", "Side" }) do inside(hud[n], name .. " " .. n) end for _, pair in ipairs({ { "Clock", "Stats" }, { "Clock", "Side" }, { "Stats", "Hot" }, { "Stats", "Side" } }) do apart(hud[pair[1]], hud[pair[2]], name .. " " .. pair[1] .. " and " .. pair[2]) end
 	if M.touch then eq(hud.Fire.Visible, true, "the button of fire") inside(hud.Fire, name .. " fire") apart(hud.Fire, hud.Hot, name .. " fire and backpack") local b = M.box(hud.Fire) local s = math.min(w, h) <= 500 and 70 or 120 local jump = { x = w - s * 1.5 + 10, y = (math.min(w, h) <= 500 and h - s - 20 or h - s * 1.75) - 58 } ok(b.x + b.w <= jump.x + 1 or b.y + b.h <= jump.y + 1, name .. " fire does not cover the jump") end
-	at(M.player, 0, -24, 0) view(name .. "_play", v(3, 9, -36), v(-1, 4, -4), "inside") M.click(hud.Hot.Bag1) M.step(0.2) inside(hud.Card, name .. " card") M.click(hud.Hot.Bag1)
+	at(M.player, 5, -119, 0) view(name .. "_play", v(9, -8, -130), v(2, -12, -96), "inside") M.click(hud.Hot.Bag1) M.step(0.2) inside(hud.Card, name .. " card") M.click(hud.Hot.Bag1)
 	local win = gui("Windows") for _, n in ipairs({ "stash", "sell", "trader", "shop", "map" }) do
-		if n == "trader" then S.day = 14 S.Trade.come() M.step(0.3) end S.say(M.player, "open", n) M.step(0.3) inside(win.Window, name .. " " .. n) for _, o in ipairs(win.Window:GetDescendants()) do if o:IsA("TextButton") then local b = M.box(o) ok(math.min(b.w, b.h) >= 17, name .. " " .. n .. " " .. o.Name .. " is big enough: " .. math.min(b.w, b.h)) end end view(name .. "_" .. n, v(3, 9, -36), v(-1, 4, -4), "inside")
+		if n == "trader" then S.day = 14 S.Trade.come() M.step(0.3) end S.say(M.player, "open", n) M.step(0.3) inside(win.Window, name .. " " .. n) for _, o in ipairs(win.Window:GetDescendants()) do if o:IsA("TextButton") then local b = M.box(o) ok(math.min(b.w, b.h) >= 17, name .. " " .. n .. " " .. o.Name .. " is big enough: " .. math.min(b.w, b.h)) end end view(name .. "_" .. n, v(9, -8, -130), v(2, -12, -96), "inside")
 		M.click(win.Window.Close)
 	end
 	M.step(1)

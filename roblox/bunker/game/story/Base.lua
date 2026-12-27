@@ -288,13 +288,6 @@ local function stand(id: string)
 			door:Destroy()
 		end
 		S.Horde.door(id)
-		for k = 1, Builds.depth(S.have) - 1 do
-			local rock = shelter:FindFirstChild("Plugs"):FindFirstChild("Rock_" .. k)
-			if rock then
-				rock:Destroy()
-				S.Horde.rock(k)
-			end
-		end
 	end
 end
 

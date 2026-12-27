@@ -260,6 +260,7 @@ street.ChildAdded:Connect(function(child)
 	end
 end)
 Detail.start(street:WaitForChild("City"))
+Detail.rooms(workspace:WaitForChild("Shelter"):WaitForChild("Помещения"))
 local early = street:FindFirstChild("Drop")
 if early then
 	task.spawn(Sky.smoke, early)
@@ -302,7 +303,7 @@ RunService:BindToRenderStep("BunkerStory", Enum.RenderPriority.Camera.Value + 1,
 	if clock > growl then                                       -- somebody growls near by
 		growl = clock + 2 + math.random() * 5
 		for _, one in pairs(Swarm.all) do
-			if not one.fall and (Vector3.new(one.x, 3, one.z) - eye).Magnitude < 60 then
+			if not one.fall and (Swarm.head(one) - eye).Magnitude < 60 then
 				sound("growl", one.body.groups[1].joint)
 				break
 			end

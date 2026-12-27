@@ -3,6 +3,7 @@
 local folder = script.Parent
 local Kit = require(folder:WaitForChild("Kit")) :: any
 local Pads = require(folder:WaitForChild("Pads")) :: any
+local World = require(folder:WaitForChild("World")) :: any
 
 local Guide = {}
 local player: Player, state: Instance
@@ -15,13 +16,42 @@ local mark: Part? = nil
 local first = 50
 local most = 0
 
+local known: { [string]: Vector3 } = {}                          -- far rooms are taken out of the world (Detail): the place is remembered
 local function shelter(path: { string }): Vector3?
+	local name = path[#path]
+	if known[name] then
+		return known[name]
+	end
 	local o: Instance? = workspace:FindFirstChild("Shelter")
 	for _, name in ipairs(path) do
 		o = o and o:FindFirstChild(name, true)
 	end
-	return o and o:IsA("BasePart") and o.Position or nil
+	if o and o:IsA("BasePart") then
+		known[name] = o.Position
+		return o.Position
+	end
+	return nil
 end
+
+-- the arrow does not go through walls: it leads along the slope from point to point
+local WAY = { Vector3.new(0, 0, -5), Vector3.new(0, 0, -17), Vector3.new(0, -World.Deep, -59), Vector3.new(0, -World.Deep, -82) }
+local function along(from: Vector3, to: Vector3): Vector3
+	if to.Z < from.Z then
+		for _, p in ipairs(WAY) do
+			if p.Z < from.Z - 3 and p.Z > to.Z + 1 then
+				return p
+			end
+		end
+	else
+		for i = #WAY, 1, -1 do
+			if WAY[i].Z > from.Z + 3 and WAY[i].Z < to.Z - 1 then
+				return WAY[i]
+			end
+		end
+	end
+	return to
+end
+Guide.along = along
 
 type Step = { text: string, at: () -> Vector3?, done: () -> boolean }
 local STEPS: { Step } = {
@@ -138,7 +168,8 @@ function Guide.step(dt: number, clock: number)
 				from.Parent = root
 			end
 			beam.Attachment0 = from
-			mark.CFrame = CFrame.new(at.X, math.max(at.Y, 1) + 2.6, at.Z)
+			local to = along(root.Position, at)
+			mark.CFrame = CFrame.new(to.X, math.max(to.Y, World.floor(to.Z) + 1) + 2.6, to.Z)
 		end
 	end
 end
@@ -177,6 +208,8 @@ function Guide.start(me: Player, st: Instance)
 		Name = "GuideBeam", Attachment1 = goal, Color = ColorSequence.new(Kit.Green, Kit.Green), Width0 = 0.7, Width1 = 0.7, FaceCamera = true, LightEmission = 0.7,
 		Transparency = NumberSequence.new(0.35), Enabled = false,
 	}, part)
+	shelter({ "PanelIn", "Use_gate" })
+	shelter({ "Seller", "Use_sell" })
 	go(1)
 end
 
