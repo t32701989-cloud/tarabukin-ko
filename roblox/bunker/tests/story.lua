@@ -157,13 +157,32 @@ function SCENARIO.trade()
 	S.day = 7 local give, count, get = string.match(st("Swap"), "([%w_]+):(%d+):([%w_]+)") P().bag = { give, give } S.Bag.show(M.player) M.step(0.3) M.click(gui("Windows").Window.Swap) M.step(0.3) eq(P().bag[1], get, "swapped") eq(#P().bag, 1, "one for two")
 	M.click(gui("Windows").Window.Close) M.key("M") view("story_paper", v(12, 7, 11), v(24, 3.4, 25), "day") M.key("M") skip("night") M.step(0.5) eq(st("Trader"), false, "he has gone") eq(gui("Windows").Enabled, false, "no window")
 end
+-- the big city: it moves into the world, far details go away, winter comes and goes, zombies find the way through the streets
+function SCENARIO.city()
+	local World
+	start(nil, nil, nil, old(9, {})) World = require(folder.World)
+	local city = workspace.Street.City eq(#city:GetChildren(), 23, "blocks of the city") eq(#game:GetService("ServerStorage").StoryMap.City:GetChildren(), 0, "it was not copied")
+	local far = require(folder.Detail) ok(#far.pieces > 100, "pieces " .. #far.pieces) M.camera = function() M.rawSet(workspace.CurrentCamera, "CFrame", CFrame.new(-200, 8, 480)) end M.step(1.5)
+	local shown, wrong = 0, 0 for _, p in ipairs(far.pieces) do local near = math.max(math.abs(p.x + 200), math.abs(p.z - 480)) < 190 if near then shown += 1 end if near ~= (p.folder.Parent == p.home) and near then wrong += 1 end if p.folder.Parent and math.abs(p.z - 480) > 230 then wrong += 1 end end
+	ok(shown > 10, "near pieces " .. shown) eq(wrong, 0, "far details are away, near ones are there") M.camera = nil
+	-- winter
+	local Street = require(game:GetService("ServerScriptService").Story.Street) local roof = city:FindFirstChild("Roof", true) local was, mat = roof.Color, roof.Material
+	local snow, dry for day = 10, 80, 3 do local t = World.plan(st("Seed"), day).theme if t.snow then snow = snow or day elseif snow then dry = dry or day end end
+	S.day = snow Street.build() M.step(3) eq(roof.Material, Enum.Material.Snow, "snow on the roofs") eq(city:FindFirstChild("Lawn", true).Material, Enum.Material.Snow, "snow on the grass") at(M.player, -26, 330, 0) view("story_winter", v(-6, 9, 296), v(-40, 14, 400), "day")
+	S.day = dry Street.build() M.step(3) eq(roof.Material, mat, "the old roof") ok(math.abs(roof.Color.R - was.R) < 0.01, "the old colour") eq(city:FindFirstChild("Lawn", true).Material, Enum.Material.Grass, "grass again")
+	-- a zombie goes round the houses
+	near(M.player, "gate") M.prompt(M.player, "Открыть ворота") S.Horde.clearAll() at(M.player, -91, 440, 0) M.step(2.5) local foe for _ = 1, 40 do if S.Horde.spawn(true) then break end end foe = S.Horde.foes[#S.Horde.foes] ok(foe ~= nil, "a zombie near the square")
+	local away = math.sqrt((foe.x + 91) ^ 2 + (foe.z - 440) ^ 2) ok(away > 30 and away < 200, "not too far: " .. away) human().Health = 100
+	local n, d = 0, away while d > 8 and n < 60 do M.step(1) human().Health = 100 P().water, P().food = 100, 100 n += 1 d = math.sqrt((foe.x + 91) ^ 2 + (foe.z - 440) ^ 2) end ok(d <= 8, "it came: " .. math.floor(d) .. " after " .. n .. " s")
+	S.Horde.clearAll()
+end
 function SCENARIO.drop()
 	start(nil, nil, nil, old(5, { have = { "map" } })) M.step(45) ok(st("Drop") ~= nil, "it falls") M.step(16) local x, z = string.match(st("Drop"), "(-?%d+),(-?%d+)") x, z = tonumber(x), tonumber(z) local box = workspace.Street.Drop ok(box:FindFirstChild("Parachute") == nil, "on the ground") ok(box:FindFirstChildWhichIsA("ParticleEmitter", true) ~= nil, "smoke")
 	at(M.player, x + 7, z - 7, 130) S.Horde.clearAll() view("story_drop", v(x + 12, 8, z - 16), v(x, 3, z), "day") M.key("M") M.step(0.4)
 	do -- left on the map is left in the world for one who looks out of the gate
 		local paper = M.player:FindFirstChild("Windows", true):FindFirstChild("Paper", true) local l1 local plan = require(folder.World).plan(st("Seed"), st("Day"))
 		for i, lot in ipairs(plan.lots) do local f = paper:FindFirstChild("Lot" .. i) local mid = M.box(f).x + M.box(f).w / 2 - M.box(paper).x - M.box(paper).w / 2
-			local right = CFrame.lookAt(v(0, 0, 0), v(0, 0, 50)).RightVector ok(right.X * lot.x * mid > 0, "the map is not a mirror: " .. lot.name) end
+			local right = CFrame.lookAt(v(0, 0, 0), v(0, 0, 50)).RightVector ok(lot.x == 0 or right.X * lot.x * mid > 0, "the map is not a mirror: " .. lot.name) end
 	end
 	view("story_dropmap", v(x + 12, 8, z - 16), v(x, 3, z), "day") M.key("M")
 	local m, n = st("Money"), #workspace.Street.Loot:GetChildren() ok(M.prompt(M.player, "Открыть"), "opened") M.step(0.5) eq(st("Drop"), nil, "gone") ok(st("Money") > m, "money") eq(#workspace.Street.Loot:GetChildren(), n + 6, "six things")

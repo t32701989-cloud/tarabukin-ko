@@ -1,13 +1,15 @@
 --!strict
--- The street: buildings, things that lie about, the airdrop, the trader's place. ServerScriptService.Story.Street
+-- The city: its colours, what lies on the free places, things to take, the airdrop. ServerScriptService.Story.Street
 local ServerStorage = game:GetService("ServerStorage")
 
 local Street = {}
 local S: any
 local World: any, Goods: any
 
-local map: Folder, ground: Folder, lots: Folder, loot: Folder, extra: Folder
-local spots: { { part: BasePart, place: string } } = {}
+local map: Folder, ground: Folder, city: Folder, lots: Folder, loot: Folder
+type Spot = { part: BasePart, place: string }
+local always: { Spot } = {}                                     -- places in the city
+local spots: { Spot } = {}                                      -- and in the things on the free places
 local shownBlock = -1
 Street.plan = nil :: any
 
@@ -66,11 +68,18 @@ end
 function Street.fill()
 	loot:ClearAllChildren()
 	local rng = S.rng
-	local share = 0.42 + math.min(0.12, S.day * 0.002)
-	for _, spot in ipairs(spots) do
-		if rng:NextNumber() < share then
+	local more = math.min(0.08, S.day * 0.0015)
+	local n = 0
+	for _, list in ipairs({ always, spots }) do
+		for _, spot in ipairs(list) do
 			local p = spot.part.CFrame.Position
-			Street.put(Goods.roll(rng, spot.place, S.day), CFrame.new(p.X, p.Y - 0.1, p.Z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
+			if rng:NextNumber() < (p.Z < 270 and 0.42 or 0.27) + more then
+				Street.put(Goods.roll(rng, spot.place, S.day), CFrame.new(p.X, p.Y - 0.1, p.Z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
+				n += 1
+				if n % 24 == 0 then
+					task.wait()                                            -- not everything in one moment
+				end
+			end
 		end
 	end
 	if S.day <= 2 then                                             -- the first steps are easy: something lies right in front of the gate
@@ -81,22 +90,69 @@ function Street.fill()
 end
 
 -- ---------------------------------------------------------------- the buildings
+-- the colours of the weather. A part that is painted only in winter remembers how it was
+local usual: { [BasePart]: { color: Color3, material: Enum.Material } } = {}
+local SHADE = { Leaf = 1, Leaf2 = 0.86, Leaf3 = 1.12 }
+local ROOFS = { Roof = true, Deck = true }
+local PAVED = { Road = true, Pavement = true, Yard = true, Gravel = true, Kerb = true }
+local PINE = Color3.fromRGB(58, 84, 54)
+
 local function paint(theme: any)
-	local base = ground:FindFirstChild("Ground") :: BasePart
-	base.Color, base.Material = rgb(theme.ground), theme.snow and Enum.Material.Snow or Enum.Material.Grass
-	local leaf, roof = rgb(theme.leaf), theme.roof and rgb(theme.roof)
-	for _, root in ipairs({ lots, extra }) do
+	local soil, leaf = rgb(theme.ground), rgb(theme.leaf)
+	local roof = theme.roof and rgb(theme.roof)
+	local n = 0
+	for _, root in ipairs({ ground, city, lots }) do
 		for _, o in ipairs(root:GetDescendants()) do
-			if o:IsA("BasePart") then
-				if o.Name == "Leaf" then
-					o.Color = leaf
-					if theme.snow then
-						o.Material = Enum.Material.Snow
-					end
-				elseif roof and o.Name == "Roof" then
-					o.Color, o.Material = roof, Enum.Material.Snow
+			if not o:IsA("BasePart") then
+				continue
+			end
+			local name = o.Name
+			local color, material: Enum.Material? = nil :: Color3?, nil
+			if SHADE[name] then
+				local k = SHADE[name]
+				color = Color3.new(math.min(1, leaf.R * k), math.min(1, leaf.G * k), math.min(1, leaf.B * k))
+				material = theme.snow and Enum.Material.Snow or nil
+			elseif name == "Leaf_" then
+				color = theme.snow and PINE:Lerp(leaf, 0.7) or PINE:Lerp(leaf, 0.25)
+				material = theme.snow and Enum.Material.Snow or nil
+			elseif name == "Ground" and root == ground or name == "Lawn" then
+				color, material = soil, theme.snow and Enum.Material.Snow or Enum.Material.Grass
+			elseif ROOFS[name] or PAVED[name] then
+				local was = usual[o]
+				if roof then
+					was = was or { color = o.Color, material = o.Material }
+					usual[o] = was
+					color = was.color:Lerp(roof, ROOFS[name] and 1 or 0.55)
+					material = ROOFS[name] and Enum.Material.Snow or was.material
+				elseif was then
+					color, material = was.color, was.material
+					usual[o] = nil
 				end
 			end
+			if color and not material and usual[o] then
+				material = usual[o].material
+				usual[o] = nil
+			elseif material == Enum.Material.Snow and not usual[o] and name ~= "Ground" and name ~= "Lawn" then
+				usual[o] = { color = o.Color, material = o.Material }
+			end
+			if color then
+				o.Color = color
+				if material then
+					o.Material = material
+				end
+				n += 1
+				if n % 700 == 0 then
+					task.wait()
+				end
+			end
+		end
+	end
+end
+
+local function collect(root: Instance, list: { Spot })
+	for _, part in ipairs(root:GetDescendants()) do
+		if part:IsA("BasePart") and string.sub(part.Name, 1, 4) == "Spot" and not string.find(part.Name, "_") then
+			table.insert(list, { part = part, place = string.sub(part.Name, 5) })
 		end
 	end
 end
@@ -110,35 +166,29 @@ function Street.build()
 	local plan = World.plan(S.seed, S.day)
 	Street.plan = plan
 	lots:ClearAllChildren()
-	extra:ClearAllChildren()
 	table.clear(spots)
-	local store = ServerStorage:FindFirstChild("StoryMap") :: Instance
-	local source = store:FindFirstChild("Lots") :: Instance
-	for n, lot in ipairs(plan.lots) do
+	for part in pairs(usual) do
+		if not part.Parent then
+			usual[part] = nil
+		end
+	end
+	local source = (ServerStorage:FindFirstChild("StoryMap") :: Instance):FindFirstChild("Lots") :: Instance
+	for _, lot in ipairs(plan.lots) do
 		local model = (source:FindFirstChild(lot.name) :: Instance):Clone()
 		local at = CFrame.new(lot.x, 0, lot.z) * CFrame.Angles(0, math.rad(lot.turn), 0)
 		for _, part in ipairs(model:GetDescendants()) do
 			if part:IsA("BasePart") then
 				part.CFrame = at * part.CFrame
-				if string.sub(part.Name, 1, 4) == "Spot" then
-					table.insert(spots, { part = part, place = string.sub(part.Name, 5) })
-				end
 			end
 		end
+		collect(model, spots)
 		model.Parent = lots
-		if n % 5 == 0 then
-			task.wait()                                              -- not everything in one moment
-		end
 	end
-	local edge = (store:FindFirstChild("Edges") :: Instance):FindFirstChild("Edge" .. plan.theme.edge)
-	if edge then
-		edge:Clone().Parent = extra
-	end
-	paint(plan.theme)
 	S.Horde.street(plan)
 	S.set("Block", block)
 	S.set("Theme", plan.theme.id)
 	S.set("Place", plan.theme.name)
+	task.spawn(paint, plan.theme)
 end
 
 -- ---------------------------------------------------------------- the airdrop
@@ -164,7 +214,7 @@ function Street.airdrop()
 	local rng = S.rng
 	local x, z = 0, 60
 	for _ = 1, 80 do                                              -- a free place that can be reached
-		local tx, tz = rng:NextNumber(-126, 126), rng:NextNumber(110, 310)
+		local tx, tz = rng:NextNumber(-230, 230), rng:NextNumber(104, 440)
 		if S.Horde.clear(tx - 5, tz, tx + 5, tz) and S.Horde.clear(tx, tz - 5, tx, tz + 5) then
 			x, z = tx, tz
 			break
@@ -237,13 +287,20 @@ function Street.start(state: any)
 	World, Goods = S.World, S.Goods
 	map = Instance.new("Folder")
 	map.Name = "Street"
-	ground = (ServerStorage:WaitForChild("StoryMap"):WaitForChild("Ground") :: Folder):Clone()
+	local store = ServerStorage:WaitForChild("StoryMap")
+	ground = store:WaitForChild("Ground") :: Folder              -- the city is not copied, it moves: it is big
 	ground.Parent = map
-	lots, loot, extra = Instance.new("Folder"), Instance.new("Folder"), Instance.new("Folder")
-	lots.Name, loot.Name, extra.Name = "Lots", "Loot", "Edge"
-	lots.Parent, loot.Parent, extra.Parent = map, map, map
+	city, lots, loot = Instance.new("Folder"), Instance.new("Folder"), Instance.new("Folder")
+	city.Name, lots.Name, loot.Name = "City", "Lots", "Loot"
+	city.Parent, lots.Parent, loot.Parent = map, map, map
 	map.Parent = workspace
 	Street.map = map
+	local source = store:WaitForChild("City")
+	for _, block in ipairs(source:GetChildren()) do
+		block.Parent = city
+		collect(block, always)
+		task.wait()                                                  -- one block of houses in one frame
+	end
 end
 
 return Street

@@ -28,7 +28,24 @@ base += "PLACES = {}\n"
 for names, where, end in ((MODULES, "module", ".lua"), (STORY, "story", ".lua"), (CLIENTS, "client", ".client.lua"), (("LobbyServer",), "server", ".server.lua")):
     for n in names:
         base += "SOURCES[%s] = function(script)\n%s\nend\nPLACES[%s] = %s\n" % (json.dumps(n), read(os.path.join(ROOT, "game", "story" if where == "story" else "", n + end)), json.dumps(n), json.dumps(where))
-for name, node in (("SCENE", lobby.build()), ("ART", art()), ("STORE", story_map())):
+def light(store):
+    """the city in the mock: only the places for things, a few painted parts of every piece and the empty Detail folders"""
+    town = store.children[-1]
+    for block in town.children:
+        for chunk in block.children:
+            seen = {}
+            keep = []
+            for n in chunk.children:
+                seen[n.name] = seen.get(n.name, 0) + 1
+                if n.cls == "Folder" or n.name.startswith("Spot") or n.name in ("Leaf", "Leaf_", "Roof", "Road", "Lawn") and seen[n.name] < 2:
+                    keep.append(n)
+                    if n.cls == "Folder":
+                        n.children = n.children[:2]
+            chunk.children = keep
+    return store
+
+
+for name, node in (("SCENE", lobby.build()), ("ART", art()), ("STORE", light(story_map()))):
     base += name + " = function() return " + lua_scene(node) + " end\n"
 common, finish = read(os.path.join(HERE, "common.lua")), read(os.path.join(HERE, "finish.lua"))
 names = {}

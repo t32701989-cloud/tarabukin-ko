@@ -237,9 +237,13 @@ end
 
 -- ---------------------------------------------------------------- the map
 local MX, MY, MW, MH = 0, 0, 0, 0
+local LEFT_, TOP_, LOW_ = World.Left, World.Top, -44           -- the edges of the paper in studs
 local function onMap(x: number, z: number): (number, number)     -- the bunker is at the bottom; for one who goes out of it +X is on the left
-	return MX + (146 - x) / 292 * MW, MY + (328 - z) / 362 * MH
+	return MX + (LEFT_ - x) / (2 * LEFT_) * MW, MY + (TOP_ - z) / (TOP_ - LOW_) * MH
 end
+local KINDS = { home = Color3.fromRGB(198, 132, 92), flat = Color3.fromRGB(150, 142, 132), centre = Color3.fromRGB(112, 128, 150), shop = Color3.fromRGB(204, 92, 70), work = Color3.fromRGB(150, 128, 88) }
+local AREAS = { army = Color3.fromRGB(150, 146, 104), green = Color3.fromRGB(132, 164, 100), shop = Color3.fromRGB(214, 200, 176), home = Color3.fromRGB(182, 190, 134), work = Color3.fromRGB(194, 184, 158),
+	flat = Color3.fromRGB(186, 190, 160), centre = Color3.fromRGB(204, 200, 192) }
 
 function draw.map()
 	local have = Kit.map(a("Have")).map
@@ -253,7 +257,11 @@ function draw.map()
 		return
 	end
 	MH = tall and 640 or h - 76
-	MW = MH * 292 / 362
+	MW = MH * 2 * LEFT_ / (TOP_ - LOW_)
+	if tall and MW > w - 40 then
+		MW = w - 40
+		MH = MW * (TOP_ - LOW_) / (2 * LEFT_)
+	end
 	MX, MY = 20, 66
 	local paper = Kit.frame("Paper", MX, MY, MW, MH, Color3.fromRGB(196, 186, 150), window)
 	Kit.stroke(paper, Color3.fromRGB(96, 84, 56), 3)
@@ -262,21 +270,38 @@ function draw.map()
 	paper.BackgroundColor3 = Color3.fromRGB(g[1], g[2], g[3]):Lerp(Color3.fromRGB(214, 204, 168), 0.5)
 	local function rect(name: string, x: number, z: number, sx: number, sz: number, color: Color3): Frame
 		local px, py = onMap(x, z)
-		local pw, ph = sx / 292 * MW, sz / 362 * MH
+		local pw, ph = sx / (2 * LEFT_) * MW, sz / (TOP_ - LOW_) * MH
 		return Kit.frame(name, px - MX - pw / 2, py - MY - ph / 2, pw, ph, color, paper)
 	end
-	rect("Road", 0, 163, 14, 326, Color3.fromRGB(96, 96, 98))
-	rect("Road2", 0, 138, 292, 14, Color3.fromRGB(96, 96, 98))
-	rect("Bunker", 0, -17, 60, 30, Color3.fromRGB(56, 62, 60))
+	local grey = Color3.fromRGB(104, 104, 106)
+	local Town = World.Town
+	for i, d in ipairs(Town.Districts) do
+		Kit.round(rect("Area" .. i, (d[3] + d[4]) / 2, (d[5] + d[6]) / 2, d[4] - d[3], d[6] - d[5], AREAS[d[2]]), 3)
+	end
+	for i, r in ipairs(Town.Roads) do
+		rect("Road" .. i, (r[1] + r[2]) / 2, (r[3] + r[4]) / 2, r[2] - r[1], r[4] - r[3], grey)
+	end
+	rect("Rails", 0, 677, 2 * LEFT_, 5, Color3.fromRGB(92, 76, 62))
+	rect("Bunker", 0, -20, 64, 36, Color3.fromRGB(56, 62, 60))
+	for i, q in ipairs(Town.Houses) do
+		local f = rect("House" .. i, (q[1] + q[2]) / 2, (q[3] + q[4]) / 2, q[2] - q[1], q[4] - q[3], KINDS[q[5]])
+		Kit.stroke(f, Color3.fromRGB(70, 62, 52), 1)
+	end
 	for i, lot in ipairs(plan.lots) do
 		local c = World.Colors[lot.name]
-		local f = rect("Lot" .. i, lot.x, lot.z, 36, 34, Color3.fromRGB(c[1], c[2], c[3]))
-		Kit.round(f, 4)
+		local f = rect("Lot" .. i, lot.x, lot.z, 38, 36, Color3.fromRGB(c[1], c[2], c[3]))
+		Kit.round(f, 6)
 		Kit.stroke(f, Kit.Ink, 1)
-		local t = Kit.text("Name", World.Names[lot.name], 12, 0, 0, 0, 0, Kit.Ink, f)
-		t.Size = UDim2.fromScale(1, 1)
 	end
-	local bx, by = onMap(0, -17)
+	for i, d in ipairs(Town.Districts) do
+		if d[1] ~= "БУНКЕР" then
+			local x, y = onMap((d[3] + d[4]) / 2, (d[5] + d[6]) / 2)
+			local wide = math.max(96, (d[4] - d[3]) / (2 * LEFT_) * MW)
+			local t = Kit.text("Area", d[1], 14, x - MX - wide / 2, y - MY - 9, wide, 18, Kit.White, paper, true)
+			t.ZIndex = 3
+		end
+	end
+	local bx, by = onMap(0, 26)
 	Kit.text("B", "БУНКЕР", 15, bx - MX - 50, by - MY - 10, 100, 20, Kit.Yellow, paper, true)
 	-- what is what
 	local lx, ly = tall and 20 or MX + MW + 24, tall and MY + MH + 10 or 70
@@ -292,7 +317,7 @@ function draw.map()
 	end
 	local rest = World.Days - ((a("Day") or 1) - 1) % World.Days
 	local drop = a("Drop")
-	local info = Kit.text("Info", "Новая местность через " .. rest .. " дн.\nСкупщик " .. (a("Trader") and "уже здесь" or "через " .. (7 - (a("Day") or 1) % 7) .. " дн.") .. "\n" .. (drop and "ДРОП УПАЛ! Ищи красный дым" or "Дроп через " .. ((5 - (a("Day") or 1)) % 7) .. " дн."), 19,
+	local info = Kit.text("Info", "Погода и находки сменятся через " .. rest .. " дн.\nСкупщик " .. (a("Trader") and "уже здесь" or "через " .. (7 - (a("Day") or 1) % 7) .. " дн.") .. "\n" .. (drop and "ДРОП УПАЛ! Ищи красный дым" or "Дроп через " .. ((5 - (a("Day") or 1)) % 7) .. " дн."), 19,
 		lx, tall and ly or ly + 150, lw, 110, Kit.Grey, window, false, tall and Enum.TextXAlignment.Right or LEFT)
 	info.TextYAlignment = Enum.TextYAlignment.Top
 end
@@ -309,7 +334,7 @@ local function dot(i: number, x: number, z: number, color: Color3, size: number)
 		Kit.stroke(d, Kit.Ink, 2)
 		dots[i] = d
 	end
-	local px, py = onMap(math.clamp(x, -146, 146), math.clamp(z, -34, 328))
+	local px, py = onMap(math.clamp(x, -LEFT_, LEFT_), math.clamp(z, LOW_, TOP_))
 	d.Position, d.Size, d.BackgroundColor3, d.Visible = UDim2.fromOffset(px - MX, py - MY), UDim2.fromOffset(size, size), color, true
 end
 

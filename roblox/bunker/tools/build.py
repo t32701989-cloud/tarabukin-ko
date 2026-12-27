@@ -1,7 +1,8 @@
-"""Builds Bunker.rbxlx, the place with the lobby, the bunker and all streets: python3 tools/build.py"""
+"""Builds Bunker.rbxlx, the place with the lobby, the bunker and the city: python3 tools/build.py"""
 import os
 from collections import Counter
 
+import city
 import figures
 import items
 import lobby
@@ -34,7 +35,7 @@ def lighting():
 
 
 MODULES = ("Config", "Kit", "Picture", "SetupWindow", "PartyPanel", "LiftView", "Ride", "Ambience",
-           "Goods", "Foes", "Builds", "World", "Cells", "Hud", "Windows", "Pads", "Swarm", "Guns", "Sky", "Guide")
+           "Goods", "Foes", "Builds", "World", "Town", "Cells", "Detail", "Hud", "Windows", "Pads", "Swarm", "Guns", "Sky", "Guide")
 STORY = ("Story", "Save", "Base", "Horde", "Bag", "Street", "Trade")
 CLIENTS = ("LobbyClient", "StoryClient")
 
@@ -54,8 +55,8 @@ def art():
 def story_map():
     """what only the server needs: it puts copies of it into the world"""
     home, builds = shelter.build()
-    lots, (ground, *edges) = street.build()
-    return folder("StoryMap", [home, builds, ground, lots, folder("Edges", edges)])
+    ground, town = city.build()
+    return folder("StoryMap", [home, builds, ground, street.build(), town])
 
 
 def build(path):

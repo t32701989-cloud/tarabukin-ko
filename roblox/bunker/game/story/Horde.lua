@@ -9,14 +9,17 @@ local S: any
 local Foes: any, World: any, Cells: any, Builds: any
 
 local NX, NZ, X0, Z0, CELL = 0, 0, 0, 0, 2
+local SIDE, TOP = 0, 0                                          -- the edges of the city
 local wall: buffer                                              -- 1 = closed for ever, 2 = closed for now
-local dist: { number } = {}
-local queue: { number } = table.create(45000, 0)
-local FAR = 1e6
+local town: buffer                                              -- the walls of the city without the things on the free places
+local dist: buffer                                              -- steps to the nearest player, two bytes for a cell
+local fresh: buffer                                             -- the next field: it grows a little in every step and then takes the place of dist
+local queue: buffer
+local FAR, STEPS = 65535, 210                                   -- nobody looks for a way that is longer
 
 type Foe = {
 	id: number, kind: any, x: number, z: number, hp: number, max: number, awake: boolean, strike: number, busy: number,
-	toX: number, toZ: number, think: number, pay: number, gate: number, hit: number,
+	toX: number, toZ: number, think: number, pay: number, gate: number, hit: number, lost: boolean?,
 }
 local foes: { Foe } = {}
 Horde.foes = foes
@@ -88,11 +91,8 @@ end
 
 -- the ground of a new street: plan is from World.plan
 function Horde.street(plan: any)
-	for j = (0 - Z0) // CELL + 1, NZ - 1 do
-		for i = 0, NX - 1 do
-			buffer.writeu8(wall, j * NX + i, (i < 2 or i > NX - 3 or j > NZ - 3) and 1 or 0)
-		end
-	end
+	local first = ((0 - Z0) // CELL + 1) * NX
+	buffer.copy(wall, first, town, first)
 	for _, lot in ipairs(plan.lots) do
 		rows(Cells.Lots[lot.name], 20, function(i, j)
 			local x, z = i * 2 - 19, j * 2 - 19                          -- the middle of the cell in the lot
@@ -121,21 +121,31 @@ end
 
 -- how many steps it is to the nearest player (or to the shut gate)
 local targets: { { x: number, z: number, y: number, root: BasePart, player: Player } } = {}
+local head, tail, growing, shut = 1, 0, false, false
+local AT_ONCE = 9000                                            -- cells in one step: the server never stops for long
+
+local function begin(x: number, z: number)
+	local c = at(x, z)
+	if c >= 0 and buffer.readu16(fresh, c * 2) == FAR then
+		buffer.writeu16(fresh, c * 2, 0)
+		tail += 1
+		buffer.writeu32(queue, tail * 4, c)
+	end
+end
+
 local function flow()
-	local head, tail = 1, 0
-	local shut = S.closed
-	for c = 1, NX * NZ do
-		dist[c] = FAR
-	end
-	local function begin(x: number, z: number)
-		local c = at(x, z)
-		if c >= 0 and dist[c + 1] == FAR then
-			dist[c + 1] = 0
-			tail += 1
-			queue[tail] = c
-		end
-	end
+	head, tail, growing, shut = 1, 0, true, S.closed
+	buffer.fill(fresh, 0, 255)
 	for _, t in ipairs(targets) do
+		if closed(t.x, t.z) then                                      -- stands on a car or between walls: they come as near as they can
+			for dx = -8, 8, 2 do
+				for dz = -8, 8, 2 do
+					if not closed(t.x + dx, t.z + dz) then
+						begin(t.x + dx, t.z + dz)
+					end
+				end
+			end
+		end
 		begin(t.x, t.z)
 	end
 	if shut then
@@ -143,20 +153,30 @@ local function flow()
 			begin(x, 1)
 		end
 	end
+end
+
+local function grow()
 	local gate = at(0, -2.7) // NX
-	while head <= tail do
-		local c = queue[head]
+	local all = NX * NZ
+	local last = head + AT_ONCE
+	while head <= tail and head < last do
+		local c = buffer.readu32(queue, head * 4)
 		head += 1
-		local d = dist[c + 1] + 1
-		if d < 260 then
-			for _, n in ipairs({ c + 1, c - 1, c + NX, c - NX }) do
-				if n >= 0 and n < NX * NZ and dist[n + 1] == FAR and buffer.readu8(wall, n) == 0 and not (shut and n // NX == gate) then
-					dist[n + 1] = d
+		local d = buffer.readu16(fresh, c * 2) + 1
+		if d < STEPS then
+			for way = 1, 4 do
+				local n = way == 1 and c + 1 or way == 2 and c - 1 or way == 3 and c + NX or c - NX
+				if n >= 0 and n < all and buffer.readu8(wall, n) == 0 and buffer.readu16(fresh, n * 2) == FAR and not (shut and n // NX == gate) then
+					buffer.writeu16(fresh, n * 2, d)
 					tail += 1
-					queue[tail] = n
+					buffer.writeu32(queue, tail * 4, n)
 				end
 			end
 		end
+	end
+	if head > tail then
+		growing = false
+		dist, fresh = fresh, dist
 	end
 end
 
@@ -173,13 +193,20 @@ local function add(kind: any, x: number, z: number, awake: boolean): Foe
 	return foe
 end
 
--- a free cell of the street; near = steps to the players
+-- a free cell of the city that is so many steps away from the players (or from the gate)
 local function place(low: number, high: number): (number?, number?)
-	for _ = 1, 60 do
-		local x, z = rng:NextNumber(-140, 140), rng:NextNumber(46, 318)
-		local c = at(x, z)
+	local out = {}
+	for _, t in ipairs(targets) do
+		if t.z > 0 then
+			table.insert(out, t)
+		end
+	end
+	for _ = 1, 90 do
+		local t = #out > 0 and out[rng:NextInteger(1, #out)] or nil
+		local x, z = (t and t.x or 0) + rng:NextNumber(-high, high) * 1.5, (t and t.z or 0) + rng:NextNumber(-high, high) * 1.5
+		local c = z > 46 and at(x, z) or -1
 		if c >= 0 and buffer.readu8(wall, c) == 0 then
-			local d = dist[c + 1]
+			local d = buffer.readu16(dist, c * 2)
 			if d >= low and d <= high then
 				return x, z
 			end
@@ -189,7 +216,7 @@ local function place(low: number, high: number): (number?, number?)
 end
 
 function Horde.spawn(awake: boolean): boolean
-	local x, z = place(awake and 34 or 40, awake and 95 or 250)
+	local x, z = place(awake and 34 or 36, awake and 95 or 130)
 	if x and z then
 		add(Foes.pick(rng, S.day), x, z, awake)
 		return true
@@ -215,7 +242,8 @@ end
 
 function Horde.boss()
 	local kind = Foes.ById.boss
-	local foe = add(kind, 0, 240, true)
+	local x, z = place(110, 170)
+	local foe = add(kind, x or 0, z or 230, true)
 	foe.hp = 30000 * S.Base.damage() * (0.6 + 0.4 * S.count())
 	foe.max = foe.hp
 	foe.gate, foe.pay = S.Base.gateMax() / 14, 0
@@ -351,7 +379,7 @@ local function walk(foe: Foe, dx: number, dz: number, far: number)
 	elseif not closed(foe.x, z) then
 		foe.z = z
 	end
-	foe.x, foe.z = math.clamp(foe.x, -145, 145), math.clamp(foe.z, -254, 326)
+	foe.x, foe.z = math.clamp(foe.x, -SIDE, SIDE), math.clamp(foe.z, -254, TOP)
 end
 
 local function think(foe: Foe, dt: number, now: number, night: boolean)
@@ -365,6 +393,10 @@ local function think(foe: Foe, dt: number, now: number, night: boolean)
 		end
 	end
 	if not foe.awake then
+		if best and near > 330 and (best.z > 0 or foe.z > 330) then
+			foe.lost = true
+			return
+		end
 		if best and near < 44 and clear(foe.x, foe.z, best.x, best.z) then
 			foe.awake = true
 		else
@@ -423,11 +455,11 @@ local function think(foe: Foe, dt: number, now: number, night: boolean)
 		return
 	end
 	local i, j = c % NX, c // NX
-	local low, toI, toJ = dist[c + 1], i, j
+	local low, toI, toJ = buffer.readu16(dist, c * 2), i, j
 	for n, a in ipairs(AROUND) do
 		local ni, nj = i + a[1], j + a[2]
 		if ni >= 0 and nj >= 0 and ni < NX and nj < NZ then
-			local d = dist[nj * NX + ni + 1]
+			local d = buffer.readu16(dist, (nj * NX + ni) * 2)
 			if d < low and (n <= 4 or buffer.readu8(wall, j * NX + ni) == 0 and buffer.readu8(wall, nj * NX + i) == 0) then
 				low, toI, toJ = d, ni, nj
 			end
@@ -477,13 +509,19 @@ function Horde.step(dt: number, night: boolean)
 			table.insert(targets, { x = p.X, z = p.Z, y = p.Y, root = root, player = player })
 		end
 	end
-	if now - lastFlow >= 0.5 and (#foes > 0 or lastFlow == 0 or now - lastFlow > 2) then
+	if growing then
+		grow()
+	elseif now - lastFlow >= 0.5 and (#foes > 0 or lastFlow == 0 or now - lastFlow > 2) then
 		lastFlow = now
 		flow()
+		grow()
 	end
 	for _, foe in ipairs(table.clone(foes)) do
 		if foe.hp > 0 then
 			think(foe, dt, now, night)
+			if foe.lost then                                       -- everybody has gone far away: it is somewhere else now
+				table.remove(foes, table.find(foes, foe) :: number)
+			end
 		end
 	end
 	apart()
@@ -512,7 +550,8 @@ function Horde.start(state: any)
 	S = state
 	Foes, World, Cells, Builds = S.Foes, S.World, S.Cells, S.Builds
 	NX, NZ, X0, Z0, CELL = World.NX, World.NZ, World.X0, World.Z0, World.CELL
-	wall = buffer.create(NX * NZ)
+	SIDE, TOP = World.Left - 4, World.Top - 4
+	wall, town, dist, fresh, queue = buffer.create(NX * NZ), buffer.create(NX * NZ), buffer.create(NX * NZ * 2), buffer.create(NX * NZ * 2), buffer.create(NX * NZ * 4 + 8)
 	for j = 0, (0 - Z0) // CELL do
 		for i = 0, NX - 1 do
 			buffer.writeu8(wall, j * NX + i, 1)
@@ -523,6 +562,9 @@ function Horde.start(state: any)
 			put(at(Cells.X + i * 2 + 1, Cells.Z + j * 2 + 1), 0)
 		end
 	end
+	rows(Cells.City, Cells.CityNX, function(i, j)
+		buffer.writeu8(town, at(Cells.CityX + i * 2 + 1, Cells.CityZ + j * 2 + 1), 1)
+	end)
 	rows(Cells.Bunker, Cells.NX, function(i, j)
 		put(at(Cells.X + i * 2 + 1, Cells.Z + j * 2 + 1), 1)
 	end)
@@ -533,9 +575,7 @@ function Horde.start(state: any)
 	for k = 1, #Builds.Rooms / 2 - 1 do
 		rect(-5, 5, FIRST - k * STEP - 1.6, FIRST - k * STEP + 0.4, 2)
 	end
-	for c = 1, NX * NZ do
-		dist[c] = FAR
-	end
+	buffer.fill(dist, 0, 255)
 end
 
 return Horde

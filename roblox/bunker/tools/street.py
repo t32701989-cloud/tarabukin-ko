@@ -5,7 +5,8 @@ Names that matter: Spot* - a place where a thing may lie; Leaf, Roof - parts tha
 import math
 import random
 
-from scene import CF, Node, RX, RY, RZ, T, label
+import flicker
+from scene import CF, PARTS, Node, RX, RY, RZ, T, label, walk
 
 IRON, STEEL, DARK, RUST = (62, 66, 70), (130, 134, 138), (30, 32, 35), (122, 74, 46)
 CONCRETE, BRICK, PLASTER, WOOD, PLANK = (136, 136, 130), (140, 78, 60), (196, 184, 156), (104, 74, 48), (140, 102, 66)
@@ -896,58 +897,6 @@ LOTS = dict(house=house, brickhouse=brickhouse, cottage=cottage, shop=shop, phar
 
 
 # ================================================================ the ground and what stands round it
-def base():
-    """the ground, two roads; the far pictures: a forest or a dead city"""
-    g = Node("Folder", "Ground")
-    g.box("Ground", (420, 4, 440), (0, -2, 205), (96, 100, 74), "Grass")
-    r = g.folder("Road")
-    r.box("Road", (18, 0.24, 326), (0, 0.0, 163), (64, 65, 68), "Asphalt")
-    r.box("Road", (300, 0.2, 16), (0, 0.0, 138), (64, 65, 68), "Asphalt")
-    for z in range(8, 322, 11):
-        if not 126 < z < 150:
-            soft(r, "box", "Line", (0.6, 0.08, 5.4), (0, 0.12, z), (196, 190, 160), SP)
-    for x in range(-140, 141, 11):
-        if abs(x) > 12:
-            soft(r, "box", "Line", (5.4, 0.08, 0.6), (x, 0.1, 138), (196, 190, 160), SP)
-    for s in (-1, 1):
-        for z0, z1 in ((2, 129), (147, 326)):
-            r.box("Kerb", (0.8, 0.5, z1 - z0), (s * 9.3, 0.1, (z0 + z1) / 2), (140, 140, 134), "Concrete", solid=False)
-    w = g.folder("Walls")
-    for size, at in (((2, 90, 340), (-146, 45, 160)), ((2, 90, 340), (146, 45, 160)), ((294, 90, 2), (0, 45, 328))):
-        w.box("Wall", size, at, (0, 0, 0), SP, t=1)
-    return g
-
-
-def around(kind):
-    g = Node("Folder", "Edge" + kind)
-    spots = []
-    for z in range(-6, 345, 17):
-        for s in (-1, 1):
-            spots.append((s * rnd.uniform(156, 172), z))
-    for x in range(-160, 161, 17):
-        spots.append((x, rnd.uniform(338, 352)))
-    for x, z in spots:
-        if kind == "Forest":
-            tree(g, x, z, rnd.uniform(24, 38), "pine")
-        elif kind == "Dead":
-            if rnd.random() < 0.75:
-                tree(g, x, z, rnd.uniform(18, 30), "dead")
-            else:
-                rock(g, x, z, rnd.uniform(9, 16), (110, 100, 88))
-        else:
-            h, w = rnd.uniform(26, 74), rnd.uniform(13, 17)
-            c = shade((112, 110, 106), rnd.uniform(-0.2, 0.1))
-            m = g.model("Tower", T(x, 0, z) * RY(90 if abs(x) > 150 else 0))
-            soft(m, "box", "Block", (w, h, 13), (0, h / 2, 0), c, "Concrete")
-            soft(m, "box", "Broken", (w * 0.5, h * 0.18, 9), T(w * 0.2, h * 1.05, 0) * RZ(rnd.uniform(-9, 9)), shade(c, -0.1), "Concrete")
-            y = 6
-            while y < h - 4:
-                for face in (-1, 1):
-                    soft(m, "box", "Windows", (w * 0.82, 1.9, 0.2), (0, y, face * 6.55), (36, 42, 48), SP)
-                y += 6.4
-    return g
-
-
 CELL = 2
 
 
@@ -977,21 +926,25 @@ def solid_cells(node, x0, z0, nx, nz):
     return ["".join(map(str, r)) for r in grid]
 
 
+PIECES = ("army", "camp", "containers", "crash", "forest", "graves", "swamp", "wreck")      # what the free places of the city get every three days
+
+
 def build():
     lots = Node("Folder", "Lots")
-    for name, f in LOTS.items():
+    for name in PIECES:
         rnd.seed(name)
-        f(lots.add(Node("Model", name)))
-    rnd.seed("edge")
-    return lots, [base(), around("Forest"), around("City"), around("Dead")]
+        m = lots.add(Node("Model", name))
+        LOTS[name](m)
+        flicker.fix([n for n, _, _ in walk(m) if n.cls in PARTS])
+    return lots
 
 
 if __name__ == "__main__":
     from scene import PARTS, walk
-    lots, grounds = build()
+    lots = build()
     for n in lots.children:
         c = [x for x, _, _ in walk(n) if x.cls in PARTS]
         lo = [min(x.props["cf"].p[k] for x in c) for k in (0, 2)]
         hi = [max(x.props["cf"].p[k] for x in c) for k in (0, 2)]
         print("%-12s parts %3d spots %2d" % (n.name, len(c), sum(x.name.startswith("Spot") for x in c)), [round(v) for v in lo + hi])
-    print([(g.name, sum(x.cls in PARTS for x, _, _ in walk(g))) for g in grounds])
+

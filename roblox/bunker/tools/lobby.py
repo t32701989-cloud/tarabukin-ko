@@ -421,7 +421,7 @@ def van(g, at):
     g.box("Low", (7.6, 2.4, 13.2), (0, 3, 1.6), low, "CorrodedMetal")
     g.box("Nose", (7.4, 2.7, 3.2), (0, 2.95, -6.6), low, "CorrodedMetal")
     g.wedge("Hood", (7.2, 0.9, 3.1), (0, 4.7, -6.6), body, "Metal")
-    g.box("Belt", (7.72, 0.24, 13.2), (0, 4.25, 1.6), (196, 190, 170), "Metal", solid=False)
+    g.box("Belt", (7.72, 0.24, 13.28), (0, 4.25, 1.6), (196, 190, 170), "Metal", solid=False)
     g.box("Roof", (7.3, 0.5, 11.9), (0, 8.35, 2.2), body, "Metal")
     g.wedge("Front", (7.1, 3.8, 1.5), (0, 6.2, -4.4), glass, "Glass", refl=0.1)
     g.box("RoofEdge", (7.2, 0.36, 0.9), (0, 8.1, -3.9), body, "Metal", solid=False)

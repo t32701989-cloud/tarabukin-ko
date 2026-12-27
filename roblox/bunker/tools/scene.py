@@ -137,6 +137,12 @@ def c3(c):
     return "<R>%.4f</R><G>%.4f</G><B>%.4f</B>" % tuple(v / 255 for v in c)
 
 
+def num(v, n=3):
+    """a short number: 1.500 -> 1.5"""
+    t = ("%.*f" % (n, v)).rstrip("0").rstrip(".")
+    return "0" if t in ("-0", "") else t
+
+
 def udim2(name, x, y):
     return '<UDim2 name="%s"><XS>%.4f</XS><XO>0</XO><YS>%.4f</YS><YO>0</YO></UDim2>' % (name, x, y)
 
@@ -172,15 +178,15 @@ def node_xml(n, buf):
     buf.append('<Item class="%s" referent="%s"><Properties><string name="Name">%s</string>' % (n.cls, ref(), escape(n.name)))
     if n.cls in PARTS:
         cf = p["cf"]
-        rows = "".join("<R%d%d>%.6f</R%d%d>" % (i, j, cf.R[i][j], i, j) for i in range(3) for j in range(3))
+        rows = "".join("<R%d%d>%s</R%d%d>" % (i, j, num(cf.R[i][j], 6), i, j) for i in range(3) for j in range(3))
         buf.append('<bool name="Anchored">true</bool><bool name="CastShadow">%s</bool>' % str(bool(p["shadow"])).lower())
         if not p["solid"]:
             buf.append('<bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool>')
-        buf.append('<CoordinateFrame name="CFrame"><X>%.4f</X><Y>%.4f</Y><Z>%.4f</Z>%s</CoordinateFrame>' % (*cf.p, rows))
+        buf.append('<CoordinateFrame name="CFrame"><X>%s</X><Y>%s</Y><Z>%s</Z>%s</CoordinateFrame>' % (*(num(v) for v in cf.p), rows))
         r, g, b = p["color"]
         buf.append('<Color3uint8 name="Color3uint8">%d</Color3uint8><token name="Material">%d</token>' % (0xFF000000 | r << 16 | g << 8 | b, MATERIAL[p["mat"]]))
-        buf.append('<Vector3 name="size"><X>%.4f</X><Y>%.4f</Y><Z>%.4f</Z></Vector3>' % p["size"])
-        for f in ("Top", "Bottom", "Left", "Right", "Front", "Back"):
+        buf.append('<Vector3 name="size"><X>%s</X><Y>%s</Y><Z>%s</Z></Vector3>' % tuple(num(v) for v in p["size"]))
+        for f in ("Top", "Bottom"):                                          # the other sides are smooth by themselves
             buf.append('<token name="%sSurface">0</token>' % f)
         if p["t"]:
             buf.append('<float name="Transparency">%.3f</float>' % p["t"])

@@ -20,7 +20,7 @@ local function load(name: string): any
 	return require(folder:WaitForChild(name)) :: any
 end
 local Kit, Goods, Builds, Ambience = load("Kit"), load("Goods"), load("Builds"), load("Ambience")
-local Hud, Windows, Pads, Swarm, Guns, Sky, Guide = load("Hud"), load("Windows"), load("Pads"), load("Swarm"), load("Guns"), load("Sky"), load("Guide")
+local Hud, Windows, Pads, Swarm, Guns, Sky, Guide, Detail = load("Hud"), load("Windows"), load("Pads"), load("Swarm"), load("Guns"), load("Sky"), load("Guide"), load("Detail")
 
 local player = Players.LocalPlayer
 local sound = Ambience.sound
@@ -259,6 +259,7 @@ street.ChildAdded:Connect(function(child)
 		Sky.smoke(child)
 	end
 end)
+Detail.start(street:WaitForChild("City"))
 local early = street:FindFirstChild("Drop")
 if early then
 	task.spawn(Sky.smoke, early)
@@ -292,6 +293,7 @@ RunService:BindToRenderStep("BunkerStory", Enum.RenderPriority.Camera.Value + 1,
 		Windows.touch()
 	end
 	Sky.step(now, dt, eye)
+	Detail.step(eye)
 	slow += dt
 	if slow > 0.1 then
 		slow = 0
