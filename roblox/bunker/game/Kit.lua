@@ -88,4 +88,26 @@ function Kit.screen(name: string, order: number, player: Player): ScreenGui
 	return Kit.make("ScreenGui", { Name = name, DisplayOrder = order, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, player:WaitForChild("PlayerGui"))
 end
 
+-- "a:1,b:2" -> { a = 1, b = 2 }; "a,b" -> { a = 1, b = 1 }
+function Kit.map(text: any): { [string]: number }
+	local out = {}
+	for id, n in string.gmatch(text or "", "([%w_]+):?([%-%d%.]*)") do
+		out[id] = tonumber(n) or 1
+	end
+	return out
+end
+
+function Kit.list(text: any): { string }
+	return text and text ~= "" and string.split(text, ",") or {}
+end
+
+-- 1234567 -> 1 234 567; large numbers become short
+function Kit.number(n: number): string
+	if n >= 1e6 then
+		return string.format("%.2f млн", n / 1e6)
+	end
+	local s = tostring(math.floor(n))
+	return (string.gsub(string.reverse((string.gsub(string.reverse(s), "(%d%d%d)", "%1 "))), "^ ", ""))
+end
+
 return Kit

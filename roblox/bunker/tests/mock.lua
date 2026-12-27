@@ -21,12 +21,19 @@ local function datatype(name, fields)
 	return mt
 end
 local V2 = datatype("Vector2", { "X", "Y" })
+V2.__sub = function(a, b) return Vector2.new(a.X - b.X, a.Y - b.Y) end
+V2.__add = function(a, b) return Vector2.new(a.X + b.X, a.Y + b.Y) end
+V2.__index = function(v, k) if k == "Magnitude" then return math.sqrt(v.X * v.X + v.Y * v.Y) end return rawget(V2, k) end
 Vector2 = { new = function(x, y) return setmetatable({ X = x or 0, Y = y or 0 }, V2) end }
 local V3 = datatype("Vector3", { "X", "Y", "Z" })
 Vector3 = { new = function(x, y, z) return setmetatable({ X = x or 0, Y = y or 0, Z = z or 0 }, V3) end }
 V3.__add = function(a, b) return Vector3.new(a.X + b.X, a.Y + b.Y, a.Z + b.Z) end
 V3.__sub = function(a, b) return Vector3.new(a.X - b.X, a.Y - b.Y, a.Z - b.Z) end
-V3.__mul = function(a, k) return Vector3.new(a.X * k, a.Y * k, a.Z * k) end
+V3.__mul = function(a, k)
+	if realType(a) == "number" then a, k = k, a end
+	if realType(k) == "table" then return Vector3.new(a.X * k.X, a.Y * k.Y, a.Z * k.Z) end
+	return Vector3.new(a.X * k, a.Y * k, a.Z * k)
+end
 V3.__div = function(a, k) return Vector3.new(a.X / k, a.Y / k, a.Z / k) end
 V3.__unm = function(a) return a * -1 end
 V3.Dot = function(a, b) return a.X * b.X + a.Y * b.Y + a.Z * b.Z end
@@ -58,6 +65,8 @@ end
 CFm.__add = function(a, v) return cf(a.Position + v, a.R) end
 CFm.__index = function(c, k)
 	if k == "Rotation" then return cf(Vector3.new(), c.R) end
+	if k == "UpVector" then return Vector3.new(c.R[1][2], c.R[2][2], c.R[3][2]) end
+	if k == "X" or k == "Y" or k == "Z" then return c.Position[k] end
 	if k == "RightVector" then return Vector3.new(c.R[1][1], c.R[2][1], c.R[3][1]) end
 	if k == "LookVector" then return Vector3.new(-c.R[1][3], -c.R[2][3], -c.R[3][3]) end
 	return rawget(CFm, k) or error("CFrame has no " .. tostring(k), 2)
@@ -92,9 +101,15 @@ CFrame.lookAt = function(from, to, top)
 	return cf(from, { { right.X, up.X, back.X }, { right.Y, up.Y, back.Y }, { right.Z, up.Z, back.Z } })
 end
 local RND = datatype("Random", {})
-Random = { new = function(seed) return setmetatable({}, RND) end }
-function RND:NextNumber(a, b) a, b = a or 0, b or 1 assert(b >= a) return a + (b - a) * math.random() end
-function RND:NextInteger(a, b) return math.random(a, b) end
+M.seed = 7                                               -- numbers without an own seed: every run of a test is the same
+Random = { new = function(seed)
+	if not seed then M.seed += 1 seed = M.seed * 7717 end
+	local r = setmetatable({ s = math.floor(seed) % 2147483646 + 1 }, RND)
+	for _ = 1, 5 do r:NextNumber() end
+	return r
+end }
+function RND:NextNumber(a, b) a, b = a or 0, b or 1 assert(b >= a) self.s = self.s * 48271 % 2147483647 return a + (b - a) * (self.s / 2147483647) end
+function RND:NextInteger(a, b) assert(b >= a and a % 1 == 0 and b % 1 == 0, "NextInteger " .. tostring(a) .. " " .. tostring(b)) return a + math.floor(self:NextNumber() * (b - a + 1) * 0.9999999) end
 local UD = datatype("UDim", { "Scale", "Offset" })
 UDim = { new = function(s, o) return setmetatable({ Scale = s or 0, Offset = o or 0 }, UD) end }
 local UD2 = datatype("UDim2", { "X", "Y" })
@@ -201,7 +216,17 @@ local function signal()
 		table.insert(s.list, c)
 		return c
 	end
+	function s:Wait()
+		local co, c = coroutine.running(), nil
+		c = s:Connect(function(...) c.Connected = false schedule(now, co, { ... }) end)
+		return coroutine.yield()
+	end
 	function s:Fire(...)
+		if #s.list > 40 then                                    -- throw away what is not connected any more
+			local alive = {}
+			for _, c in ipairs(s.list) do if c.Connected then table.insert(alive, c) end end
+			s.list = alive
+		end
 		for _, c in ipairs(table.clone(s.list)) do
 			if c.Connected then
 				if M.deferred then
@@ -240,7 +265,7 @@ local DEFAULT = {
 	ZIndex = 1, Scale = 1, BackgroundColor3 = Color3.fromRGB(163, 162, 165), TextColor3 = Color3.new(0, 0, 0), Color = Color3.new(0, 0, 0),
 	Thickness = 1, ScrollingEnabled = true, CornerRadius = UDim.new(0, 8), Volume = 0.5, CanvasPosition = Vector2.new(), TextSize = 14,
 	PaddingLeft = UDim.new(), PaddingRight = UDim.new(), PaddingTop = UDim.new(), PaddingBottom = UDim.new(), Padding = UDim.new(),
-	Health = 100, CFrame = CFrame.new(), Grip = CFrame.new(), Transparency = 0,
+	FieldOfView = 70, Health = 100, MaxHealth = 100, CFrame = CFrame.new(), Grip = CFrame.new(), Transparency = 0,
 }
 local methods = {}
 local function get(o, key)
@@ -312,10 +337,12 @@ local function setParent(o, parent)
 	end
 end
 
+M.keep = setmetatable({}, { __mode = "k" })            -- what only the picture needs: the props of the scene
 local function cloneAll(o, twins)
 	local copy = M.create(data[o].class)
 	twins[o] = copy
 	for k, v in pairs(data[o].p) do data[copy].p[k] = v end
+	M.keep[copy] = M.keep[o]
 	for k, v in pairs(data[o].attrs) do data[copy].attrs[k] = v end
 	for _, c in ipairs(data[o].children) do setParent(cloneAll(c, twins), copy) end
 	return copy
@@ -359,6 +386,7 @@ Inst.__index = function(o, key)
 	local d = data[o]
 	if key == "Parent" then return d.parent end
 	if key == "ClassName" then return d.class end
+	if key == "ViewportSize" then return Vector2.new(M.screen.w, M.screen.h) end
 	if key == "AbsoluteSize" or key == "AbsolutePosition" then
 		local box = layoutOf(o)
 		return key == "AbsoluteSize" and Vector2.new(box.w, box.h) or Vector2.new(box.x, box.y)
@@ -385,6 +413,7 @@ Inst.__newindex = function(o, key, value)
 	if key == "OnServerInvoke" or key == "ProcessReceipt" then data[o].invoke = value return end
 	if data[o].class == "Sound" and key == "TimePosition" then data[o].from = now - value return end
 	check(o, key, value)
+	if key == "Health" and data[o].class == "Humanoid" then methods.life(o, value) return end
 	if key == "Parent" then setParent(o, value) else rawSet(o, key, value) end
 end
 Inst.__tostring = function(o) return data[o].p.Name end
@@ -393,7 +422,24 @@ local function create(class, name, parent)
 	assert(API.classes[class], "unknown class " .. tostring(class))
 	local o = setmetatable({}, Inst)
 	data[o] = { class = class, p = { Name = name or class }, children = {}, s = {}, changed = {}, attrs = {}, attrSignals = {} }
-	if class == "RemoteEvent" then M.remote(o) elseif class == "TeleportOptions" then data[o].methods = { SetTeleportData = function(_, t) data[o].sent = t end } end
+	if class == "RemoteEvent" or class == "UnreliableRemoteEvent" then M.remote(o) elseif class == "TeleportOptions" then data[o].methods = { SetTeleportData = function(_, t) data[o].sent = t end } end
+	if class == "Camera" then
+		data[o].methods = {
+			WorldToViewportPoint = function(_, p)
+				local size, q = M.screen, get(o, "CFrame"):PointToObjectSpace(p)
+				local k = size.h / 2 / math.tan(math.rad(get(o, "FieldOfView")) / 2)
+				local z = -q.Z
+				if math.abs(z) < 1e-3 then z = 1e-3 end
+				local x, y = size.w / 2 + q.X / z * k, size.h / 2 - q.Y / z * k
+				return Vector3.new(x, y, z), z > 0 and x >= 0 and y >= 0 and x <= size.w and y <= size.h
+			end,
+			ViewportPointToRay = function(_, x, y)
+				local size, c = M.screen, get(o, "CFrame")
+				local k = size.h / 2 / math.tan(math.rad(get(o, "FieldOfView")) / 2)
+				return { Origin = c.Position, Direction = c:VectorToWorldSpace(Vector3.new((x - size.w / 2) / k, (size.h / 2 - y) / k, -1)).Unit }
+			end,
+		}
+	end
 	if parent then setParent(o, parent) end
 	return o
 end
@@ -414,8 +460,27 @@ function methods.FindFirstChildOfClass(o, class)
 	for _, c in ipairs(data[o].children) do if data[c].class == class then return c end end
 	return nil
 end
-function methods.FindFirstChildWhichIsA(o, class)
-	for _, c in ipairs(data[o].children) do if isA(data[c].class, class) then return c end end
+function methods.life(h, value)                              -- health; at zero the character dies and comes again
+	local before = get(h, "Health")
+	value = math.clamp(value, 0, get(h, "MaxHealth"))
+	rawSet(h, "Health", value)
+	if value <= 0 and before > 0 then
+		sig(h, "Died"):Fire()
+		local character = data[h].parent
+		for _, p in ipairs(methods.GetChildren(game:GetService("Players"))) do
+			if p.Character == character and M.respawn then
+				task.delay(5, function() if p.Parent and p.Character == character then M.load(p) end end)
+			end
+		end
+	end
+end
+function methods.IsDescendantOf(o, root)
+	local p = data[o].parent
+	while p do if p == root then return true end p = data[p].parent end
+	return false
+end
+function methods.FindFirstChildWhichIsA(o, class, deep)
+	for _, c in ipairs(deep and descendants(o, {}) or data[o].children) do if isA(data[c].class, class) then return c end end
 	return nil
 end
 function methods.FindFirstAncestor(o, name)
@@ -462,6 +527,7 @@ function methods.SetAttribute(o, k, v)
 	if data[o].attrs[k] ~= v then
 		data[o].attrs[k] = v
 		if data[o].attrSignals[k] then data[o].attrSignals[k]:Fire() end
+		if data[o].s.AttributeChanged then data[o].s.AttributeChanged:Fire(k) end
 	end
 end
 function methods.GetAttributeChangedSignal(o, k)
@@ -477,11 +543,55 @@ function G.GetService(_, name)
 	return methods.FindFirstChildOfClass(game, name) or create(name, name, game)
 end
 function G.IsLoaded() return true end
+M.privateId, M.privateOwner = "", 0
+rawSet(game, "PrivateServerId", "") rawSet(game, "PrivateServerOwnerId", 0) rawSet(game, "PlaceId", 4242)
 local bindClose = {}
 function G.BindToClose(_, fn) table.insert(bindClose, fn) end
 workspace = create("Workspace", "Workspace", game)
 M.serverTime = 20000 * 86400 + 36000                     -- ten o'clock of some day; a test may move it
-data[workspace].methods = { GetServerTimeNow = function() return M.serverTime + now end }
+RaycastParams = { new = function() return {} end }
+local solidList, solidVersion = {}, -1
+local solids = {}
+function M.solid()                                        -- all parts that a ray can hit, with their boxes; made anew when something has changed
+	table.clear(solids)
+	for _, o in ipairs(descendants(workspace, {})) do
+		local d = data[o]
+		if d.p.CanQuery and d.p.Size and d.p.CFrame and isA(d.class, "BasePart") then table.insert(solids, o) end
+	end
+	return solids
+end
+local function hitBox(o, from, dir)                       -- the part of the way at which the ray comes in, or nil
+	local c, h = data[o].p.CFrame, data[o].p.Size
+	local a, b = c:PointToObjectSpace(from), rotate(turned(c.R), dir)
+	local low, high = 0, 1
+	for _, k in ipairs({ "X", "Y", "Z" }) do
+		local p, v, s = a[k], b[k], h[k] / 2
+		if math.abs(v) < 1e-9 then
+			if math.abs(p) > s then return nil end
+		else
+			local t1, t2 = (-s - p) / v, (s - p) / v
+			if t1 > t2 then t1, t2 = t2, t1 end
+			low, high = math.max(low, t1), math.min(high, t2)
+			if low > high then return nil end
+		end
+	end
+	return low
+end
+data[workspace].methods = {
+	GetServerTimeNow = function() return M.serverTime + now end,
+	Raycast = function(_, from, dir, params)
+		assert(typeof(from) == "Vector3" and typeof(dir) == "Vector3")
+		local best, near = nil, 2
+		if M.solidAt ~= now then M.solidAt = now M.solid() end
+		for _, o in ipairs(solids) do
+			local out = false
+			for _, r in ipairs(params and params.FilterDescendantsInstances or {}) do out = out or r == o or methods.IsDescendantOf(o, r) end
+			local t = not out and hitBox(o, from, dir)
+			if t and t < near then best, near = o, t end
+		end
+		return best and { Instance = best, Position = from + dir * near, Distance = dir.Magnitude * near } or nil
+	end,
+}
 local function service(name, m)
 	local s = game:GetService(name)
 	data[s].methods = m
@@ -505,18 +615,44 @@ local Players = service("Players", { GetPlayers = function()
 		return nil
 	end })
 M.input = { last = Enum.UserInputType.None }
-local UIS = service("UserInputService", { GetLastInputType = function() return M.input.last end })
+local UIS = service("UserInputService", { GetLastInputType = function() return M.input.last end,
+	GetMouseLocation = function() return M.mouseAt or Vector2.new(M.screen.w / 2, M.screen.h / 2) end })
 M.frame = {}                                              -- functions of every frame, ordered by priority
 service("RunService", {
 	IsStudio = function() return M.studio == true end,
+	UnbindFromRenderStep = function(_, name) for i = #M.frame, 1, -1 do if M.frame[i].name == name then table.remove(M.frame, i) end end end,
 	BindToRenderStep = function(_, name, priority, fn) table.insert(M.frame, { name = name, priority = priority, fn = fn }) end,
 })
 M.trips, M.tripFails = {}, 0                              -- calls of TeleportAsync; how many of the next ones fail
 service("TeleportService", { TeleportAsync = function(_, place, list, options)
 	task.wait(0.2)
-	assert(realType(place) == "number" and #list >= 1 and #list <= 50 and options.ClassName == "TeleportOptions")
+	assert(realType(place) == "number" and #list >= 1 and #list <= 50 and (not options or options.ClassName == "TeleportOptions"))
 	if M.tripFails > 0 then M.tripFails -= 1 error("HTTP 500 teleport") end
-	table.insert(M.trips, { place = place, list = table.clone(list), reserve = options.ShouldReserveServer, data = data[options].sent })
+	table.insert(M.trips, { place = place, list = table.clone(list), reserve = options and options.ShouldReserveServer, data = options and data[options].sent })
+end })
+
+service("StarterGui", { SetCoreGuiEnabled = function(_, kind, on) assert(kind.enum == "CoreGuiType" and on == false) M.core = M.core or {} M.core[kind.Name] = on end })
+-- the saves: what goes in must be plain data
+M.kept, M.storeDown = {}, false
+local function plain(v, way)
+	local t = typeof(v)
+	if t == "table" then
+		local out, n, words = {}, 0, 0
+		for k, x in pairs(v) do
+			if realType(k) == "number" then n += 1 else words += 1 assert(realType(k) == "string", "a key of the save " .. way) end
+			out[k] = plain(x, way .. "." .. tostring(k))
+		end
+		assert(n == 0 or words == 0 and n == #v, "a mixed table in the save: " .. way)
+		return out
+	end
+	assert(t == "string" or t == "boolean" or t == "number" and v == v and math.abs(v) < 1e300, "the save cannot keep " .. t .. " " .. way)
+	return v
+end
+service("DataStoreService", { GetDataStore = function(_, name)
+	return {
+		GetAsync = function(_, key) task.wait(0.1) if M.storeDown then error("HTTP 502 store") end return M.kept[name .. "/" .. key] and plain(M.kept[name .. "/" .. key], "") end,
+		SetAsync = function(_, key, value) task.wait(0.1) if M.storeDown then error("HTTP 502 store") end M.kept[name .. "/" .. key] = plain(value, "") M.writes = (M.writes or 0) + 1 end,
+	}
 end })
 
 -- tweens
@@ -563,7 +699,7 @@ function M.step(seconds)
 	flush()
 	local stop = now + (seconds or 0)
 	repeat
-		now = math.min(now + 1 / 60, math.max(stop, now))
+		now = math.min(now + (M.dt or 1 / 60), math.max(stop, now))
 		local due = {}
 		for i = #queue, 1, -1 do if queue[i].at <= now + 1e-9 then table.insert(due, table.remove(queue, i)) end end
 		table.sort(due, function(a, b) return a.at == b.at and a.seq < b.seq or a.at < b.at end)
@@ -572,7 +708,7 @@ function M.step(seconds)
 		table.sort(M.frame, function(a, b) return a.priority < b.priority end)
 		for _, f in ipairs(M.frame) do
 			if M.camera then M.camera() end
-			local ok, message = pcall(f.fn, 1 / 60)
+			local ok, message = pcall(f.fn, M.dt or 1 / 60)
 			if not ok then fail(coroutine.running(), message) end
 		end
 		flush()
@@ -796,6 +932,7 @@ local function humanoidFor(character, player)
 	local h = create("Humanoid", "Humanoid")
 	rawSet(h, "WalkSpeed", 16) rawSet(h, "MoveDirection", Vector3.zero) rawSet(h, "FloorMaterial", Enum.Material.Plastic)
 	data[h].methods = {
+		TakeDamage = function(_, n) assert(n >= 0) methods.life(h, get(h, "Health") - n) end,
 		EquipTool = function(_, tool)
 			assert(typeof(tool) == "Instance" and tool:IsA("Tool"))
 			for _, t in ipairs(character:GetChildren()) do if t:IsA("Tool") and t ~= tool then setParent(t, player.Backpack) end end
@@ -838,7 +975,7 @@ function M.solve(model)
 		end
 	end
 end
-function M.spawnCharacter(z, tools, player)
+function M.spawnCharacter(z, tools, player, place)
 	player = player or M.player
 	if player.Character then
 		local old = player.Character
@@ -851,7 +988,7 @@ function M.spawnCharacter(z, tools, player)
 	for _, t in ipairs(tools or {}) do M.tool(t[1], t[2], t[3]) end
 	local character = create("Model", player.Name)
 	local root = create("Part", "HumanoidRootPart", character)
-	rawSet(root, "CFrame", CFrame.lookAt(Vector3.new(0, 3, z), Vector3.new(0, 3, z + 1)))
+	rawSet(root, "CFrame", place or CFrame.lookAt(Vector3.new(0, 3, z), Vector3.new(0, 3, z + 1)))
 	for _, j in ipairs(M.r6 and R6 or R15) do
 		local part = create("Part", j[1], character)
 		rawSet(part, "Size", j[2])
@@ -867,10 +1004,33 @@ function M.spawnCharacter(z, tools, player)
 	sig(player, "CharacterAdded"):Fire(character)
 	return character
 end
+function M.load(p)                                        -- LoadCharacter: on the spawn
+	local at = nil
+	for _, o in ipairs(descendants(workspace, {})) do if data[o].class == "SpawnLocation" then at = get(o, "CFrame") break end end
+	M.spawnCharacter(0, {}, p, (at or CFrame.new()) * CFrame.new(0, 3.2, 0))
+end
+-- a prompt near a player, as if the key was pressed
+function M.prompt(p, name, from)
+	local root = p.Character.HumanoidRootPart
+	local best, near, all = nil, 1e9, {}
+	for _, o in ipairs(descendants(from or workspace, {})) do
+		if data[o].class == "ProximityPrompt" and (get(o, "ActionText") == name or data[o].p.Name == name or get(o, "ObjectText") == name) and data[o].p.Enabled ~= false then
+			local d = (get(data[o].parent, "CFrame").Position - root.Position).Magnitude
+			if d < near then best, near = o, d end
+		end
+	end
+	if not best or near > (data[best].p.MaxActivationDistance or 10) then return false, near end
+	sig(best, "Triggered"):Fire(p)
+	M.step(0.15)
+	return true, near
+end
+M.sig = function(o, name) return sig(o, name) end
 M.friends, M.friendsDown = {}, false                    -- "1-2" = true
 M.told = {}                                               -- messages for the other players: { player, name, ... }
 local function friendly(p)
 	data[p].methods = data[p].methods or {}
+	data[p].methods.LoadCharacter = function() M.load(p) end
+	data[p].methods.GetJoinData = function() return { TeleportData = M.joinData and M.joinData[data[p].p.UserId] } end
 	data[p].methods.IsFriendsWithAsync = function(_, id)
 		task.wait(0.05)
 		if M.friendsDown then error("HTTP 500") end
@@ -935,8 +1095,14 @@ local function remote(ev)
 		FireClient = function(_, p, ...)
 			assert(typeof(p) == "Instance" and data[p].class == "Player")
 			table.insert(M.messages, { p, ... })
+			if #M.messages > 6000 then M.messages = table.move(M.messages, 3000, #M.messages, 1, {}) end
 			local args = table.pack(...)
 			if p == M.player then task.delay(0.05, function() sig(ev, "OnClientEvent"):Fire(unpack(args, 1, args.n)) end) end
+		end,
+		FireAllClients = function(_, ...)
+			table.insert(M.messages, { "all", ... })
+			local args = table.pack(...)
+			if M.player and M.player.Parent and #sig(ev, "OnClientEvent").list > 0 then task.delay(0.05, function() sig(ev, "OnClientEvent"):Fire(unpack(args, 1, args.n)) end) end
 		end,
 	}
 end
@@ -958,8 +1124,8 @@ function M.viewport(o)
 	for _, p in ipairs(data[o].children) do
 		if methods.IsA(p, "BasePart") then
 			local size, c = get(p, "Size"), get(p, "CFrame")
-			local shape = data[p].class == "WedgePart" and "Wedge" or data[p].p.Shape and "Cylinder" or "Block"
-			table.insert(parts, string.format('{"shape":"%s","size":%s,"pos":%s,"rot":%s,"color":%s}', shape, list(size.X, size.Y, size.Z),
+			local shape = data[p].class == "WedgePart" and "Wedge" or data[p].p.Shape and (data[p].p.Shape.Name == "Ball" and "Ball" or data[p].p.Shape.Name == "Cylinder" and "Cylinder") or "Block"
+			table.insert(parts, string.format('{"shape":"%s","neon":%s,"size":%s,"pos":%s,"rot":%s,"color":%s}', shape, tostring((get(p, "Material") or {}).Name == "Neon"), list(size.X, size.Y, size.Z),
 				list(c.Position.X, c.Position.Y, c.Position.Z), matrix(c), color255(get(p, "Color"))))
 		end
 	end
@@ -988,7 +1154,7 @@ function M.dump()
 		if clip then table.insert(f, string.format('"clip":[%s,%s,%s,%s]', num(clip.x), num(clip.y + TOP), num(clip.w), num(clip.h))) end
 		local empty = class == "TextBox" and get(o, "Text") == ""         -- a field shows its hint then
 		if (isA(class, "TextLabel") or class == "TextBox" or class == "TextButton") and get(o, "Text") ~= "" or empty then
-			if stroke then table.insert(f, string.format('"ink":[%s,%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Thickness") * b.s), num(get(stroke, "Transparency")))) end
+			if stroke and (get(stroke, "ApplyStrokeMode") or {}).Name ~= "Border" then table.insert(f, string.format('"ink":[%s,%s,%s]', rgb(get(stroke, "Color")), num(get(stroke, "Thickness") * b.s), num(get(stroke, "Transparency")))) end
 			table.insert(f, string.format('"text":%s,"tc":%s,"tt":%s,"ts":%s,"font":"%s","xa":"%s","ya":"%s","wrap":%s,"cut":%s', str(empty and get(o, "PlaceholderText") or get(o, "Text")), rgb(empty and get(o, "PlaceholderColor3") or get(o, "TextColor3")),
 				num(get(o, "TextTransparency")), num(get(o, "TextSize") * b.s), string.find(get(o, "FontFace").Family, "Oswald") and "title" or "body", (get(o, "TextXAlignment") or Enum.TextXAlignment.Center).Name,
 				(get(o, "TextYAlignment") or Enum.TextYAlignment.Center).Name, tostring(get(o, "TextWrapped")), tostring((get(o, "TextTruncate") or {}).Name == "AtEnd")))

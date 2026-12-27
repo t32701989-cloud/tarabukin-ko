@@ -136,6 +136,24 @@ function Ambience.start()
 	end
 end
 
+function Ambience.level(name: string, k: number)
+	if loops[name] then
+		loops[name].Volume = Config.Sounds[name].volume * k
+	end
+end
+
+function Ambience.stop()
+	for _, sound in pairs(loops) do
+		sound:Destroy()
+	end
+	table.clear(loops)
+	for _, o in ipairs(workspace:GetChildren()) do
+		if o.Name == "Mist" then
+			o:Destroy()
+		end
+	end
+end
+
 function Ambience.step(clock: number, dt: number, eye: Vector3)
 	if search then
 		turn(search, CFrame.Angles(0, math.sin(clock * 0.22) * 0.75, 0))

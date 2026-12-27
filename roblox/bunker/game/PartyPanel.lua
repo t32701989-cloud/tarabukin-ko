@@ -6,10 +6,10 @@ local Kit = require(folder:WaitForChild("Kit")) :: any
 
 local Panel = {}
 
-local W, H, CELL = 600, 132, 62
+local W, H, CELL = 640, 190, 62
 local gui: ScreenGui
 local box: Frame, scale: UIScale
-local title: TextLabel, line: TextLabel, count: TextLabel, seats: Frame, leave: TextButton, clock: Frame
+local title: TextLabel, line: TextLabel, count: TextLabel, seats: Frame, leave: TextButton, now: TextButton, clock: Frame
 local drawn = ""
 
 local function fit()
@@ -31,11 +31,14 @@ function Panel.start(player: Player, send: (...any) -> ())
 	title = Kit.text("Title", "", 26, 18, 6, 400, 34, Kit.White, box, true, Enum.TextXAlignment.Left)
 	line = Kit.text("Line", "", 18, 18, 38, 400, 22, Kit.Grey, box, false, Enum.TextXAlignment.Left)
 	seats = Kit.frame("Seats", 18, 63, 400, CELL, nil, box)
-	clock = Kit.frame("Clock", W - 166, 10, 150, 66, Kit.Ink, box)
+	clock = Kit.frame("Clock", W - 188, 12, 170, 110, Kit.Ink, box)
 	Kit.round(clock, 8)
-	count = Kit.text("Count", "", 48, 0, 0, 150, 66, Kit.Yellow, clock, true)
-	leave = Kit.button("Leave", "ВЫЙТИ", 22, W - 166, 84, 150, 40, Kit.Red, Kit.White, box, function()
+	count = Kit.text("Count", "", 72, 0, 0, 170, 110, Kit.Yellow, clock, true)
+	leave = Kit.button("Leave", "ВЫЙТИ", 24, 18, 134, 170, 46, Kit.Red, Kit.White, box, function()
 		send("leave")
+	end)
+	now = Kit.button("Now", "ЗАПУСТИТЬ СРАЗУ", 26, 200, 134, W - 218, 46, Kit.Green, Kit.Ink, box, function()
+		send("now")
 	end)
 	fit()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
@@ -57,7 +60,7 @@ local function seat(i: number, id: string?)
 end
 
 -- lift: the model of the lift with its attributes; nil hides the panel
-function Panel.show(lift: Instance?)
+function Panel.show(lift: Instance?, host: boolean?)
 	gui.Enabled = lift ~= nil
 	if not lift then
 		drawn = ""
@@ -66,7 +69,11 @@ function Panel.show(lift: Instance?)
 	local mode = Config.mode(lift:GetAttribute("Mode"))
 	title.Text = string.format("ЛИФТ %s  ·  %s", string.match(lift.Name, "%d+") or "", mode and mode.name or "")
 	line.Text = lift:GetAttribute("Max") == 1 and "Ты едешь один" or lift:GetAttribute("Friends") and "Только друзья" or "Могут зайти все"
-	leave.Visible = lift:GetAttribute("State") == "wait"
+	local waits = lift:GetAttribute("State") == "wait"
+	leave.Visible, now.Visible = waits, waits and host == true
+	if (lift:GetAttribute("Max") or 1) > 1 and lift:GetAttribute("Count") == 1 then
+		line.Text ..= ". Никто не зайдёт - поедешь один"
+	end
 	local key = tostring(lift:GetAttribute("Members")) .. "/" .. tostring(lift:GetAttribute("Max"))
 	if key ~= drawn then
 		drawn = key

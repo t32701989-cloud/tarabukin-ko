@@ -1,4 +1,4 @@
-"""Runs the scripts of the lobby in the mock: python3 run.py <luau binary> <api.lua> [folder for frames]
+"""Runs the scripts of the game in the mock: python3 run.py <luau binary> <api.lua> [folder for frames]
 ONLY=name runs the scenarios whose names begin with it."""
 import json
 import os
@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-import lobby
+from build import CLIENTS, MODULES, STORY, art, lobby, story_map
 from scene import lua_scene
 
 luau, api = sys.argv[1], sys.argv[2]
@@ -24,19 +24,26 @@ def read(p):
 
 
 base = "API = (function()\n%s\nend)()\nM = (function()\n%s\nend)()\nSOURCES = {}\n" % (read(api), read(os.path.join(HERE, "mock.lua")))
-for f in sorted(os.listdir(os.path.join(ROOT, "game"))):
-    base += "SOURCES[%s] = function(script)\n%s\nend\n" % (json.dumps(f.split(".")[0]), read(os.path.join(ROOT, "game", f)))
-base += "SCENE = function() return " + lua_scene(lobby.build()) + " end\n"
-scenario = read(os.path.join(HERE, "scenario.lua"))
-names = re.findall(r"^function SCENARIO\.(\w+)", scenario, re.M)
+base += "PLACES = {}\n"
+for names, where, end in ((MODULES, "module", ".lua"), (STORY, "story", ".lua"), (CLIENTS, "client", ".client.lua"), (("LobbyServer",), "server", ".server.lua")):
+    for n in names:
+        base += "SOURCES[%s] = function(script)\n%s\nend\nPLACES[%s] = %s\n" % (json.dumps(n), read(os.path.join(ROOT, "game", "story" if where == "story" else "", n + end)), json.dumps(n), json.dumps(where))
+for name, node in (("SCENE", lobby.build()), ("ART", art()), ("STORE", story_map())):
+    base += name + " = function() return " + lua_scene(node) + " end\n"
+common, finish = read(os.path.join(HERE, "common.lua")), read(os.path.join(HERE, "finish.lua"))
+names = {}
+for f in ("lobby.lua", "story.lua"):
+    body = read(os.path.join(HERE, f))
+    for n in re.findall(r"^function SCENARIO\.(\w+)", body, re.M):
+        names[n] = body
 
 
 def run(job):
     name, deferred = job
     with tempfile.NamedTemporaryFile("w", suffix=".lua", encoding="utf-8", delete=False) as f:
-        f.write(base + "NAME, DEFERRED, SHOTS = %s, %s, %s\n" % (json.dumps(name), str(deferred).lower(), str(bool(out) and not deferred).lower()) + scenario)
+        f.write(base + "NAME, DEFERRED, SHOTS = %s, %s, %s\n" % (json.dumps(name), str(deferred).lower(), str(bool(out) and not deferred).lower()) + "\n".join((common, names[name], finish)))
     try:
-        r = subprocess.run([luau, f.name], capture_output=True, text=True, timeout=200)
+        r = subprocess.run([luau, "--codegen", f.name], capture_output=True, text=True, timeout=400)
     finally:
         os.remove(f.name)
     lines = []
@@ -54,7 +61,8 @@ def run(job):
     return "\n".join(lines), bad
 
 
-jobs = [(n, d) for n in names if n.startswith(os.environ.get("ONLY", "")) for d in (False, True)]
+ways = (False,) if os.environ.get("FAST") else (False, True)       # True: signals come a little later, like in new places of Roblox
+jobs = [(n, d) for n in names if n.startswith(os.environ.get("ONLY", "")) for d in ways]
 with ThreadPoolExecutor(4) as pool:
     results = list(pool.map(run, jobs))
 print("\n".join(r[0] for r in results))

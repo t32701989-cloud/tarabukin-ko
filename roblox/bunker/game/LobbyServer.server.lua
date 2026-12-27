@@ -7,11 +7,32 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 local TeleportService = game:GetService("TeleportService")
 
 local folder = ReplicatedStorage:WaitForChild("Bunker")
 local Config = require(folder:WaitForChild("Config")) :: any
 local Text = Config.Text
+local modules = ServerScriptService:WaitForChild("Story")
+
+-- the own server of a party: no lobby, the story begins
+if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+	local first = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()
+	local data: any = first:GetJoinData().TeleportData
+	local id = type(data) == "table" and tonumber(data.host) or first.UserId
+	local limit = os.clock() + 15
+	while not Players:GetPlayerByUserId(id) and os.clock() < limit do
+		task.wait(0.2)                                       -- the game belongs to the host: wait a little for the host
+	end
+	local host = Players:GetPlayerByUserId(id) or Players:GetPlayers()[1] or first
+	local mine: any = host:GetJoinData().TeleportData
+	local story = require(modules:WaitForChild("Story")) :: any
+	story.begin({ host = host.UserId, fresh = type(mine) == "table" and mine.fresh == true and mine.host == host.UserId })
+	return
+end
+folder:SetAttribute("Mode", "lobby")
+local over = false                                      -- in Studio the same server goes on with the story
+local Save = require(modules:WaitForChild("Save")) :: any
 
 local party = Instance.new("RemoteEvent")
 party.Name = "Party"
@@ -19,7 +40,7 @@ party.Parent = folder
 
 type Lift = {
 	index: number, model: Model, zone: BasePart, block: BasePart, exit: BasePart,
-	state: string, members: { Player }, max: number, friends: boolean, mode: string, ends: number,
+	state: string, members: { Player }, max: number, friends: boolean, mode: string, ends: number, fresh: boolean,
 	seen: { [number]: boolean },                       -- who has already changed the timer
 }
 
@@ -169,14 +190,14 @@ local function teleport(lift: Lift): boolean
 	end
 	local options = Instance.new("TeleportOptions")
 	options.ShouldReserveServer = true                   -- an own server for this party
-	options:SetTeleportData({ mode = lift.mode, friends = lift.friends, max = lift.max, host = lift.members[1].UserId, size = #lift.members })
+	options:SetTeleportData({ mode = lift.mode, friends = lift.friends, max = lift.max, host = lift.members[1].UserId, size = #lift.members, fresh = lift.fresh })
 	for try = 1, 3 do
 		local list = table.clone(lift.members)
 		if #list == 0 then
 			return false
 		end
 		local ok, message = pcall(function()
-			TeleportService:TeleportAsync(Config.StoryPlace, list, options)
+			TeleportService:TeleportAsync(game.PlaceId, list, options)    -- this very place: an own server starts the story
 		end)
 		if ok then
 			return true
@@ -189,32 +210,29 @@ end
 
 local function launch(lift: Lift)
 	lift.state = "launch"
-	local real = Config.StoryPlace ~= 0 and not RunService:IsStudio()
-	lift.model:SetAttribute("Demo", not real)
 	show(lift)
 	task.spawn(function()
 		task.wait(Config.Ride)
-		local text: string? = nil
-		if real then
-			if teleport(lift) then
-				task.wait(25)                                   -- whoever is still here was not taken
-			end
-			text = Text.failed
-		else
-			task.wait(6)
+		if RunService:IsStudio() then                       -- no teleport in Studio: this server becomes the bunker
+			over = true
+			local story = require(modules:WaitForChild("Story")) :: any
+			local host = lift.members[1] or Players:GetPlayers()[1]
+			story.begin({ host = host and host.UserId or 0, fresh = lift.fresh })
+			return
+		end
+		if teleport(lift) then
+			task.wait(25)                                   -- whoever is still here was not taken
 		end
 		local list = table.clone(lift.members)
 		free(lift)
 		for i, p in ipairs(list) do
 			push(p, lift, i)
-			if text then
-				tell(p, text)
-			end
+			tell(p, Text.failed)
 		end
 	end)
 end
 
-local function create(player: Player, max: any, friends: any, id: any)
+local function create(player: Player, max: any, friends: any, id: any, fresh: any)
 	local lift, mode = where[player], Config.mode(id)
 	if not lift or lift.state ~= "setup" or lift.members[1] ~= player then
 		return
@@ -226,18 +244,23 @@ local function create(player: Player, max: any, friends: any, id: any)
 		tell(player, Text.endless)
 		return
 	end
-	lift.state, lift.max, lift.friends, lift.mode = "wait", max, friends, mode.id
+	lift.state, lift.max, lift.friends, lift.mode, lift.fresh = "wait", max, friends, mode.id, fresh == true
 	lift.ends = now() + (max == 1 and Config.JoinWait or Config.Wait)
 	show(lift)
 end
 
-party.OnServerEvent:Connect(function(player, what, max, friends, mode)
+party.OnServerEvent:Connect(function(player, what, max, friends, mode, fresh)
 	if os.clock() < (asked[player] or 0) then
 		return
 	end
 	asked[player] = os.clock() + 0.15
 	if what == "create" then
-		create(player, max, friends, mode)
+		create(player, max, friends, mode, fresh)
+	elseif what == "now" then                               -- the host does not want to wait
+		local lift = where[player]
+		if lift and lift.state == "wait" and lift.members[1] == player then
+			launch(lift)
+		end
 	elseif what == "leave" then
 		local lift = where[player]
 		if lift and lift.state ~= "launch" then
@@ -246,6 +269,18 @@ party.OnServerEvent:Connect(function(player, what, max, friends, mode)
 		end
 	end
 end)
+
+-- the day of the kept game stands in the window of the host
+local function look(player: Player)
+	local old = Save.read(player.UserId)
+	if old and not old.done and player.Parent then
+		player:SetAttribute("Saved", old.day)
+	end
+end
+Players.PlayerAdded:Connect(look)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(look, player)
+end
 
 Players.PlayerRemoving:Connect(function(player)
 	leave(player)
@@ -256,13 +291,13 @@ for i, model in ipairs(workspace:WaitForChild("Lobby"):WaitForChild("Lifts"):Get
 	local index = tonumber(string.match(model.Name, "%d+")) or i
 	local lift: Lift = {
 		index = index, model = model :: Model, zone = model:FindFirstChild("Zone") :: BasePart, block = model:FindFirstChild("Block") :: BasePart,
-		exit = model:FindFirstChild("Exit") :: BasePart, state = "free", members = {}, max = Config.MaxPlayers, friends = false, mode = "", ends = 0, seen = {},
+		exit = model:FindFirstChild("Exit") :: BasePart, state = "free", members = {}, max = Config.MaxPlayers, friends = false, mode = "", ends = 0, fresh = false, seen = {},
 	}
 	table.insert(lifts, lift)
 	free(lift)
 end
 
-while true do
+while not over do
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root, lift = rootOf(player), where[player]
 		if lift then

@@ -1,8 +1,12 @@
-"""Builds Bunker.rbxlx, the place with the lobby: python3 tools/build.py"""
+"""Builds Bunker.rbxlx, the place with the lobby, the bunker and all streets: python3 tools/build.py"""
 import os
 from collections import Counter
 
+import figures
+import items
 import lobby
+import shelter
+import street
 from scene import LIGHTS, PARTS, Node, c3, ref, walk, write_place
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,24 +33,49 @@ def lighting():
         item("ColorCorrectionEffect", f(Brightness=0.02, Contrast=0.1, Saturation=-0.08) + color("TintColor", 240, 247, 255)))
 
 
-MODULES = ("Config", "Kit", "SetupWindow", "PartyPanel", "LiftView", "Ride", "Ambience")
+MODULES = ("Config", "Kit", "Picture", "SetupWindow", "PartyPanel", "LiftView", "Ride", "Ambience",
+           "Goods", "Foes", "Builds", "World", "Cells", "Hud", "Windows", "Pads", "Swarm", "Guns", "Sky", "Guide")
+STORY = ("Story", "Save", "Base", "Horde", "Bag", "Street", "Trade")
+CLIENTS = ("LobbyClient", "StoryClient")
+
+
+def folder(name, children):
+    f = Node("Folder", name)
+    for c in children:
+        f.add(c)
+    return f
+
+
+def art():
+    """what the clients need too: things, weapons, zombies, people"""
+    return folder("Art", [*items.build(), *figures.build()])
+
+
+def story_map():
+    """what only the server needs: it puts copies of it into the world"""
+    home, builds = shelter.build()
+    lots, (ground, *edges) = street.build()
+    return folder("StoryMap", [home, builds, ground, lots, folder("Edges", edges)])
 
 
 def build(path):
-    root = lobby.build()
-    shared = Node("Folder", "Bunker")
-    for name in MODULES:
-        shared.add(Node("ModuleScript", name, source=source(name + ".lua")))
-    starter = Node("StarterPlayerScripts", "StarterPlayerScripts")
-    starter.add(Node("LocalScript", "LobbyClient", source=source("LobbyClient.client.lua")))
+    root, pictures, store = lobby.build(), art(), story_map()
+    shared = folder("Bunker", [Node("ModuleScript", n, source=source(n + ".lua")) for n in MODULES] + [pictures])
+    starter = folder("x", [Node("LocalScript", n, source=source(n + ".client.lua")) for n in CLIENTS])
+    starter.cls = starter.name = "StarterPlayerScripts"
+    body = Node("StarterCharacterScripts", "StarterCharacterScripts")
+    body.add(Node("Script", "Health", source="-- the game heals by itself: an empty script takes the place of the usual one\n"))
     write_place(path, {
         "Workspace": ('<bool name="StreamingEnabled">false</bool><float name="FallenPartsDestroyHeight">-200</float>', [root]),
         "ReplicatedStorage": ("", [shared]),
-        "ServerScriptService": ("", [Node("Script", "LobbyServer", source=source("LobbyServer.server.lua"))]),
-        "StarterPlayer": ('<float name="CameraMaxZoomDistance">24</float>', [starter]),
+        "ServerStorage": ("", [store]),
+        "ServerScriptService": ("", [Node("Script", "LobbyServer", source=source("LobbyServer.server.lua")),
+                                     folder("Story", [Node("ModuleScript", n, source=source("story/" + n + ".lua")) for n in STORY])]),
+        "StarterPlayer": ('<float name="CameraMaxZoomDistance">24</float>', [starter, body]),
     }, lighting())
-    count = Counter(n.cls for n, _, _ in walk(root))
-    print("parts %d, lights %d, signs %d" % (sum(count[c] for c in PARTS), sum(count[c] for c in LIGHTS), count["SurfaceGui"]))
+    for name, node in (("lobby", root), ("story", store), ("art", pictures)):
+        count = Counter(n.cls for n, _, _ in walk(node))
+        print("%s: parts %d, lights %d, signs %d" % (name, sum(count[c] for c in PARTS), sum(count[c] for c in LIGHTS), count["SurfaceGui"]))
 
 
 if __name__ == "__main__":

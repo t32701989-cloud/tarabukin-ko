@@ -63,15 +63,6 @@ function Ride.go(lift: Instance, clock: number, sound: (string, Instance?) -> ()
 		task.wait(1.7)
 		type_(big, Text.day, mine)
 		type_(small, Text.dayLine, mine)
-		if lift:GetAttribute("Demo") then
-			task.wait(2.2)
-			if turn ~= mine then
-				return
-			end
-			big.TextSize = gui.AbsoluteSize.X < 700 and 34 or 52
-			big.TextColor3 = Kit.Yellow
-			big.Text, small.Text = Text.demoTitle, Text.demoLine
-		end
 	end)
 end
 
@@ -101,6 +92,18 @@ function Ride.shake(clock: number): CFrame?
 	depth(string.format("-%d м", math.floor(math.min(365, t * t * 26))))
 	local power = math.min(1, t) * 0.09
 	return CFrame.new(math.sin(t * 47) * power, math.sin(t * 61 + 1) * power, 0) * CFrame.Angles(0, 0, math.sin(t * 23) * power * 0.07)
+end
+
+function Ride.close()                                    -- the story has begun: only the dark stays for a moment
+	from, model = nil, nil
+	turn += 1
+	task.delay(2.5, function()
+		Kit.tween(dark, 1.4, { BackgroundTransparency = 1 })
+		Kit.tween(big, 1, { TextTransparency = 1 })
+		Kit.tween(small, 1, { TextTransparency = 1 })
+		task.wait(1.5)
+		gui:Destroy()
+	end)
 end
 
 function Ride.active(): boolean

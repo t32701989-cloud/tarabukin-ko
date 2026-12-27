@@ -8,6 +8,12 @@ if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
 local folder = ReplicatedStorage:WaitForChild("Bunker")
+while not folder:GetAttribute("Mode") do                -- the server says what this place is now
+	folder:GetAttributeChangedSignal("Mode"):Wait()
+end
+if folder:GetAttribute("Mode") ~= "lobby" then
+	return
+end
 local party = folder:WaitForChild("Party") :: RemoteEvent
 local Config = require(folder:WaitForChild("Config")) :: any
 local Kit = require(folder:WaitForChild("Kit")) :: any
@@ -85,7 +91,8 @@ local count = 0
 local function refresh()
 	local state = mine and mine:GetAttribute("State") or nil
 	Setup.show(state == "setup", mine and mine:GetAttribute("Ends"))
-	Panel.show((state == "wait" or state == "launch" and not Ride.active()) and mine or nil)
+	local first = mine and string.match(mine:GetAttribute("Members") or "", "^%d+")
+	Panel.show((state == "wait" or state == "launch" and not Ride.active()) and mine or nil, first == tostring(player.UserId))
 	if state == "launch" then
 		if not Ride.active() then
 			Panel.show(nil)
@@ -120,8 +127,11 @@ end
 player:GetAttributeChangedSignal("Lift"):Connect(change)
 change()
 
-local before = -1
+local before, over = -1, false
 RunService:BindToRenderStep("BunkerLobby", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+	if over or not lifts:IsDescendantOf(workspace) then
+		return
+	end
 	local clock, camera = os.clock(), workspace.CurrentCamera
 	View.step(dt)
 	if camera then
@@ -145,6 +155,20 @@ RunService:BindToRenderStep("BunkerLobby", Enum.RenderPriority.Camera.Value + 1,
 			if left ~= old and left <= 5 and left > 0 then
 				Ambience.sound("beep")
 			end
+		end
+	end
+end)
+
+-- only in Studio: the same server goes on with the story
+folder:GetAttributeChangedSignal("Mode"):Connect(function()
+	over = true
+	RunService:UnbindFromRenderStep("BunkerLobby")
+	Ambience.stop()
+	Ride.close()
+	for _, name in ipairs({ "Setup", "PartyPanel", "Notes" }) do
+		local old = player:WaitForChild("PlayerGui"):FindFirstChild(name)
+		if old then
+			old:Destroy()
 		end
 	end
 end)
