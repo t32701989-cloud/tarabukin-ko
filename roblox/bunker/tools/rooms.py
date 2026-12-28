@@ -505,6 +505,7 @@ def water(o):
     o.wall("Насос_1", "e", -156.6, 2.6, pump)
     o.wall("Насос_2", "e", -162.4, 2.6, pump, (150, 70, 50))
     o.wall("Барабан", "w", -160, 3.8, drum_filter)
+    o.put("Линия_очистки_воды", T(108, 0, -153.6), water_line)
     o.wall("Пульт", "w", -136.6, 2.4, switchboard, 2)
     for x in (101.6, 109.8, 118):
         o.hang("Место_под_фильтр", "n", x, lambda g: bay_front(g, 5.4, 5.4))

@@ -663,6 +663,27 @@ def pump(g, c=(60, 100, 150)):
     solid(g, (5, 3, 2.6), (0, 1.5, 0))
 
 
+def water_line(g):
+    """a line of water treatment on a frame: four columns, pipes with valves, a tank of clean water, a small panel"""
+    g.box("Рама", (13, 0.6, 3.6), (0, 0.3, 0), IRON, "Metal")
+    soft(g, "box", "Кромка", (13.1, 0.16, 3.7), (0, 0.52, 0), YELLOW, "Metal")
+    for i, (x, c) in enumerate(((-5, (150, 112, 60)), (-2.4, (84, 126, 108)), (0.2, (70, 118, 160)), (2.8, (176, 190, 196)))):
+        g.cyl("Колонна_%d" % (i + 1), 5.4, 2.1, (x, 3.3, 0), c, "Metal")
+        soft(g, "ball", "Крышка", 2.05, (x, 6.0, 0), shade(c, 0.12), "Metal")
+        for y in (1.4, 5.2):
+            soft(g, "cyl", "Обруч", 0.26, 2.3, (x, y, 0), IRON, "Metal")
+        soft(g, "cyl", "Манометр", 0.2, 0.8, (x, 4.2, 1.1), WHITE, SP, axis="z")
+        soft(g, "box", "Стрелка", (0.06, 0.36, 0.04), T(x, 4.28, 1.22) * RZ(-40 + i * 24), RED, SP)
+        soft(g, "rod", "Отвод", (x, 6.8, 0), (x, 7.9, 0), 0.44, STEEL)
+    soft(g, "rod", "Коллектор", (-6.2, 7.9, 0), (4, 7.9, 0), 0.6, BLUE)
+    soft(g, "rod", "Слив", (-6.2, 1.1, 1.5), (4, 1.1, 1.5), 0.4, GREEN)
+    soft(g, "rod", "Стояк", (-6.2, 0.6, 0), (-6.2, 12.6, 0), 0.6, BLUE)
+    soft(g, "box", "Стойка", (0.4, 3.6, 0.4), (5.3, 2.2, 0.4), IRON, "Metal")
+    p = soft(g, "box", "Экран", (2.2, 1.6, 0.3), (5.3, 4.6, 0.6), IRON, "Metal")
+    p.sign("Back", [label("ВОДА", 0.05, 0.06, 0.9, 0.42, (120, 210, 250)), label("ЧИСТО 98%", 0.05, 0.54, 0.9, 0.34, (110, 240, 140), "body")], glow=1.0)
+    solid(g, (13, 5, 3.6), (0, 3, 0))
+
+
 def console(g, w=8, screens=3, c=(64, 74, 84)):
     """a control desk: a sloped panel with buttons and screens; the operator sits in front (+Z)"""
     g.box("Тумба", (w, 2.6, 2.4), (0, 1.3, -0.4), c, "Metal")

@@ -189,7 +189,7 @@ function SCENARIO.bunker()
 	-- somebody looks from the hall: the hall is full, the gym is empty; in the street everything deep is away
 	local function eye(x, y, z) M.camera = function() M.rawSet(workspace.CurrentCamera, "CFrame", CFrame.new(x, y, z)) end M.step(4) end
 	local function full(name) local r for _, q in ipairs(rooms:GetChildren()) do if string.find(q.Name, name, 1, true) then r = q end end return r:FindFirstChild("Интерьер") ~= nil and r:FindFirstChild("Стены") ~= nil end
-	eye(0, -10, -90) eq(full("Центральный_холл"), true, "the hall") eq(full("Столовая"), true, "the canteen") eq(full("Спортзал"), false, "the gym is far") local city = 0 for _, p in ipairs(far.pieces) do if not p.w and p.shown then city += 1 end end eq(city, 0, "the city is not drawn from below")
+	eye(0, -10, -90) eq(full("Центральный_холл"), true, "the hall") eq(full("Столовая"), true, "the canteen") eq(full("Спортзал"), false, "the gym is far") local city = 0 for _, p in ipairs(far.pieces) do if p.shown then city += 1 end end eq(city, 0, "the city is not drawn from below")
 	eye(0, 8, 40) eq(full("Центральный_холл"), false, "nobody in the hall") eq(full("Шлюз"), true, "the lock") ok(workspace.Shelter:FindFirstChild("Use_sell", true) ~= nil, "the machine is always there") eye(-90, -10, -180) eq(full("Спортзал"), true, "the gym") eq(full("Склад"), false, "the store") M.camera = nil
 	-- the arrow goes down the slope and up again
 	local along = require(folder.Guide).along local p, list = v(0, 3, 30), {} for _ = 1, 9 do local q = along(p, v(29, -14, -108)) table.insert(list, math.floor(q.Z)) p = q if q.X == 29 then break end end eq(table.concat(list, " "), "-5 -17 -59 -82 -108", "the way down")

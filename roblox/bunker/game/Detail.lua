@@ -9,9 +9,11 @@ local AT_ONCE = 5                                               -- pieces in one
 local ROOM_NEAR, ROOM_FAR = 58, 70                              -- studs from the walls of a room
 local UNDER = -6                                                 -- lower than this nobody sees the city
 
-type Piece = { folder: Instance, home: Instance, x: number, z: number, shown: boolean, w: number?, d: number? }
+type Piece = { folder: Instance, home: Instance, x: number, z: number, shown: boolean }
+type Room = Piece & { w: number, d: number }
 local pieces: { Piece } = {}
-Detail.pieces = pieces
+local inner: { Room } = {}
+Detail.pieces, Detail.inner = pieces, inner
 
 function Detail.add(chunk: Instance)
 	local x, z = string.match(chunk.Name, "^C(-?%d+)_(-?%d+)$")
@@ -23,27 +25,33 @@ end
 
 -- a room of the bunker: its walls and doors stay, the things and the lamps go
 function Detail.room(room: Instance)
-	local walls, inner = room:WaitForChild("Стены", 20), room:WaitForChild("Интерьер", 20)
+	local walls, things = room:WaitForChild("Стены", 20), room:WaitForChild("Интерьер", 20)
 	local floor = walls and (walls:FindFirstChild("Ramp") or walls:WaitForChild("Floor", 20)) :: BasePart?
-	if floor and inner then
+	if floor and things then
 		local p, s = floor.Position, floor.Size
-		table.insert(pieces, { folder = inner, home = room, x = p.X, z = p.Z, w = s.X / 2, d = s.Z / 2, shown = true })
+		table.insert(inner, { folder = things, home = room, x = p.X, z = p.Z, w = s.X / 2, d = s.Z / 2, shown = true })
 	end
 end
 
 local at = 0
 function Detail.step(eye: Vector3)
+	for _, r in ipairs(inner) do                                -- the rooms come first: the player may stand in one of them
+		local d = math.max(math.abs(r.x - eye.X) - r.w, math.abs(r.z - eye.Z) - r.d)
+		local show = d < (r.shown and ROOM_FAR or ROOM_NEAR)
+		if show ~= r.shown then
+			r.shown = show
+			r.folder.Parent = show and r.home or nil
+			if d > 0 then                                          -- one in a frame; the room around the eye at once
+				break
+			end
+		end
+	end
 	local changed = 0
 	for _ = 1, #pieces do
 		at = at % #pieces + 1
 		local p = pieces[at]
-		local dx, dz = math.abs(p.x - eye.X), math.abs(p.z - eye.Z)
-		local show
-		if p.w and p.d then
-			show = math.max(dx - p.w, dz - p.d) < (p.shown and ROOM_FAR or ROOM_NEAR)
-		else
-			show = eye.Y > UNDER and math.max(dx, dz) < (p.shown and FAR or NEAR)
-		end
+		local d = math.max(math.abs(p.x - eye.X), math.abs(p.z - eye.Z))
+		local show = eye.Y > UNDER and d < (p.shown and FAR or NEAR)
 		if show ~= p.shown then
 			p.shown = show
 			p.folder.Parent = show and p.home or nil

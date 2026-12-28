@@ -55,7 +55,7 @@ Guide.along = along
 
 type Step = { text: string, at: () -> Vector3?, done: () -> boolean }
 local STEPS: { Step } = {
-	{ text = "Это твой бункер. Открой ворота: жёлтая кнопка слева от них", at = function()
+	{ text = "Это твой бункер. Иди по стрелке наверх, к воротам: кнопка слева от них", at = function()
 		return shelter({ "PanelIn", "Use_gate" })
 	end, done = function()
 		return state:GetAttribute("Closed") == false
